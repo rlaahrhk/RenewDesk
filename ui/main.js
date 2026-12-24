@@ -27,17 +27,24 @@ function syncHits() {
 setInterval(syncHits, 150);
 
 // 알약 뒤 블러는 Windows가 그리므로 자리와 모양을 알려 준다. 움직이는 동안에는 프레임마다 따라간다.
+// 웹 화면은 블러보다 한두 프레임 늦게 나타나므로, 최근 세 프레임이 겹치는 자리에만 두어 밖으로 새지 않게 한다.
+const recent = new WeakMap();
 let lastGlass = '[]', still = 0, following = false;
+function glassShape(e) {
+  const k = devicePixelRatio, now = e.getBoundingClientRect();
+  if (!now.width) { recent.delete(e); return null; }
+  const rects = [...(recent.get(e) ?? []), now].slice(-3);
+  recent.set(e, rects);
+  // 가장자리는 0.5px 안쪽으로 둔다.
+  const x = Math.max(...rects.map((r) => r.left)) * k + .5, y = Math.max(...rects.map((r) => r.top)) * k + .5;
+  const w = Math.min(...rects.map((r) => r.right)) * k - .5 - x, h = Math.min(...rects.map((r) => r.bottom)) * k - .5 - y;
+  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) * k, w / 2, h / 2) } : null;
+}
 function sendGlass() {
-  const k = devicePixelRatio, body = document.body.classList;
-  // 검색과 이어버드 카드는 불투명하므로 뺀다.
-  const pills = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill:not([hidden], [data-view=search], [data-view=buds])') : [];
-  const shapes = [...pills].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => {
-    // 가장자리로 새지 않게 0.5px 안쪽으로 둔다.
-    const [x, y, w, h] = [r.x * k + .5, r.y * k + .5, r.width * k - 1, r.height * k - 1];
-    return { x, y, w, h, r: Math.min(18 * k, h / 2) };
-  });
-  const text = JSON.stringify(shapes);
+  const body = document.body.classList;
+  // 이어버드 카드는 불투명하므로 뺀다.
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill:not([hidden], [data-view=buds]), #panel:not([hidden])') : [];
+  const shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify(shapes);
   if (text === lastGlass) return false;
   lastGlass = text;
   invoke('set_glass', { shapes });
@@ -247,6 +254,7 @@ function widgetsView() {
 const isTop = () => settings.position === 'top';
 
 function placePanel(expanded) {
+  requestAnimationFrame(followGlass);
   const p = $('#panel').style, from = $('#status').getBoundingClientRect();
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
@@ -450,7 +458,7 @@ document.addEventListener('click', (e) => {
 
 /* ---------- 시작 ---------- */
 switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: syncHits });
-island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); syncHits(); }, menu: showMenu, glow: () => accent.light });
+island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); syncHits(); requestAnimationFrame(followGlass); }, menu: showMenu, glow: () => accent.light });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([

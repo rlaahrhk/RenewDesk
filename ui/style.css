@@ -258,3 +258,20 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .glass .pill { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 22%, #050505 78%) 64%, transparent); }
 .glass button.pill:hover { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%) 76%, transparent); }
 .glass #clock, .glass #weather, .glass .side { --dim: #d2d1cb; }
+
+/* 퀵패널과 검색창도 비친다. 안쪽 칸은 바탕이 밝든 어둡든 구분되게 흰색을 옅게 얹는다. */
+.glass #panel, .glass #island[data-view=search] {
+  --glass-tint: color-mix(in srgb, rgb(var(--tint, 30 30 30)) 18%, #050505);
+  --dim: #dddcd6; --tile: rgb(255 255 255 / .08); --tile-hi: rgb(255 255 255 / .16);
+  background: color-mix(in srgb, var(--glass-tint) 72%, transparent);
+}
+.glass #panel { transition: left .46s var(--spring), top .46s var(--spring), width .46s var(--spring), height .46s var(--spring), border-radius .4s, background .3s, box-shadow .3s; }
+/* 접힐 때 아래 알약과 겹쳐 진해지지 않게 비운다. */
+.glass #panel:not(.open) { background: transparent; box-shadow: none; }
+.glass .tile .main > i { background: rgb(0 0 0 / .45); }
+.glass .round:not(.on, :hover) { background: rgb(255 255 255 / .1); }
+.glass :is(.buttons, .power) button:not(:hover) { background: rgb(255 255 255 / .13); color: inherit; }
+.glass .power .meter, .glass [aria-checked=false] .switch { background: rgb(255 255 255 / .2); }
+.glass .result.on { background: rgb(255 255 255 / .1); }
+.glass .result > i:not(.tint, .app-icon), .glass #search kbd { background: rgb(255 255 255 / .13); }
+.glass #query::placeholder { color: #c4c3bd; }
