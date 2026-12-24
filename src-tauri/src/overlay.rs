@@ -1,5 +1,5 @@
 //! 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
-use crate::{apps, image, settings, system, taskbar};
+use crate::{apps, image, settings, switcher, system, taskbar};
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
@@ -117,7 +117,8 @@ pub fn start(app: AppHandle, hwnd: isize) {
         let mut tray = None;
         let mut slow = Instant::now() - Duration::from_secs(1);
         while !STOP.load(SeqCst) {
-            if slow.elapsed() >= Duration::from_millis(300) {
+            switcher::close_if_alt_released();
+            if slow.elapsed() >= Duration::from_millis(300) || (switcher::is_open() && !shown) {
                 slow = Instant::now();
                 let peeking = PEEK.lock().unwrap().is_some_and(|t| Instant::now() < t);
                 let replace = settings::get().replace_taskbar && !peeking;
@@ -143,7 +144,7 @@ pub fn start(app: AppHandle, hwnd: isize) {
                     taskbar::release(me);
                     place(me, screen);
                 }
-                let show = !peeking && !fullscreen(me, screen);
+                let show = switcher::is_open() || (!peeking && !fullscreen(me, screen));
                 if show != shown {
                     shown = show;
                     unsafe {

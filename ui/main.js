@@ -1,4 +1,5 @@
 import { icons } from './icons.js';
+import * as switcher from './switcher.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -181,6 +182,7 @@ function settingsView() {
     <div class="row"><span class="profile">${avatar()}<span>프로필 사진<span class="sub">${info.avatar_custom ? '직접 고른 사진' : info.avatar ? 'Windows 계정 사진' : '기본 캐릭터'}</span></span></span>
       <span class="buttons">${info.avatar_custom ? '<button data-act="avatar-reset" title="Windows 계정 사진으로 되돌리기">되돌리기</button>' : ''}<button data-act="avatar-pick">선택</button></span></div>
     ${toggle('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.', settings.replace_taskbar)}
+    ${toggle('replace_alt_tab', 'Alt+Tab 창 미리보기', '', settings.replace_alt_tab)}
     ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
     <div class="row"><span>밝기·소리 막대 색</span><span class="swatches">${SLIDER_COLORS.map(([c, n]) => `<button data-color="${c}" title="${n}" aria-pressed="${settings.slider_color === c}" style="background:rgb(${sliderRgb(c)})"></button>`).join('')}</span></div>
     ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
@@ -373,11 +375,14 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
+switcher.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { syncHits(); paintTint(); } });
+$('#switch-icon').innerHTML = icons.search;
 await Promise.all([
   listen('apps', (e) => { apps = e.payload; drawApps(); }),
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', () => { hideMenu(); closePanel(); }),
+  listen('dismiss', () => { hideMenu(); closePanel(); switcher.cancel(); }),
+  listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
 const first = await invoke('ready');
 ({ settings, autostart, apps } = first);

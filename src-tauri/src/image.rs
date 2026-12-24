@@ -1,8 +1,10 @@
-//! 셸 아이콘·배경 이미지를 픽셀로 읽는다.
+//! 셸 아이콘·배경 이미지·창 내용을 픽셀로 읽는다.
 use base64::Engine;
 use windows::core::{Result, HSTRING, PWSTR};
-use windows::Win32::Foundation::SIZE;
+use windows::Win32::Foundation::{HWND, RECT, SIZE};
+use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -17,6 +19,14 @@ pub fn load(path: &str, size: i32, flags: SIIGBF) -> Result<Pixels> {
     unsafe {
         let item: IShellItemImageFactory = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
         let bitmap = item.GetImage(SIZE { cx: size, cy: size }, flags)?;
+        let pixels = read(bitmap);
+        let _ = DeleteObject(bitmap.into());
+        Ok(pixels)
+    }
+}
+
+fn read(bitmap: HBITMAP) -> Pixels {
+    unsafe {
         let mut info = BITMAP::default();
         GetObjectW(bitmap.into(), size_of::<BITMAP>() as i32, Some(&mut info as *mut _ as *mut _));
         let (w, h) = (info.bmWidth, info.bmHeight.abs());
@@ -35,8 +45,7 @@ pub fn load(path: &str, size: i32, flags: SIIGBF) -> Result<Pixels> {
         let dc = GetDC(None);
         GetDIBits(dc, bitmap, 0, h as u32, Some(bgra.as_mut_ptr() as *mut _), &mut header, DIB_RGB_COLORS);
         ReleaseDC(None, dc);
-        let _ = DeleteObject(bitmap.into());
-        Ok(Pixels { width: w as usize, height: h as usize, bgra })
+        Pixels { width: w as usize, height: h as usize, bgra }
     }
 }
 
@@ -70,6 +79,58 @@ fn to_png(mut p: Pixels) -> Option<Vec<u8>> {
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header().ok()?.write_image_data(&rgba).ok()?;
     Some(out)
+}
+
+/// 창 내용을 줄여 담은 PNG data URL. 내용을 얻을 수 없는 창이면 None.
+pub fn window(hwnd: HWND, max_w: i32, max_h: i32) -> Option<String> {
+    unsafe {
+        if IsHungAppWindow(hwnd).as_bool() {
+            return None;
+        }
+        let (mut full, mut frame) = (RECT::default(), RECT::default());
+        GetWindowRect(hwnd, &mut full).ok()?;
+        // 보이지 않는 크기 조절 테두리를 잘라낸다.
+        let got = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            &mut frame as *mut _ as *mut _,
+            size_of::<RECT>() as u32,
+        );
+        if got.is_err() {
+            frame = full;
+        }
+        let (fw, fh) = (full.right - full.left, full.bottom - full.top);
+        let (w, h) = (frame.right - frame.left, frame.bottom - frame.top);
+        if w <= 0 || h <= 0 || fw <= 0 || fh <= 0 {
+            return None;
+        }
+        let scale = (max_w as f32 / w as f32).min(max_h as f32 / h as f32).min(1.0);
+        let (tw, th) = (((w as f32 * scale) as i32).max(1), ((h as f32 * scale) as i32).max(1));
+        let screen = GetDC(None);
+        let (big_dc, small_dc) = (CreateCompatibleDC(Some(screen)), CreateCompatibleDC(Some(screen)));
+        let (big, small) = (CreateCompatibleBitmap(screen, fw, fh), CreateCompatibleBitmap(screen, tw, th));
+        let (old_big, old_small) = (SelectObject(big_dc, big.into()), SelectObject(small_dc, small.into()));
+        // 2 = PW_RENDERFULLCONTENT: 가려진 창과 GPU로 그린 창도 담는다.
+        let drawn = PrintWindow(hwnd, big_dc, PRINT_WINDOW_FLAGS(2)).as_bool();
+        SetStretchBltMode(small_dc, HALFTONE);
+        let (x, y) = (frame.left - full.left, frame.top - full.top);
+        let _ = StretchBlt(small_dc, 0, 0, tw, th, Some(big_dc), x, y, w, h, SRCCOPY);
+        SelectObject(big_dc, old_big);
+        SelectObject(small_dc, old_small);
+        let mut p = read(small);
+        let _ = DeleteObject(big.into());
+        let _ = DeleteObject(small.into());
+        let _ = DeleteDC(big_dc);
+        let _ = DeleteDC(small_dc);
+        ReleaseDC(None, screen);
+        // 화면 비트맵의 알파는 의미가 없고, 한 가지 색뿐이면 캡처가 막힌 창이다.
+        p.bgra.chunks_exact_mut(4).for_each(|c| c[3] = 255);
+        let blank = p.bgra.chunks_exact(4).all(|c| c == &p.bgra[..4]);
+        if !drawn || blank {
+            return None;
+        }
+        Some(data_url(&to_png(p)?))
+    }
 }
 
 pub fn wallpaper_path() -> String {

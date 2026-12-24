@@ -291,11 +291,55 @@ pub fn open_new(id: &str) {
     }
 }
 
+#[derive(Clone, Serialize)]
+pub struct OpenWindow {
+    pub hwnd: isize,
+    title: String,
+    app: String,
+    icon: Option<String>,
+    pub minimized: bool,
+}
+
+/// 최근에 쓴 순서의 창 목록. 지금 쓰는 창이 맨 앞이다.
+pub fn open_windows() -> Vec<OpenWindow> {
+    let apps = refresh();
+    let foreground = unsafe { GetForegroundWindow() };
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
+    }
+    // 항상 위 창이 z 순서로는 앞에 있어도 지금 쓰는 창을 먼저 둔다.
+    all.sort_by_key(|h| *h != foreground);
+    all.into_iter()
+        .filter_map(|h| {
+            let hwnd = h.0 as isize;
+            let app = apps.iter().find(|a| a.windows.contains(&hwnd))?;
+            let mut buf = [0u16; 512];
+            let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
+            Some(OpenWindow {
+                hwnd,
+                title: String::from_utf16_lossy(&buf[..n]),
+                app: app.name.clone(),
+                icon: app.icon.clone(),
+                minimized: unsafe { IsIconic(h) }.as_bool(),
+            })
+        })
+        .collect()
+}
+
+pub fn switch_to(hwnd: isize) {
+    focus(HWND(hwnd as *mut _));
+}
+
+pub fn close(hwnd: isize) {
+    unsafe {
+        let _ = PostMessageW(Some(HWND(hwnd as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+    }
+}
+
 pub fn close_all(id: &str) {
     for h in find(id).map(|a| a.windows).unwrap_or_default() {
-        unsafe {
-            let _ = PostMessageW(Some(HWND(h as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
-        }
+        close(h);
     }
 }
 

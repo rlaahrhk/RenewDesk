@@ -10,6 +10,8 @@ const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub struct Settings {
     /// true면 Windows 작업 표시줄을 숨기고 이 바로 대체한다.
     pub replace_taskbar: bool,
+    /// Alt+Tab을 창 미리보기 전환기로 바꾼다.
+    pub replace_alt_tab: bool,
     /// "bottom" 또는 "top"
     pub position: String,
     /// 밝기·소리 막대 색. "white", "accent" 또는 "#rrggbb"
@@ -23,6 +25,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             replace_taskbar: true,
+            replace_alt_tab: true,
             position: "bottom".into(),
             slider_color: "white".into(),
             city: "서울".into(),

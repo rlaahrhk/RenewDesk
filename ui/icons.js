@@ -21,6 +21,7 @@ export const icons = {
   snip: line('<path d="M4 9V6.500A2.500 2.500 0 0 1 6.500 4H9M15 4h2.500A2.500 2.500 0 0 1 20 6.500V9M20 15v2.500a2.500 2.500 0 0 1-2.500 2.500H15M9 20H6.500A2.500 2.500 0 0 1 4 17.500V15"/><circle cx="12" cy="12" r="2.800" fill="currentColor"/>'),
   output: line('<path d="M5 15v-2.500a7 7 0 0 1 14 0V15"/><rect x="3.800" y="14" width="4" height="6" rx="1.800" fill="currentColor"/><rect x="16.200" y="14" width="4" height="6" rx="1.800" fill="currentColor"/>'),
   lock: line('<rect x="5" y="10.500" width="14" height="10" rx="2.500" fill="currentColor"/><path d="M8.300 10V7.500a3.700 3.700 0 0 1 7.400 0V10"/>'),
+  search: line('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>'),
   chevron: line('<path d="M9.500 6l6 6-6 6"/>'),
   back: line('<path d="M14.500 6l-6 6 6 6"/>'),
   cloud: fill(cloud),

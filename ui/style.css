@@ -127,3 +127,34 @@ button.row:hover { background: var(--tile-hi); }
 
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { *, *::after { transition-duration: .01s !important; animation-duration: .01s !important; } }
+
+/* 창 전환기. 카드 크기는 switcher.js의 CARD와 맞춘다. */
+#switcher {
+  bottom: 50px; padding: 12px 12px 0; border-radius: 24px; opacity: 0; translate: 0 14px; scale: .96; transform-origin: bottom;
+  transition: opacity .14s, translate .3s var(--spring), scale .3s var(--spring), width .3s cubic-bezier(.2, .9, .3, 1), left .3s cubic-bezier(.2, .9, .3, 1), height .3s cubic-bezier(.2, .9, .3, 1);
+}
+.top #switcher { bottom: auto; top: 50px; transform-origin: top; translate: 0 -14px; }
+#switcher.open, .top #switcher.open { opacity: 1; translate: 0; scale: 1; }
+#switch-list { position: relative; overflow: hidden; }
+.win, #switch-frame { position: absolute; left: 0; top: 0; width: 214px; height: 172px; border-radius: 16px; transition: translate .26s cubic-bezier(.2, 1.15, .4, 1), opacity .18s; }
+#switch-frame { border: 2px solid #fff; pointer-events: none; z-index: 1; }
+.win { padding: 6px; opacity: .45; }
+.win.on, .win:hover { opacity: 1; }
+.win.gone { opacity: 0; pointer-events: none; }
+.shot { position: relative; height: 122px; border-radius: 11px; overflow: hidden; display: grid; place-items: center; }
+.shot .thumb { width: 100%; height: 100%; object-fit: contain; border-radius: 11px; }
+.shot .big { width: 48px; height: 48px; }
+.shot .no { position: absolute; left: 8px; top: 6px; font-size: 11px; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.shot .x { position: absolute; right: 5px; top: 5px; width: 22px; height: 22px; border-radius: 50%; background: rgb(0 0 0 / .6); font-size: 10px; }
+.shot .x:hover { background: #c42b1c; }
+.name { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 4px; }
+.name img { width: 20px; height: 20px; }
+.name > span { min-width: 0; }
+.name b, .name .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 1.3; }
+.name .sub { font-size: 11px; }
+#switch-empty { position: absolute; inset: 0; display: grid; place-items: center; }
+#switch-foot { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px; color: var(--dim); font-size: 12px; white-space: nowrap; }
+#switch-foot svg { width: 14px; height: 14px; }
+#switch-query { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#switch-query.typed { color: #fff; font-weight: 600; }
+kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-radius: 6px; padding: 2px 6px; margin: 0 4px 0 6px; }

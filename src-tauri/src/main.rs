@@ -1,9 +1,11 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// 콘솔 창에 딸려 실행되면 그 창을 닫을 때 복구 프로세스까지 함께 끝난다.
+#![windows_subsystem = "windows"]
 mod apps;
 mod avatar;
 mod image;
 mod overlay;
 mod settings;
+mod switcher;
 mod system;
 mod taskbar;
 
@@ -26,7 +28,9 @@ fn ready(app: AppHandle) -> Value {
 #[tauri::command(async)]
 fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
     system::com();
+    let alt_tab = value.replace_alt_tab;
     settings::set(value)?;
+    switcher::set_enabled(alt_tab);
     settings::set_autostart(autostart)?;
     overlay::relayout();
     overlay::send_tint(&app);
@@ -46,6 +50,19 @@ fn app_action(id: String, action: String) {
         "new" => apps::open_new(&id),
         "close" => apps::close_all(&id),
         _ => {}
+    }
+}
+
+/// 전환기에서 창을 고르거나(`switch`) 닫거나(`close`) 그만둘 때(`end`) 부른다.
+#[tauri::command(async)]
+fn window_action(hwnd: isize, action: String) {
+    match action.as_str() {
+        "switch" => {
+            switcher::end();
+            apps::switch_to(hwnd);
+        }
+        "close" => apps::close(hwnd),
+        _ => switcher::end(),
     }
 }
 
@@ -134,12 +151,14 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            ready, save_settings, set_hits, app_action, status, panel, set_volume, set_brightness, act
+            ready, save_settings, set_hits, app_action, window_action, status, panel, set_volume, set_brightness, act
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
             overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
             overlay::watch_apps(app.handle().clone());
+            switcher::set_enabled(settings::get().replace_alt_tab);
+            switcher::start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
