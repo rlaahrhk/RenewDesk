@@ -158,10 +158,10 @@ $('#voice').addEventListener('click', () => { voice = true; input.focus(); invok
 $('#search-close').addEventListener('click', () => close(true));
 addEventListener('blur', () => setTimeout(() => { if (searching && !voice && !document.hasFocus()) close(false); }, 150));
 
-/* ---------- 시계의 안내 글씨 ---------- 3초마다 1초 동안 "클릭하여 검색"을 보여 준다. */
+/* ---------- 시계의 안내 글씨 ---------- 3초마다 2초 동안 "클릭하여 검색"을 보여 준다. */
 (function hint(on) {
   $('#clock').classList.toggle('hinting', on && !!hooks.option?.('clock_hint') && !hooks.calm());
-  setTimeout(hint, on ? 1000 : 3000, !on);
+  setTimeout(hint, on ? 2000 : 3000, !on);
 }(false));
 
 /* ---------- 타이머 ---------- */

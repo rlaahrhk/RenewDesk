@@ -47,7 +47,7 @@ export const PAGES = {
   ] },
   clock: { icon: 'clock', title: '시계와 날짜', sub: '24시간제, 초, 날짜 형식', groups: [
     ['시간', [sw('clock_24', '24시간제'), sw('clock_seconds', '초 표시')]],
-    ['안내', [sw('clock_hint', '“클릭하여 검색” 표시', '3초마다 1초 동안 시계 자리에 보입니다.')]],
+    ['안내', [sw('clock_hint', '“클릭하여 검색” 표시', '3초마다 2초 동안 시계 자리에 보입니다.')]],
     ['날짜', [sw('clock_date', '날짜 표시'), sw('clock_month', '월도 함께 표시', '날짜를 표시할 때만 보입니다.'), sw('clock_weekday', '요일 표시')]],
   ] },
   weather: { icon: 'cloud', title: '날씨', sub: '지역, 온도 단위', groups: [
