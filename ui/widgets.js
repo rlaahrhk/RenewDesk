@@ -1,0 +1,67 @@
+// 바 양쪽의 작은 위젯. 자료가 없거나 숨긴 위젯은 자리도 차지하지 않는다.
+import { icons } from './icons.js';
+
+const $ = (s) => document.querySelector(s);
+const HISTORY = 24;
+let usage = null, data = {}, cpu = [], settings, last = {};
+
+export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['wallpaper', '배경 미리보기'], ['github', 'GitHub 기여'], ['world', '세계 시각']];
+export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
+export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
+
+const meter = (v) => `<span class="meter"><i style="width:${v}%"></i></span>`;
+
+function line(values) {
+  const w = 34, h = 14, step = w / (HISTORY - 1), from = HISTORY - values.length;
+  const points = values.map((v, i) => `${((from + i) * step).toFixed(1)},${(h - 1.5 - (v / 100) * (h - 3)).toFixed(1)}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${points}"/></svg>`;
+}
+
+function ring(icon, limit) {
+  const p = Math.round(limit.percent), r = 6.5, around = 2 * Math.PI * r;
+  return `${icon}<svg class="ring" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${r}"/><circle class="used" cx="9" cy="9" r="${r}" stroke-dasharray="${(around * Math.min(100, p)) / 100} ${around}"/></svg><b class="num">${p}%</b>`;
+}
+
+const when = (s) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(s * 1000));
+
+const views = {
+  memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b><span class="dim num">${usage.gb.toFixed(1)} GB</span>${meter(usage.memory)}`, '메모리'],
+  cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${line(cpu)}`, 'CPU'],
+  ai: () => {
+    const { claude, claude_week: week, codex } = data;
+    if (!claude && !codex) return null;
+    const tips = [claude && `Claude 5시간 한도 ${Math.round(claude.percent)}% 사용, ${when(claude.resets_at)}에 초기화`, week && `Claude 주간 한도 ${Math.round(week.percent)}% 사용`, codex && `Codex 한도 ${Math.round(codex.percent)}% 사용, ${when(codex.resets_at)}에 초기화`];
+    return [(claude ? ring(icons.claude, claude) : '') + (codex ? ring(icons.codex, codex) : ''), tips.filter(Boolean).join('\n')];
+  },
+  wallpaper: () => data.wallpaper && [`<img src="${data.wallpaper}" alt="" draggable="false">`, '배경 설정 열기'],
+  github: () => {
+    const days = data.github;
+    if (!days) return null;
+    const top = Math.max(...days, 1);
+    const cells = days.map((n) => `<i style="opacity:${n ? (.4 + .6 * (n / top)).toFixed(2) : .16}"></i>`).join('');
+    return [`${icons.github}<b>오늘 ${days.at(-1)}</b><span class="days">${cells}</span>`, `최근 7일 기여 ${days.reduce((a, b) => a + b, 0)}회`];
+  },
+  world: () => {
+    const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
+    const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date());
+    return [`${icons.globe}<b class="num">${name} ${time}</b>`, '다른 도시 고르기'];
+  },
+};
+
+/** 바뀐 위젯만 다시 그린다. 하나라도 나타나거나 사라졌으면 true. */
+export function draw(next = settings) {
+  settings = next;
+  if (!settings) return false;
+  let moved = false;
+  for (const [name] of WIDGETS) {
+    const e = $(`#w-${name}`), view = settings.hidden_widgets.includes(name) ? null : views[name]();
+    if (e.hidden !== !view) { e.hidden = !view; moved = true; }
+    if (!view || last[name] === view.join()) continue;
+    last[name] = view.join();
+    [e.innerHTML, e.title] = view;
+  }
+  return moved;
+}
+
+export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
+export function setData(d) { data = d; return draw(); }

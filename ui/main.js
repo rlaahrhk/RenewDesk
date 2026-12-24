@@ -1,6 +1,7 @@
 import { icons } from './icons.js';
 import * as switcher from './switcher.js';
 import * as island from './island.js';
+import * as widgets from './widgets.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -9,7 +10,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ZONE = 'Asia/Seoul';
 const PANEL_WIDTH = 320;
 
-let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, info = null, view = 'main', open = false, notice = '';
+let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, claudeLinked = false, info = null, view = 'main', open = false, notice = '';
 
 /* ---------- 클릭 영역과 배경 색 ---------- */
 let lastHits = '';
@@ -63,6 +64,7 @@ function drawClock() {
     $('#clock .date').textContent = date;
     $('#clock .time').textContent = time;
     drawClock.html = `<span class="date">${date}</span><b class="num">${time}</b>`;
+    widgets.draw();
     island.layout();
   }
   setTimeout(drawClock, 1000 - (Date.now() % 1000));
@@ -97,7 +99,7 @@ function drawWeather() {
   const html = parts.join('');
   if (html !== drawWeather.last) $('#weather').innerHTML = drawWeather.last = html;
   $('#weather').hidden = !parts.length;
-  $('#weather').title = `${settings.city} 날씨`;
+  $('#weather').title = `${settings.city} 날씨 · 눌러서 지역 바꾸기`;
 }
 
 // 누르는 도중에 버튼이 바뀌면 클릭이 사라지므로 기존 버튼을 재사용한다.
@@ -186,6 +188,8 @@ function mainView() {
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
+const setView = () => ({ main: mainView, settings: settingsView, widgets: widgetsView })[view]();
+
 const toggle = (key, title, sub, on) => `<button class="row" role="switch" aria-checked="${on}" data-set="${key}"><span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="switch"><i></i></span></button>`;
 
 function settingsView() {
@@ -198,9 +202,17 @@ function settingsView() {
     ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
     <div class="row"><span>밝기·소리 막대 색</span><span class="swatches">${SLIDER_COLORS.map(([c, n]) => `<button data-color="${c}" title="${n}" aria-pressed="${settings.slider_color === c}" style="background:rgb(${sliderRgb(c)})"></button>`).join('')}</span></div>
     ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
+    <button class="row" data-view="widgets"><span>위젯</span>${icons.chevron}</button>
     <button class="row" data-act="peek"><span>작업 표시줄 10초 동안 보기<span class="sub">원래 작업 표시줄이 필요할 때 씁니다.</span></span></button>
     <button class="row" data-act="open-settings">Windows 설정 열기</button>
     <button class="row" data-act="quit">RenewDesk 종료</button>
+    ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
+}
+
+function widgetsView() {
+  return `<div class="head"><button class="round" data-view="settings" title="뒤로">${icons.back}</button><div class="who"><b>위젯</b></div></div>
+    ${widgets.WIDGETS.map(([id, name]) => toggle(`widget:${id}`, name, '', !settings.hidden_widgets.includes(id))).join('')}
+    ${toggle('claude', 'Claude 사용률 연결', 'Claude Code 설정에 명령을 추가합니다.', claudeLinked)}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
@@ -219,7 +231,7 @@ function placePanel(expanded) {
 
 function drawPanel() {
   if (!info) return;
-  $('#panel-body').innerHTML = view === 'main' ? mainView() : settingsView();
+  $('#panel-body').innerHTML = setView();
   if (open) placePanel(true);
 }
 
@@ -317,7 +329,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
 /* ---------- 메뉴 ---------- */
 function showMenu(anchor, items) {
   const m = $('#menu');
-  m.innerHTML = items.map(([label], i) => `<button role="menuitem" data-item="${i}">${label}</button>`).join('');
+  m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
   m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
   m.hidden = false;
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
@@ -360,7 +372,17 @@ async function act(name) {
 async function save(key, value) {
   const next = { ...settings };
   let auto = autostart;
+  notice = '';
+  if (key === 'claude') {
+    try { await invoke('link_claude', { on: !claudeLinked }); claudeLinked = !claudeLinked; } catch (e) { notice = String(e); }
+    drawPanel();
+    return;
+  }
   if (key === 'autostart') auto = !auto;
+  else if (key.startsWith('widget:')) {
+    const id = key.slice(7), hidden = settings.hidden_widgets;
+    next.hidden_widgets = hidden.includes(id) ? hidden.filter((x) => x !== id) : [...hidden, id];
+  } else if (key === 'city') [next.city, next.latitude, next.longitude] = value;
   else if (key === 'position') next.position = isTop() ? 'bottom' : 'top';
   else next[key] = value ?? !next[key];
   notice = '';
@@ -368,6 +390,8 @@ async function save(key, value) {
     await invoke('save_settings', { value: next, autostart: auto });
     settings = next; autostart = auto;
     paintAccent();
+    widgets.draw(settings);
+    if (key === 'city') { weather = null; loadWeather(); }
     if (key === 'position') { closePanel(); applyPosition(); return; }
   } catch (e) { notice = String(e); }
   drawPanel();
@@ -382,7 +406,7 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
-  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-color], [data-tray], #status, #clock, #weather');
+  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-color], [data-tray], #status, #clock, #weather, #w-world');
   if (!t) return;
   if (t.dataset.app) { closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -392,7 +416,8 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.color) save('slider_color', t.dataset.color);
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
-  else if (t.id === 'weather') loadWeather();
+  else if (t.id === 'weather') showMenu(t, widgets.CITIES.map((c) => [c[0], () => save('city', c), c[0] === settings.city]));
+  else if (t.id === 'w-world') showMenu(t, widgets.ZONES.map(([zone, name]) => [name, () => save('world_zone', zone), zone === settings.world_zone]));
 });
 
 /* ---------- 시작 ---------- */
@@ -408,6 +433,8 @@ await Promise.all([
   listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
   listen('search', () => island.openSearch()),
   listen('timer', (e) => island.setTimer(e.payload)),
+  listen('usage', (e) => { if (widgets.setUsage(e.payload)) repaint(); }),
+  listen('widgets', (e) => { if (widgets.setData(e.payload)) repaint(); }),
   listen('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh) island.showBuds(buds);
@@ -418,6 +445,9 @@ await Promise.all([
 ]);
 const first = await invoke('ready');
 ({ settings, autostart, apps, tray, buds } = first);
+claudeLinked = first.claudeLinked;
+widgets.draw(settings);
+widgets.setData(first.widgets);
 island.setTimer(first.timer);
 paintAccent(first.accent);
 applyPosition();

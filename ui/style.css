@@ -227,3 +227,29 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #bar { opacity: 0; translate: 0 12px; transition: opacity .3s, translate .45s var(--spring); }
 .top #bar { translate: 0 -12px; }
 .ready #bar, .top .ready #bar { opacity: 1; translate: 0; }
+
+/* 위젯 */
+.side { display: flex; gap: 7px; }
+.side.left { margin-right: 9px; }
+.side.right { margin: 0 2px 0 9px; }
+.side:not(:has(> :not([hidden]))) { display: none; }
+.side .pill { gap: 7px; font-size: 13px; }
+.side .pill > svg:first-child, #w-ai > svg:not(.ring) { width: 16px; height: 16px; color: var(--accent-light); }
+#w-ai > b + svg { margin-left: 5px; }
+.dim { color: var(--dim); }
+.side .meter { width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.side .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent-light); transition: width .6s; }
+.spark { width: 34px; height: 14px; }
+.spark polyline { fill: none; stroke: var(--accent-light); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.ring { width: 18px; height: 18px; rotate: -90deg; }
+.ring circle { fill: none; stroke: rgb(255 255 255 / .18); stroke-width: 3; }
+.ring .used { stroke: var(--accent-light); stroke-linecap: round; }
+#w-wallpaper { padding: 5px; }
+#w-wallpaper img { width: 44px; height: 26px; border-radius: 13px; object-fit: cover; display: block; }
+.days { display: flex; gap: 2.5px; }
+.days i { width: 6px; height: 6px; border-radius: 2px; background: var(--accent-light); }
+#menu { max-height: 560px; }
+#menu .now { color: var(--accent-light); font-weight: 600; }
+/* 검색창이 펼쳐져도 넘치지 않을 만큼 넓을 때만 위젯을 둔다. */
+@media (max-width: 1850px) { .side.left { display: none; } }
+@media (max-width: 1450px) { .side.right { display: none; } }

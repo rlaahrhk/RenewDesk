@@ -11,6 +11,7 @@ mod system;
 mod taskbar;
 mod timer;
 mod tray;
+mod widgets;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
@@ -26,7 +27,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "claudeLinked": widgets::claude_linked() })
 }
 
 #[tauri::command(async)]
@@ -111,6 +112,11 @@ fn timer_action(app: AppHandle, action: String, ms: u64) {
 }
 
 #[tauri::command(async)]
+fn link_claude(on: bool) -> Result<(), String> {
+    widgets::link_claude(on)
+}
+
+#[tauri::command(async)]
 fn status() -> system::Status {
     system::status()
 }
@@ -150,6 +156,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
         "open-sound" => apps::launch("ms-settings:sound"),
         "open-battery" => apps::launch("ms-settings:batterysaver"),
+        "open-background" => apps::launch("ms-settings:personalization-background"),
         "open-settings" => apps::launch("ms-settings:"),
         "avatar-pick" => avatar::pick()?,
         "avatar-reset" => avatar::reset()?,
@@ -177,6 +184,8 @@ fn watchdog(pid: u32) {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
+        Some("--claude-status") => return widgets::receive_claude_status(false),
+        Some("--claude-status-pass") => return widgets::receive_claude_status(true),
         Some("--restore") => return taskbar::restore(),
         Some("--watchdog") => return watchdog(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0)),
         _ => {}
@@ -197,7 +206,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, status, panel, set_volume, set_brightness, act
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
@@ -209,6 +218,7 @@ fn main() {
             switcher::start(app.handle().clone());
             tray::start(app.handle().clone());
             buds::watch(app.handle().clone());
+            widgets::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

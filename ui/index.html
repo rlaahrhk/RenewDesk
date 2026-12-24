@@ -7,6 +7,11 @@
 </head>
 <body>
 <div id="bar">
+  <div class="side left">
+    <div class="pill hit" id="w-memory" hidden></div>
+    <div class="pill hit" id="w-cpu" hidden></div>
+    <div class="pill hit" id="w-ai" hidden></div>
+  </div>
   <button class="pill hit" id="weather" title="날씨"></button>
   <div class="pill hit" id="island" data-view="clock">
     <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b></button>
@@ -21,6 +26,11 @@
     </div>
   </div>
   <div class="pill hit" id="apps"></div>
+  <div class="side right">
+    <button class="pill hit" id="w-wallpaper" data-act="open-background" hidden></button>
+    <div class="pill hit" id="w-github" hidden></div>
+    <button class="pill hit" id="w-world" hidden></button>
+  </div>
   <button class="pill hit" id="status" title="퀵패널" aria-expanded="false"></button>
 </div>
 <section id="panel" class="card hit" aria-label="퀵패널" hidden><div id="panel-body"></div></section>
