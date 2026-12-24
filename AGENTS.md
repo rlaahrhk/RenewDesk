@@ -10,6 +10,7 @@ src-tauri/src/
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
+├─ preview.rs    # 앱 창 미리보기 그림, 고른 창 비추기(DWM)
 ├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
 ├─ notify.rs     # Windows 알림 읽기·누르기, 앱별 배너 끄기·복구
 ├─ files.rs      # 파일 이름 색인·검색, 휴지통 비우기
@@ -51,6 +52,7 @@ ui/
 ├─ popover.js    # 위젯 카드 공통: 열고 닫기, 자리(새 카드는 main.js `POPS`에도 등록)
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
+├─ preview.js    # 앱 아이콘에 커서를 올리면 뜨는 창 미리보기
 ├─ motion.js     # 움직임 도구: 바뀐 부분만 갱신, 등장·이동·숫자 굴림
 ├─ query.js, hangul.js  # 타이머 명령 해석, 검색 순위, 한영 변환
 └─ style.css     # 모양과 모핑 애니메이션
@@ -60,6 +62,7 @@ ui/
 - 감시 스레드 → `apps`·`tint`·`accent`·`dismiss` 이벤트 → ui/main.js
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
+- 앱 아이콘에 커서 → ui/preview.js → `app_windows`·`window_shot`·`peek_window` → 고르면 `window_action`
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - Windows 키·시작 단추 → `start` 이벤트 → ui/start.js → `start_pins`·`recent_files`·`open_result`
 - 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
