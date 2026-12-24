@@ -1,0 +1,37 @@
+## Development Map
+
+### Structure
+```
+src-tauri/src/
+├─ main.rs       # 진입점, 화면에서 부르는 명령, 복구 프로세스
+├─ overlay.rs    # 창 배치, 클릭 통과, 전체 화면·앱·색 감시
+├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
+├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
+├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
+├─ image.rs      # 셸 아이콘, 배경 색 추출
+└─ settings.rs   # 설정 파일, 자동 실행
+ui/
+├─ main.js       # 바·퀵패널·메뉴 동작
+├─ icons.js      # 직접 그린 SVG 아이콘
+└─ style.css     # 모양과 모핑 애니메이션
+```
+
+### Flow
+- 감시 스레드 → `apps`·`tint`·`accent`·`dismiss` 이벤트 → ui/main.js
+- ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
+- ui 클릭 영역 → `set_hits` → overlay.rs 클릭 통과 전환
+- 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
+
+### Dependencies
+- Tauri 2: 투명 창과 WebView2 화면 (Node 없음)
+- windows: Win32·WinRT 호출
+- windows-registry: 테마·강조색·자동 실행
+- Open-Meteo: 날씨
+
+### Decisions & Constraints
+- 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
+- 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
+- 마우스를 받는 요소에는 `hit` 클래스 필수
+- 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
+- 강조 표시는 `--accent` 계열 변수만 사용
+- 날짜·시간은 `Asia/Seoul` 고정
