@@ -25,6 +25,16 @@ pub struct Settings {
     pub city: String,
     pub latitude: f64,
     pub longitude: f64,
+    /// 웹 검색에 쓸 곳. apps::search_url 참고
+    pub search_engine: String,
+    /// 전체 화면 앱을 쓰는 동안 바를 숨긴다.
+    pub hide_on_fullscreen: bool,
+    /// Windows Media 폴더의 소리 이름. "none"이면 무음
+    pub timer_sound: String,
+    pub timer_ring_seconds: u64,
+    /// 화면에서만 쓰는 나머지 설정. 이름과 기본값은 ui/settings.js에 있다.
+    #[serde(flatten)]
+    pub ui: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Default for Settings {
@@ -40,6 +50,11 @@ impl Default for Settings {
             city: "서울".into(),
             latitude: 37.5665,
             longitude: 126.978,
+            search_engine: "google".into(),
+            hide_on_fullscreen: true,
+            timer_sound: "Alarm01".into(),
+            timer_ring_seconds: 60,
+            ui: Default::default(),
         }
     }
 }
@@ -98,5 +113,12 @@ mod tests {
         assert!(s.replace_taskbar);
         assert_eq!(s.slider_color, "white");
         assert_eq!(s.city, "서울");
+    }
+    #[test]
+    fn ui_only_fields_survive_a_round_trip() {
+        let s: Settings = serde_json::from_str(r#"{"clock_24":true,"position":"top"}"#).unwrap();
+        assert_eq!(s.ui.len(), 1);
+        let again: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(again, s);
     }
 }

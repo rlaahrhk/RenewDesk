@@ -8,7 +8,7 @@ const { invoke } = window.__TAURI__.core;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const box = $('#island'), input = $('#query'), results = $('#results');
-const WIDTH = 480, ROW = 46, MAX_ROWS = 5;
+const WIDTH = 480, ROW = 46;
 
 let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, buds = null, stopSpin = null, hooks = {}, round = 0;
 const appIcons = new Map();
@@ -42,10 +42,10 @@ function find(text) {
       run: () => { invoke('timer_action', { action: 'start', ms: seconds * 1000 }); close(true); } });
   }
   const hits = apps.map((a) => [score(a.name, q), a]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
-  for (const [, a] of hits.slice(0, MAX_ROWS - 1 - list.length)) {
+  for (const [, a] of hits.slice(0, hooks.option('search_rows') - 1 - list.length)) {
     list.push({ app: a.id, title: a.name, sub: '앱', verb: '열기', run: () => { close(false); invoke('open_result', { kind: 'app', value: a.id }); } });
   }
-  list.push({ icon: icons.search, title: `웹에서 “${q}” 검색`, sub: 'Google', verb: '검색', run: () => { close(false); invoke('open_result', { kind: 'web', value: q }); } });
+  list.push({ icon: icons.search, title: `웹에서 “${q}” 검색`, sub: hooks.engine(), verb: '검색', run: () => { close(false); invoke('open_result', { kind: 'web', value: q }); } });
   return list;
 }
 
@@ -140,20 +140,19 @@ $('#timer').addEventListener('click', (e) => {
 });
 
 /* ---------- 이어버드 연결 카드 ---------- */
-const CARD_MS = 4500;
 const battery = (name, v) => (v == null ? '' : `<span class="cell"><span class="sub">${name}</span><span class="battery"><i style="width:${v}%"></i></span><b class="num">${v}%</b></span>`);
 
 export function showBuds(device) {
   const cells = [battery('L', device.left), battery('R', device.right), battery('잔량', device.single)].join('');
   $('#buds-text').innerHTML = `<span class="state">연결됨</span><b class="device">${esc(device.name)}</b><span class="cells">${cells}</span><span class="cells">${battery('케이스', device.case)}</span>`;
   if (!buds) {
-    try { stopSpin = spin($('#buds canvas'), hooks.glow(), matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    try { stopSpin = spin($('#buds canvas'), hooks.glow(), hooks.calm()); }
     catch (e) { console.error(e); }
   }
   buds = device;
   clearTimeout(showBuds.id);
   // 잔량이 늦게 도착하면 그때부터 다시 센다.
-  showBuds.id = setTimeout(hideBuds, CARD_MS);
+  showBuds.id = setTimeout(hideBuds, hooks.option('buds_ms'));
   layout();
 }
 

@@ -2,7 +2,7 @@
 import { find, toHangul } from './hangul.js';
 
 const { invoke } = window.__TAURI__.core;
-const CARD = { w: 214, h: 172, gap: 6 }, PAD = 12, FOOT = 38, MAX_COLS = 6, ROWS = 2;
+const CARD = { w: 214, h: 172, gap: 6 }, PAD = 12, FOOT = 38;
 const root = document.querySelector('#switcher'), list = document.querySelector('#switch-list');
 const frame = document.querySelector('#switch-frame'), queryBox = document.querySelector('#switch-query');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -43,10 +43,10 @@ function draw() {
   queryBox.classList.toggle('typed', !!query);
   shown = filter();
   at = Math.max(0, Math.min(at, shown.length - 1));
-  const limit = Math.max(2, Math.min(MAX_COLS, Math.floor((innerWidth - 40 - PAD * 2) / (CARD.w + CARD.gap))));
+  const limit = Math.max(2, Math.min(hooks.option('switch_cols'), Math.floor((innerWidth - 40 - PAD * 2) / (CARD.w + CARD.gap))));
   // 검색으로 줄어도 아래 안내가 들어갈 너비는 남긴다.
   const cols = Math.max(2, Math.min(limit, shown.length));
-  const rows = Math.max(1, Math.ceil(shown.length / cols)), seen = Math.min(ROWS, rows);
+  const rows = Math.max(1, Math.ceil(shown.length / cols)), seen = Math.min(hooks.option('switch_rows'), rows);
   const row = Math.floor(at / cols), first = Math.max(0, Math.min(rows - seen, row - seen + 1));
   const place = (e, i) => { e.style.translate = `${(i % cols) * (CARD.w + CARD.gap)}px ${(Math.floor(i / cols) - first) * (CARD.h + CARD.gap)}px`; };
 
@@ -76,6 +76,7 @@ function show() {
 }
 
 function start(windows, reverse) {
+  if (!hooks.option('switch_minimized')) windows = windows.filter((w) => !w.minimized);
   clearTimeout(timer);
   open = true; query = ''; all = windows;
   at = reverse ? windows.length - 1 : Math.min(1, windows.length - 1);

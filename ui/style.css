@@ -28,9 +28,10 @@ button.pill:hover { background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34
 .num { font-variant-numeric: tabular-nums; font-weight: 600; }
 
 #apps { padding: 0 8px; gap: 2px; }
-.app { position: relative; width: 34px; height: 36px; display: grid; place-items: center; }
+.app { position: relative; width: calc(var(--app-icon, 24px) + 10px); height: 36px; display: grid; place-items: center; }
 .app > * { transition: scale .25s var(--spring); }
-.app img, .app svg { width: 24px; height: 24px; }
+.app img, .app svg { width: var(--app-icon, 24px); height: var(--app-icon, 24px); }
+.no-dots .app::after { display: none; }
 .app:hover > img, .app:hover > svg { scale: 1.14; }
 .app:active > img, .app:active > svg { scale: .9; }
 .app::after {
@@ -102,7 +103,7 @@ img.face { border-radius: 50%; object-fit: cover; }
 .power button { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px; border-radius: 13px; background: #34332b; color: #b7b6ae; font-size: 12px; }
 .power button svg { width: 13px; height: 13px; }
 
-.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+.quick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 8px; }
 .quick button { height: 56px; border-radius: 16px; background: var(--tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11px; transition: background .2s, color .2s, scale .18s; }
 .quick span { color: var(--dim); }
 .quick button:hover { background: var(--tile-hi); }
@@ -255,15 +256,15 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 @media (max-width: 1450px) { .side.right { display: none; } }
 
 /* 뒤가 흐리게 비치는 알약. 블러는 glass.rs가 그리고, 흰 창이 뒤에 있어도 글자가 읽히도록 색을 덮는다. */
-.glass .pill { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 22%, #050505 78%) 64%, transparent); }
-.glass button.pill:hover { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%) 76%, transparent); }
+.glass .pill { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 22%, #050505 78%) var(--glass, 64%), transparent); }
+.glass button.pill:hover { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%) min(var(--glass, 64%) + 12%, 97%), transparent); }
 .glass #clock, .glass #weather, .glass .side { --dim: #d2d1cb; }
 
 /* 퀵패널, 메뉴, 창 전환기와 가운데서 커지는 카드도 비친다. 안쪽 칸은 바탕이 밝든 어둡든 구분되게 흰색을 옅게 얹는다. */
 .glass .card, .glass #island:is([data-view=search], [data-view=buds]) {
   --glass-tint: color-mix(in srgb, rgb(var(--tint, 30 30 30)) 18%, #050505);
   --dim: #dddcd6; --tile: rgb(255 255 255 / .08); --tile-hi: rgb(255 255 255 / .16);
-  background: color-mix(in srgb, var(--glass-tint) 72%, transparent);
+  background: color-mix(in srgb, var(--glass-tint) min(var(--glass, 64%) + 8%, 97%), transparent);
 }
 .glass #panel { transition: left .46s var(--spring), top .46s var(--spring), width .46s var(--spring), height .46s var(--spring), border-radius .4s, background .3s, box-shadow .3s; }
 /* 접힐 때 아래 알약과 겹쳐 진해지지 않게 비운다. */
@@ -276,3 +277,31 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .glass .result > i:not(.tint, .app-icon), .glass :is(#search, #switcher) kbd { background: rgb(255 255 255 / .13); }
 .glass #query::placeholder { color: #c4c3bd; }
 .glass .win:not(.on, :hover, .gone) { opacity: .62; }
+
+/* 설정 앱처럼 묶은 목록. 제목은 고정하고 목록만 굴린다. */
+.scroll { max-height: calc(100vh - 134px); margin: 0 -4px; padding: 0 4px; overflow: hidden auto; }
+.scroll::-webkit-scrollbar { width: 4px; }
+.scroll::-webkit-scrollbar-thumb { border-radius: 2px; background: rgb(255 255 255 / .25); }
+.scroll h2 { margin: 14px 14px 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
+.group { border-radius: 18px; background: var(--tile); overflow: hidden; }
+.group + .group { margin-top: 10px; }
+.group .row { margin: 0; border-radius: 0; background: none; }
+.group .row + .row { box-shadow: inset 0 1px rgb(255 255 255 / .07); }
+.group button.row:hover { background: var(--tile-hi); }
+.group .row > span:first-child { min-width: 0; }
+.group .row > svg { width: 14px; height: 14px; opacity: .6; }
+.group [role=radio] > svg { width: 18px; height: 18px; opacity: 1; color: var(--accent-light); }
+.entry > span { flex: 1; }
+.entry > i { width: 30px; height: 30px; flex: none; border-radius: 9px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.entry > i svg { width: 17px; height: 17px; }
+.value { display: flex; align-items: center; gap: 4px; color: var(--dim); white-space: nowrap; }
+.value svg { width: 13px; height: 13px; opacity: .7; }
+.segment { display: flex; flex: none; padding: 2px; border-radius: 11px; background: rgb(0 0 0 / .28); }
+.segment button { height: 24px; padding: 0 10px; border-radius: 9px; font-size: 12px; white-space: nowrap; }
+.segment button:hover { background: rgb(255 255 255 / .1); }
+.segment [aria-checked=true], .segment [aria-checked=true]:hover { background: var(--accent); color: var(--on-accent); }
+.row.stack { display: block; }
+.row .line { display: flex; justify-content: space-between; }
+.row input[type=range] { display: block; width: 100%; height: 20px; margin: 4px 0 0; accent-color: var(--accent); }
+#panel :focus-visible { outline-offset: -2px; }
+.calm *, .calm *::after { transition-duration: .01s !important; animation-duration: .01s !important; }

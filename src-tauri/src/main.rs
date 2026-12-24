@@ -27,19 +27,27 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
-    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
+    json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
         "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "claudeLinked": widgets::claude_linked() })
 }
 
 #[tauri::command(async)]
 fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
     system::com();
+    let before = settings::get();
     let (alt_tab, alt_space) = (value.replace_alt_tab, value.alt_space);
+    let moved = before.position != value.position;
+    // 자리를 다시 잡으면 다른 창까지 움직이므로 필요할 때만 한다.
+    let relayout = moved || before.replace_taskbar != value.replace_taskbar;
     settings::set(value)?;
     switcher::set_enabled(alt_tab, alt_space);
     settings::set_autostart(autostart)?;
-    overlay::relayout();
-    overlay::send_tint(&app);
+    if relayout {
+        overlay::relayout();
+    }
+    if moved {
+        overlay::send_tint(&app);
+    }
     Ok(())
 }
 

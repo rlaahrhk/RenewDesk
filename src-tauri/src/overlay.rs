@@ -179,7 +179,7 @@ pub fn start(app: AppHandle, hwnd: isize) {
                     place(me, screen);
                 }
                 let wanted = switcher::is_open() || TYPING.load(SeqCst) || timer::is_ringing();
-                let show = wanted || (!peeking && !fullscreen(me, screen));
+                let show = wanted || (!peeking && !(settings::get().hide_on_fullscreen && fullscreen(me, screen)));
                 if show != shown {
                     shown = show;
                     unsafe {

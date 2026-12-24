@@ -25,8 +25,8 @@ function ring(icon, limit) {
 const when = (s) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(s * 1000));
 
 const views = {
-  memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b><span class="dim num">${usage.gb.toFixed(1)} GB</span>${meter(usage.memory)}`, '메모리'],
-  cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${line(cpu)}`, 'CPU'],
+  memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리'],
+  cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
   ai: () => {
     const { claude, claude_week: week, codex } = data;
     if (!claude && !codex) return null;
@@ -39,11 +39,11 @@ const views = {
     if (!days) return null;
     const top = Math.max(...days, 1);
     const cells = days.map((n) => `<i style="opacity:${n ? (.4 + .6 * (n / top)).toFixed(2) : .16}"></i>`).join('');
-    return [`${icons.github}<b>오늘 ${days.at(-1)}</b><span class="days">${cells}</span>`, `최근 7일 기여 ${days.reduce((a, b) => a + b, 0)}회`];
+    return [`${icons.github}<b>오늘 ${days.at(-1)}</b>${settings.github_days ? `<span class="days">${cells}</span>` : ''}`, `최근 7일 기여 ${days.reduce((a, b) => a + b, 0)}회`];
   },
   world: () => {
     const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
-    const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date());
+    const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: settings.clock_24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: settings.clock_24 ? 'h23' : 'h12' }).format(new Date());
     return [`<b class="num">${time}</b>`, `${name} 시각, 눌러서 다른 도시 고르기`];
   },
 };

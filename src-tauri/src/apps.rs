@@ -381,7 +381,18 @@ fn percent_encode(text: &str) -> String {
 
 pub fn search_web(query: &str) {
     claim_foreground();
-    launch(&format!("https://www.google.com/search?q={}", percent_encode(query)));
+    launch(&search_url(&crate::settings::get().search_engine, query));
+}
+
+fn search_url(engine: &str, query: &str) -> String {
+    let base = match engine {
+        "naver" => "https://search.naver.com/search.naver?query=",
+        "daum" => "https://search.daum.net/search?q=",
+        "bing" => "https://www.bing.com/search?q=",
+        "duckduckgo" => "https://duckduckgo.com/?q=",
+        _ => "https://www.google.com/search?q=",
+    };
+    format!("{base}{}", percent_encode(query))
 }
 
 pub fn switch_to(hwnd: isize) {
@@ -415,6 +426,11 @@ mod tests {
     use super::*;
     fn win(exe: &str, aumid: &str) -> Win {
         Win { hwnd: 1, exe: exe.into(), package: String::new(), aumid: aumid.into() }
+    }
+    #[test]
+    fn search_url_follows_engine_and_encodes_query() {
+        assert_eq!(search_url("naver", "a&b"), "https://search.naver.com/search.naver?query=a%26b");
+        assert!(search_url("?", "a").starts_with("https://www.google.com/"));
     }
     #[test]
     fn pin_matches_same_exe_ignoring_case() {
