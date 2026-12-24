@@ -6,6 +6,7 @@ import * as config from './settings.js';
 import * as editor from './editor.js';
 import * as motion from './motion.js';
 import * as ai from './ai.js';
+import * as github from './github.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
@@ -553,7 +554,9 @@ function enterBar() {
   pills.forEach((e, i) => motion.rise(e, Math.abs(i - middle) * 45, isTop() ? -30 : 30));
 }
 
-const closeCards = () => { editor.close(); ai.close(); start.close(); };
+/** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
+const POPS = { 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
+const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); start.close(); };
 
 function openEditor() {
   closeCards();
@@ -583,10 +586,10 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
-  if (!e.target.closest('#ai, #w-ai')) ai.close();
+  for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -599,7 +602,7 @@ document.addEventListener('click', (e) => {
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
   else if (t.id === 'weather') showMenu(t, widgets.CITIES.map((c) => [c[0], () => save('city', c[0]), c[0] === settings.city]));
-  else if (t.id === 'w-ai') { closePanel(); editor.close(); ai.toggle(t); }
+  else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
   else if (t.id === 'w-world') showMenu(t, widgets.ZONES.map(([zone, name]) => [name, () => save('world_zone', zone), zone === settings.world_zone]));
 });
 
@@ -607,6 +610,7 @@ document.addEventListener('click', (e) => {
 motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
+github.setup({ changed: moved, top: isTop });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
 start.setup({

@@ -255,6 +255,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "lock" => unsafe { LockWorkStation() }.map_err(|e| e.message())?,
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
+        "github" => widgets::refresh_github(&app, 60),
         "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),

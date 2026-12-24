@@ -1,13 +1,14 @@
 // 바 양쪽의 작은 위젯. 자료가 없거나 숨긴 위젯은 자리도 차지하지 않는다.
 import { icons } from './icons.js';
 import * as ai from './ai.js';
+import * as github from './github.js';
 import { fit, glide, morph, roll } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 const HISTORY = 24;
 let usage = null, data = {}, cpu = [], settings, last = {};
 
-export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['world', '세계 시각']];
+export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각']];
 export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
 export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
 
@@ -26,13 +27,8 @@ const views = {
   memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리'],
   cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
   ai: () => ai.pill(data),
-  github: () => {
-    const days = data.github;
-    if (!days) return null;
-    const top = Math.max(...days, 1);
-    const cells = days.map((n) => `<i style="opacity:${n ? (.4 + .6 * (n / top)).toFixed(2) : .16}"></i>`).join('');
-    return [`${icons.github}<b>오늘 ${days.at(-1)}</b>${settings.github_days ? `<span class="days">${cells}</span>` : ''}`, `최근 7일 기여 ${days.reduce((a, b) => a + b, 0)}회`];
-  },
+  github: () => github.activityPill(settings.github_days),
+  pulls: () => github.pullsPill(),
   world: () => {
     const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
     const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: settings.clock_24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: settings.clock_24 ? 'h23' : 'h12' }).format(new Date());
@@ -40,7 +36,7 @@ const views = {
   },
 };
 
-/** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각)은 편집에서 직접 추가한다. */
+/** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각, PR·저장소)은 편집에서 직접 추가한다. */
 export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['github'] };
 export const unused = (layout) => WIDGETS.map(([id]) => id).filter((id) => !layout.left.includes(id) && !layout.right.includes(id));
 /** 모르는 이름과 겹친 이름을 걷어 낸다. */
@@ -59,7 +55,7 @@ function place(layout) {
     const box = $(`.side.${side}`), now = layout[side].map((id) => `w-${id}`);
     if ([...box.children].map((e) => e.id).join() === now.join()) continue;
     box.replaceChildren(...now.map((id) => {
-      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai'].includes(id) ? 'button' : 'div');
+      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai', 'w-github', 'w-pulls'].includes(id) ? 'button' : 'div');
       if (!e.id) { Object.assign(e, { id, className: 'pill hit widget', hidden: true }); delete last[id.slice(2)]; }
       return e;
     }));
@@ -87,4 +83,4 @@ export function draw(next = settings) {
 }
 
 export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
-export function setData(d) { data = d; return draw(); }
+export function setData(d) { data = d; github.receive(d.github); return draw(); }

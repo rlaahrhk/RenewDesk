@@ -1,4 +1,4 @@
-//! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여.
+//! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여·PR·저장소.
 use crate::settings;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -33,8 +33,7 @@ pub struct Ai {
 pub struct Widgets {
     claude: Ai,
     codex: Ai,
-    /// 오래된 날부터 오늘까지 7일
-    github: Option<Vec<u32>>,
+    github: Option<Github>,
 }
 
 static CURRENT: Mutex<Option<Widgets>> = Mutex::new(None);
@@ -242,22 +241,162 @@ pub fn link_claude(on: bool) -> Result<(), String> {
 
 /* ---------- GitHub ---------- */
 
-fn last_week(reply: &Value) -> Option<Vec<u32>> {
-    let weeks = reply.pointer("/data/viewer/contributionsCollection/contributionCalendar/weeks")?.as_array()?;
-    let days: Vec<u32> = weeks
-        .iter()
-        .filter_map(|w| w.get("contributionDays")?.as_array())
-        .flatten()
-        .filter_map(|d| Some(d.get("contributionCount")?.as_u64()? as u32))
-        .collect();
-    (!days.is_empty()).then(|| days[days.len().saturating_sub(7)..].to_vec())
+#[derive(Clone, Serialize, PartialEq, Debug)]
+pub struct Github {
+    login: String,
+    url: String,
+    total: u32,
+    /// 첫 날짜(YYYY-MM-DD). 뒤로 하루씩 오늘까지 이어진다.
+    first: String,
+    days: Vec<u32>,
+    /// 날마다의 색 진하기 0~4
+    levels: Vec<u8>,
+    stars: u64,
+    repos: Vec<Repo>,
+    review: Pulls,
+    mine: Pulls,
+    /// 받은 때(초 단위 UNIX 시각)
+    at: u64,
+}
+
+#[derive(Clone, Serialize, PartialEq, Debug)]
+struct Repo {
+    name: String,
+    url: String,
+    stars: u64,
+    pulls: u64,
+    pushed: Option<u64>,
+    /// "pass", "run", "fail" 또는 검사가 없으면 "none"
+    state: &'static str,
+    /// 실패했거나 진행 중인 검사 이름
+    check: Option<String>,
+}
+
+#[derive(Clone, Serialize, PartialEq, Debug)]
+struct Pulls {
+    count: u64,
+    items: Vec<Pull>,
+}
+
+#[derive(Clone, Serialize, PartialEq, Debug)]
+struct Pull {
+    title: String,
+    repo: String,
+    number: u64,
+    url: String,
+    draft: bool,
+    updated: Option<u64>,
+}
+
+const GITHUB_QUERY: &str = r#"query={
+  viewer{login url
+    contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}
+    recent:repositories(first:3,ownerAffiliations:OWNER,orderBy:{field:PUSHED_AT,direction:DESC}){nodes{nameWithOwner url stargazerCount pushedAt pullRequests(states:OPEN){totalCount}
+      defaultBranchRef{target{...on Commit{statusCheckRollup{state contexts(first:50){nodes{...on CheckRun{name status conclusion}...on StatusContext{context state}}}}}}}}}
+    top:repositories(first:100,ownerAffiliations:OWNER,orderBy:{field:STARGAZERS,direction:DESC}){nodes{stargazerCount}}}
+  review:search(type:ISSUE,first:3,query:"is:open is:pr review-requested:@me archived:false sort:updated-desc"){...found}
+  mine:search(type:ISSUE,first:3,query:"is:open is:pr author:@me archived:false sort:updated-desc"){...found}
+}
+fragment found on SearchResultItemConnection{issueCount nodes{...on PullRequest{title number url isDraft updatedAt repository{nameWithOwner}}}}"#;
+
+fn text(v: &Value, path: &str) -> String {
+    v.pointer(path).and_then(Value::as_str).unwrap_or_default().to_owned()
+}
+fn number(v: &Value, path: &str) -> u64 {
+    v.pointer(path).and_then(Value::as_u64).unwrap_or(0)
+}
+fn nodes<'a>(v: &'a Value, path: &str) -> impl Iterator<Item = &'a Value> {
+    v.pointer(path).and_then(Value::as_array).into_iter().flatten().filter(|n| !n.is_null())
+}
+
+fn read_repo(v: &Value) -> Repo {
+    const ROLLUP: &str = "/defaultBranchRef/target/statusCheckRollup";
+    let state = match text(v, &format!("{ROLLUP}/state")).as_str() {
+        "SUCCESS" => "pass",
+        "PENDING" | "EXPECTED" => "run",
+        "FAILURE" | "ERROR" => "fail",
+        _ => "none",
+    };
+    let checks = format!("{ROLLUP}/contexts/nodes");
+    let check = nodes(v, &checks)
+        .find(|c| {
+            let (status, result) = (text(c, "/status"), text(c, "/conclusion") + &text(c, "/state"));
+            match state {
+                "fail" => ["FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE"].contains(&result.as_str()),
+                "run" => (!status.is_empty() && status != "COMPLETED") || ["PENDING", "EXPECTED"].contains(&result.as_str()),
+                _ => false,
+            }
+        })
+        .map(|c| text(c, "/name") + &text(c, "/context"));
+    Repo {
+        name: text(v, "/nameWithOwner"),
+        url: text(v, "/url"),
+        stars: number(v, "/stargazerCount"),
+        pulls: number(v, "/pullRequests/totalCount"),
+        pushed: utc_seconds(&text(v, "/pushedAt")),
+        state,
+        check,
+    }
+}
+
+fn read_pulls(reply: &Value, name: &str) -> Pulls {
+    let items = nodes(reply, &format!("/data/{name}/nodes")).map(|p| Pull {
+        title: text(p, "/title"),
+        repo: text(p, "/repository/nameWithOwner"),
+        number: number(p, "/number"),
+        url: text(p, "/url"),
+        draft: p.get("isDraft").and_then(Value::as_bool).unwrap_or(false),
+        updated: utc_seconds(&text(p, "/updatedAt")),
+    });
+    Pulls { items: items.collect(), count: number(reply, &format!("/data/{name}/issueCount")) }
+}
+
+fn read_github(reply: &Value, at: u64) -> Option<Github> {
+    let viewer = reply.pointer("/data/viewer")?;
+    let calendar = viewer.pointer("/contributionsCollection/contributionCalendar")?;
+    let days: Vec<&Value> = nodes(calendar, "/weeks").flat_map(|w| nodes(w, "/contributionDays")).collect();
+    let level = |d: &&Value| match text(d, "/contributionLevel").as_str() {
+        "FIRST_QUARTILE" => 1,
+        "SECOND_QUARTILE" => 2,
+        "THIRD_QUARTILE" => 3,
+        "FOURTH_QUARTILE" => 4,
+        _ => 0,
+    };
+    Some(Github {
+        login: text(viewer, "/login"),
+        url: text(viewer, "/url"),
+        total: number(calendar, "/totalContributions") as u32,
+        first: text(days.first()?, "/date"),
+        levels: days.iter().map(level).collect(),
+        days: days.iter().map(|d| number(d, "/contributionCount") as u32).collect(),
+        stars: nodes(viewer, "/top/nodes").map(|r| number(r, "/stargazerCount")).sum(),
+        repos: nodes(viewer, "/recent/nodes").map(read_repo).collect(),
+        review: read_pulls(reply, "review"),
+        mine: read_pulls(reply, "mine"),
+        at,
+    })
 }
 
 /// GitHub CLI의 로그인을 빌려 묻는다. CLI가 없거나 로그인하지 않았으면 None.
-fn github() -> Option<Vec<u32>> {
-    let query = "query={viewer{contributionsCollection{contributionCalendar{weeks{contributionDays{contributionCount}}}}}}";
-    let out = Command::new("gh").args(["api", "graphql", "-f", query]).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
-    last_week(&serde_json::from_slice(&out.stdout).ok()?)
+fn github() -> Option<Github> {
+    let out = Command::new("gh").args(["api", "graphql", "-f", GITHUB_QUERY]).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
+    read_github(&serde_json::from_slice(&out.stdout).ok()?, now())
+}
+
+/// 마지막으로 물은 지 `after`초가 지났을 때만 다시 묻는다.
+pub fn refresh_github(app: &AppHandle, after: u64) {
+    static ASKED: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut asked = ASKED.lock().unwrap();
+        if asked.is_some_and(|t| t.elapsed() < Duration::from_secs(after)) {
+            return;
+        }
+        *asked = Some(Instant::now());
+    }
+    // 잠깐 끊긴 경우에는 마지막 값을 유지한다.
+    if let Some(found) = github() {
+        update(app, |w| w.github = Some(found));
+    }
 }
 
 /* ---------- 감시 ---------- */
@@ -285,17 +424,10 @@ pub fn watch(app: AppHandle) {
         }
     });
     std::thread::spawn(move || {
-        let mut asked: Option<Instant> = None;
         loop {
             let (claude, codex) = (claude(now()), codex(now()));
             update(&app, |w| (w.claude, w.codex) = (claude, codex));
-            if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(600)) {
-                asked = Some(Instant::now());
-                // 잠깐 끊긴 경우에는 마지막 값을 유지한다.
-                if let Some(days) = github() {
-                    update(&app, |w| w.github = Some(days));
-                }
-            }
+            refresh_github(&app, 300);
             std::thread::sleep(Duration::from_secs(20));
         }
     });
@@ -366,11 +498,32 @@ mod tests {
         assert!(edit_claude_settings(&mut json!({ "statusLine": { "type": "new" } }), true, "x").is_err());
     }
     #[test]
-    fn github_keeps_last_seven_days() {
-        let day = |n: u32| json!({ "contributionCount": n });
-        let weeks = json!([{ "contributionDays": (0..7).map(day).collect::<Vec<_>>() }, { "contributionDays": [day(9)] }]);
-        let reply = json!({ "data": { "viewer": { "contributionsCollection": { "contributionCalendar": { "weeks": weeks } } } } });
-        assert_eq!(last_week(&reply), Some(vec![1, 2, 3, 4, 5, 6, 9]));
-        assert_eq!(last_week(&json!({ "message": "Bad credentials" })), None);
+    fn github_reply_becomes_cards() {
+        let day = |n: u32| json!({ "date": format!("2026-12-{:02}", n + 20), "contributionCount": n, "contributionLevel": if n > 0 { "SECOND_QUARTILE" } else { "NONE" } });
+        let repo = |state: &str, checks: Value| json!({ "nameWithOwner": "a/b", "url": "u", "stargazerCount": 5, "pushedAt": "1970-01-01T00:01:00Z", "pullRequests": { "totalCount": 2 },
+            "defaultBranchRef": { "target": { "statusCheckRollup": { "state": state, "contexts": { "nodes": checks } } } } });
+        let reply = json!({ "data": {
+            "viewer": { "login": "me", "url": "https://github.com/me",
+                "contributionsCollection": { "contributionCalendar": { "totalContributions": 3, "weeks": [{ "contributionDays": [day(0), day(1)] }, { "contributionDays": [day(2)] }] } },
+                "recent": { "nodes": [
+                    repo("FAILURE", json!([{ "name": "빌드", "status": "COMPLETED", "conclusion": "SUCCESS" }, { "name": "테스트", "status": "COMPLETED", "conclusion": "FAILURE" }])),
+                    repo("PENDING", json!([{ "name": "빌드", "status": "IN_PROGRESS", "conclusion": null }])),
+                    repo("ERROR", json!([{ "context": "ci/x", "state": "ERROR" }])),
+                    { "nameWithOwner": "a/empty", "defaultBranchRef": null }] },
+                "top": { "nodes": [{ "stargazerCount": 5 }, { "stargazerCount": 7 }] } },
+            "review": { "issueCount": 9, "nodes": [{ "title": "t", "number": 4, "url": "u", "isDraft": true, "updatedAt": "1970-01-01T00:00:05Z", "repository": { "nameWithOwner": "a/b" } }] },
+            "mine": { "issueCount": 0, "nodes": [] } } });
+        let g = read_github(&reply, 7).unwrap();
+        assert_eq!((g.first.as_str(), g.days, g.levels, g.stars, g.total), ("2026-12-20", vec![0, 1, 2], vec![0, 2, 2], 12, 3));
+        assert_eq!(g.repos.iter().map(|r| (r.state, r.check.as_deref())).collect::<Vec<_>>(), [("fail", Some("테스트")), ("run", Some("빌드")), ("fail", Some("ci/x")), ("none", None)]);
+        assert_eq!((g.repos[0].pushed, g.repos[0].pulls, g.repos[3].pushed), (Some(60), 2, None));
+        assert_eq!((g.review.count, g.review.items[0].draft, g.review.items[0].updated, g.mine.items.len()), (9, true, Some(5), 0));
+        assert_eq!(read_github(&json!({ "message": "Bad credentials" }), 0), None);
+    }
+    #[test]
+    #[ignore = "GitHub CLI 로그인을 쓴다"]
+    fn real_github() {
+        let g = github().expect("GitHub 응답 없음");
+        println!("날 {} 첫날 {} 합계 {} 저장소 {} 리뷰 {} 내 PR {}", g.days.len(), g.first, g.total, g.repos.len(), g.review.count, g.mine.count);
     }
 }

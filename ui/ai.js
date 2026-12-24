@@ -1,10 +1,11 @@
 // Claude·Codex 사용 한도. 알약의 고리와 글자, 누르면 뜨는 자세한 카드를 그린다. 자료에 있는 한도만 보여 준다.
 import { icons, codexLogo } from './icons.js';
-import { morph, rise, stagger } from './motion.js';
+import { morph } from './motion.js';
+import { popover } from './popover.js';
 
 const root = document.querySelector('#ai');
 const NAMES = { claude: 'Claude', codex: 'Codex' }, DAY = 86400;
-let data = {}, opened = false, hooks, closing;
+let data = {}, hooks;
 
 /** changed: 카드 자리가 바뀜, top: 바가 위에 있는지. */
 export const setup = (h) => { hooks = h; };
@@ -39,9 +40,9 @@ function rings(limits, size, width, gap) {
 /** 사용률과 남은 시간은 같은 자리에 겹쳐 두어, 번갈아 보여도 알약 너비가 흔들리지 않는다. */
 export function pill(next) {
   data = next;
-  if (opened) draw();
+  if (card.opened()) draw();
   const list = services();
-  if (!list.length) { close(); return null; }
+  if (!list.length) { card.close(); return null; }
   return [list.map(([id, { limits }]) => `${logo(id, 'pill')}${rings(limits, 20, 2.4, 1.2)}<span class="turn"><b class="num">${Math.round(limits[0].percent)}%</b><b class="num">${span(limits[0].resets_at - seconds()).replace(/일 .*/, '일')}</b></span>`).join(''), '눌러서 AI 사용 한도 자세히 보기'];
 }
 setInterval(() => document.querySelector('#w-ai')?.classList.toggle('until'), 3000);
@@ -76,24 +77,5 @@ function section([id, { plan, limits }]) {
 
 const draw = () => morph(root, `<header>AI 사용 한도</header>${services().map(section).join('')}`);
 
-export function toggle(anchor) {
-  if (opened) { close(); return; }
-  opened = true;
-  clearTimeout(closing);
-  draw();
-  root.hidden = false;
-  const a = anchor.getBoundingClientRect(), w = root.offsetWidth;
-  root.style.left = `${Math.max(10, Math.min(innerWidth - w - 10, a.x + a.width / 2 - w / 2))}px`;
-  root.offsetWidth;
-  root.classList.add('open');
-  stagger(root.querySelectorAll('header, .title, .gauge, .line'), (e, delay) => rise(e, delay, hooks.top() ? -10 : 10));
-  hooks.changed();
-}
-
-export function close() {
-  if (!opened) return;
-  opened = false;
-  root.classList.remove('open');
-  hooks.changed();
-  closing = setTimeout(() => { root.hidden = true; hooks.changed(); }, 200);
-}
+const card = popover(root, draw, 'header, .title, .gauge, .line', () => hooks);
+export const { toggle, close } = card;
