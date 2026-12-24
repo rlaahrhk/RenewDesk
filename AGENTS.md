@@ -23,9 +23,12 @@ src-tauri/src/
 ├─ controls.rs   # 통화 앱 창의 단추 읽기·누르기, Discord 채널·참가자 읽기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
+├─ update.rs     # 새 버전 확인·설치, 설치 프로그램이 부르는 종료·정리
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
 └─ settings.rs   # 설정 파일, 자동 실행
+src-tauri/windows/hooks.nsh   # 설치·제거 전후 처리(NSIS)
+.github/workflows/release.yml # 시험 → 설치 파일 → GitHub Releases
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
@@ -70,11 +73,13 @@ ui/
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
+- Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs → 설치 → 재실행
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·알림 배너·화면 색 복구
 
 ### Dependencies
 - Tauri 2: 투명 창과 WebView2 화면 (Node 없음)
 - windows·windows-registry: Win32·WinRT 호출, 테마·자동 실행
+- tauri-plugin-updater: 서명 확인과 업데이트 설치
 - Open-Meteo: 날씨, 지역 검색(GeoNames 자료)
 - Photon(OpenStreetMap): 법정동 검색
 - 통계청 SGIS·vuski/admdongkor(CC BY 4.0): 행정동 좌표(출처 표기 필요)
@@ -83,6 +88,9 @@ ui/
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
 ### Decisions & Constraints
+- 버전은 `src-tauri/Cargo.toml` 한 곳에만 적기
+- 업데이트 서명 키는 저장소 비밀 값으로만 두고 `pubkey`는 바꾸지 않기(기존 설치의 업데이트가 끊김)
+- 실행 파일을 바꾸거나 지우기 전에는 `--stop`·`--uninstall`로 정상 종료
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
 - 알림 배너는 원래 값을 `banners.json`에 저장한 뒤에만 끄고, 끄기·종료 때 복구
 - 알림 데이터베이스는 읽기 전용으로만 열기
