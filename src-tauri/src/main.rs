@@ -7,6 +7,7 @@ mod buds;
 mod glass;
 mod image;
 mod network;
+mod notify;
 mod overlay;
 mod settings;
 mod sound;
@@ -32,7 +33,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "claudeLinked": widgets::claude_linked() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "claudeLinked": widgets::claude_linked() })
 }
 
 #[tauri::command(async)]
@@ -123,6 +124,17 @@ fn open_result(kind: String, value: String) {
         "file" => apps::open_file(&value),
         _ => apps::search_web(&value),
     }
+}
+
+#[tauri::command(async)]
+fn notice_action(name: String, id: u32, button: Option<usize>) -> Result<(), String> {
+    system::com();
+    match name.as_str() {
+        "open" => notify::open(id, button)?,
+        "clear" => notify::clear(),
+        _ => notify::remove(id),
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -232,6 +244,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
         "open-sound" => apps::launch("ms-settings:sound"),
         "open-power" => apps::launch("ms-settings:powersleep"),
+        "open-notifications" => apps::launch("ms-settings:notifications"),
         "open-background" => apps::launch("ms-settings:personalization-background"),
         "open-settings" => apps::launch("ms-settings:"),
         "avatar-pick" => avatar::pick()?,
@@ -252,6 +265,7 @@ fn watchdog(pid: u32) {
         }
     }
     taskbar::restore();
+    notify::restore();
     if let Some(ramp) = original {
         system::set_gamma(&ramp);
     }
@@ -262,7 +276,10 @@ fn main() {
     match args.get(1).map(String::as_str) {
         Some("--claude-status") => return widgets::receive_claude_status(false),
         Some("--claude-status-pass") => return widgets::receive_claude_status(true),
-        Some("--restore") => return taskbar::restore(),
+        Some("--restore") => {
+            taskbar::restore();
+            return notify::restore();
+        }
         Some("--watchdog") => return watchdog(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0)),
         _ => {}
     }
@@ -284,7 +301,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
@@ -298,6 +315,7 @@ fn main() {
             tray::start(app.handle().clone());
             buds::watch(app.handle().clone());
             widgets::watch(app.handle().clone());
+            notify::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -310,6 +328,7 @@ fn main() {
                     taskbar::release(windows::Win32::Foundation::HWND(h.0));
                 }
                 taskbar::restore();
+                notify::restore();
                 system::night_off();
             }
         });

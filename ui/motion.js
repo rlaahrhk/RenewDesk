@@ -5,7 +5,7 @@ let hooks = { calm: () => true, follow() {} };
 export const setup = (h) => { hooks = h; };
 
 const still = () => hooks.calm() || document.hidden || !document.body.classList.contains('ready');
-function play(e, frames, duration, easing = SMOOTH, more) {
+export function play(e, frames, duration, easing = SMOOTH, more) {
   if (still() || !e?.animate) return null;
   if (e.matches('.pill, .card')) hooks.follow(duration + (more?.delay ?? 0));
   return e.animate(frames, { duration, easing, fill: 'backwards', ...more });

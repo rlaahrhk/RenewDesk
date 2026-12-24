@@ -318,6 +318,14 @@ pub fn activate(id: &str) {
     }
 }
 
+/// 앱 ID가 같은 창을 앞으로 가져온다. 창이 없으면 앱을 연다.
+pub fn show_app(aumid: &str) {
+    match windows_in_z_order().iter().find(|w| w.aumid == aumid || w.package == aumid) {
+        Some(win) => focus(HWND(win.hwnd as *mut _)),
+        None => launch_installed(aumid),
+    }
+}
+
 pub fn open_new(id: &str) {
     if let Some(app) = find(id) {
         launch(&app.launch);

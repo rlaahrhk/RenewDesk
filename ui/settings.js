@@ -5,7 +5,7 @@ import { LAYOUT, ZONES, CITIES } from './widgets.js';
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
   blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
-  start_pins: null, start_recent: true,
+  start_pins: null, start_recent: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
@@ -62,6 +62,10 @@ export const PAGES = {
     ['바로 가기 단추', [['mic', '마이크'], ['snip', '캡처'], ['night', '야간'], ['output', '소리'], ['power', '전원'], ['lock', '잠금']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
     ['막대', [colors('slider_color', '막대 색', [['white', '흰색'], ['accent', '강조색'], ...COLORS]), sw('slider_spring', '반발력 있는 움직임')]],
   ] },
+  alerts_set: { icon: 'bell', title: '알림', sub: 'Windows 알림 대신 띄우기', groups: [
+    ['', [sw('own_toast', 'RenewDesk로 알림 띄우기', '켜 두는 동안 앱별 Windows 배너를 끄고, 끄거나 종료하면 되돌립니다.'), go('open-notifications', '앱별 알림 설정', 'Windows 설정에서 바꿉니다.')]],
+    ['카드', [seg('toast_ms', '표시 시간', [[4000, '짧게'], [6000, '보통'], [12000, '길게']]), seg('toast_side', '위치', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]), sw('toast_text', '내용 표시', '끄면 앱 이름만 보입니다.')]],
+  ] },
   search: { icon: 'search', title: '검색', sub: '단축키, 검색 엔진', groups: [
     ['', [sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[3, '3개'], [5, '5개'], [7, '7개']])]],
   ] },
@@ -81,7 +85,7 @@ export const PAGES = {
     ['정보', [{ type: 'version' }]],
   ] },
 };
-const HOME = [['look', 'bar', 'start', 'panel'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
+const HOME = [['look', 'bar', 'start', 'panel', 'alerts_set'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
 
 const items = Object.values(PAGES).flatMap((p) => p.groups.flatMap(([, rows]) => rows));
 const byKey = new Map(items.filter((r) => r.key).map((r) => [r.key, r]));

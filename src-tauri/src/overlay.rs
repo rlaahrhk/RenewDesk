@@ -44,6 +44,9 @@ pub fn peek() {
 pub fn stop() {
     STOP.store(true, SeqCst);
 }
+pub fn stopped() -> bool {
+    STOP.load(SeqCst)
+}
 
 pub fn start_typing(app: &AppHandle) {
     let Some(window) = app.get_webview_window("bar") else { return };

@@ -8,6 +8,7 @@ import * as motion from './motion.js';
 import * as ai from './ai.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
+import * as notices from './notices.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -263,6 +264,7 @@ function mainView() {
     .filter(([id]) => shows(id)).map(([, ...rest]) => quick(...rest)).join('');
   return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
+      <button class="round bell" data-view="alerts" title="알림 ${notices.count()}개">${icons.bell}${notices.count() ? '<em></em>' : ''}</button>
       <button class="round" data-view="settings" title="설정">${icons.gear}</button></div>
     <div class="tiles">${net}${bt}</div>
     ${info.brightness == null || !shows('brightness') ? '' : slider('brightness', icons.sun, info.brightness, '밝기')}
@@ -274,7 +276,7 @@ function mainView() {
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -319,7 +321,7 @@ function redraw(body) {
   motion.morph(body, setView());
   for (const [key, b] of picked()) motion.slide(old.get(key), b);
 }
-const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || devices.has(v) ? 1 : v.includes('/') ? 3 : 2);
+const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || v === 'alerts' || devices.has(v) ? 1 : v.includes('/') ? 3 : 2);
 
 async function openPanel(next = 'main') {
   closeCards();
@@ -460,7 +462,7 @@ document.addEventListener('contextmenu', (e) => {
     showMenu(button, [[app.windows.length ? '새 창 열기' : '열기', run('new')], ...(app.windows.length ? [[app.windows.length > 1 ? '모든 창 닫기' : '창 닫기', run('close')]] : [])]);
   } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
-    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 센터', () => act('notifications')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
   }
 });
 
@@ -468,6 +470,7 @@ document.addEventListener('contextmenu', (e) => {
 const CLOSES = /^(open-|snip|lock|peek|quit)/;
 async function act(name) {
   notice = '';
+  if (name === 'clear-notices') { notices.clear(); return; }
   if (name === 'edit-widgets') { openEditor(); return; }
   if (name === 'start' && settings.own_start) { start.toggle(); return; }
   if (name === 'start-import') {
@@ -519,6 +522,7 @@ async function store(next, auto = autostart) {
 function apply(old) {
   const root = document.documentElement;
   root.classList.toggle('top', isTop());
+  root.dataset.toasts = settings.toast_side;
   root.classList.toggle('calm', settings.calm);
   root.classList.toggle('no-dots', !settings.show_dots);
   root.style.setProperty('--app-icon', `${settings.app_icon}px`);
@@ -608,7 +612,8 @@ start.setup({
   power: (anchor) => showMenu(anchor, POWER.map(([label, name]) => [label, () => { start.close(); act(name); }]), true),
 });
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
-island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
+island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
+notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
@@ -629,12 +634,17 @@ await Promise.all([
   }),
   listen('bt-found', (e) => devices.onFound(e.payload)),
   listen('bt-pin', (e) => devices.onPin(e.payload)),
+  listen('notices', (e) => {
+    notices.receive(e.payload, open && view === 'alerts');
+    if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
+  }),
   listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
 const first = await invoke('ready');
 ({ autostart, apps, tray, buds, defaults, version } = first);
 settings = { ...config.DEFAULTS, ...first.settings };
+notices.receive({ list: first.notices, fresh: [] });
 // 예전 설정에는 숨긴 위젯 목록만 있었다.
 if (!first.settings.widget_layout && settings.hidden_widgets) {
   const shown = (id) => !settings.hidden_widgets.includes(id);

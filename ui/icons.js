@@ -36,6 +36,7 @@ export const icons = {
   windows: fill('<path d="M4 4h7.300v7.300H4zM12.700 4H20v7.300h-7.300zM4 12.700h7.300V20H4zM12.700 12.700H20V20h-7.300z"/>'),
   layers: line('<rect x="3" y="4" width="12.500" height="10" rx="2.200"/><path d="M19 9.500a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2"/>'),
   power: line('<path d="M12 3.500v8M7.300 6.300a7.500 7.500 0 1 0 9.400 0"/>'),
+  bell: line('<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15z"/><path d="M10 21h4"/>'),
   close: line('<path d="M6 6l12 12M18 6L6 18"/>'),
   plus: line('<path d="M12 5v14M5 12h14"/>'),
   check: line('<path d="M5 12.500l4.500 4.500L19 7.500"/>'),

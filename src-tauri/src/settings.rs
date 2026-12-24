@@ -18,6 +18,8 @@ pub struct Settings {
     pub own_start: bool,
     /// Windows 키로도 자체 시작 화면을 연다.
     pub win_key: bool,
+    /// Windows 알림 배너 대신 자체 카드로 띄운다.
+    pub own_toast: bool,
     /// "bottom" 또는 "top"
     pub position: String,
     /// 밝기·소리 막대 색. "white", "accent" 또는 "#rrggbb"
@@ -47,6 +49,7 @@ impl Default for Settings {
             alt_space: true,
             own_start: true,
             win_key: true,
+            own_toast: true,
             position: "bottom".into(),
             slider_color: "white".into(),
             world_zone: "Asia/Seoul".into(),

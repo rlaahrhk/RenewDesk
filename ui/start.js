@@ -1,6 +1,7 @@
 // 자체 시작 화면. 고정한 앱, 최근 파일, 모든 앱, 검색, 전원 단추를 바 위의 카드 하나에 담는다.
 import { icons } from './icons.js';
 import { find, resultRow, appIcons, loadIcon, typing } from './island.js';
+import { ago } from './notices.js';
 import { glide, morph, pop, rise, stagger } from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -19,13 +20,6 @@ export const setup = (h) => { hooks = h; };
 const picture = (id) => `<i data-icon="${esc(id)}">${appIcons.get(id) ? `<img src="${appIcons.get(id)}" alt="" draggable="false">` : ''}</i>`;
 const pins = () => (hooks.option('start_pins') ?? []).map((id) => apps.find((a) => a.id === id)).filter(Boolean);
 const title = (name, more = '') => `<div class="start-title"><h2>${name}</h2>${more}</div>`;
-
-function ago(ms) {
-  const m = Math.floor((Date.now() - ms) / 60000);
-  if (m < 1) return '방금';
-  if (m < 60) return `${m}분 전`;
-  return m < 1440 ? `${Math.floor(m / 60)}시간 전` : `${Math.floor(m / 1440)}일 전`;
-}
 
 function home() {
   const list = pins(), files = hooks.option('start_recent') ? recent : [];

@@ -538,6 +538,35 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #start :focus-visible { outline-offset: -2px; }
 #start input:focus-visible { outline: 0; }
 
+/* 알림 카드와 알림 목록 */
+#toasts { position: absolute; right: 12px; bottom: 56px; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.top #toasts { bottom: auto; top: 56px; }
+[data-toasts=left] #toasts { right: auto; left: 12px; }
+[data-toasts=center] #toasts { right: calc(50% - 170px); }
+.toast.card { position: relative; padding: 12px 14px 13px; border-radius: 20px; pointer-events: auto; }
+.n-head { display: flex; align-items: center; gap: 8px; height: 20px; }
+.n-head .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.n-icon, .n-icon img, .n-icon svg { width: 16px; height: 16px; flex: none; display: block; }
+.n-x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; opacity: .6; }
+.n-x:hover { opacity: 1; background: var(--tile-hi); }
+.n-x svg { width: 11px; height: 11px; }
+.n-main { display: flex; gap: 11px; margin-top: 7px; }
+.n-photo { width: 40px; height: 40px; flex: none; border-radius: 50%; object-fit: cover; }
+.n-text { min-width: 0; flex: 1; }
+.n-text b, .n-text p { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.n-text b { font-size: 14px; -webkit-line-clamp: 2; }
+.n-text p { margin-top: 2px; color: var(--dim); white-space: pre-line; -webkit-line-clamp: 3; }
+.n-buttons { display: flex; gap: 6px; margin-top: 10px; }
+.n-buttons button { flex: 1; min-width: 0; height: 30px; padding: 0 8px; border-radius: 15px; background: var(--tile-hi); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: scale .22s var(--spring), background .2s; }
+.n-buttons button:hover { background: var(--accent); color: var(--on-accent); }
+.n-buttons button:active { scale: .95; }
+.notice-row { padding: 11px 13px 12px; border-radius: 18px; background: var(--tile); transition: background .2s; }
+.notice-row:hover { background: var(--tile-hi); }
+.notice-row + * { margin-top: 8px; }
+.n-empty { padding: 34px 0; text-align: center; }
+.bell { position: relative; }
+.bell em { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light); }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }
