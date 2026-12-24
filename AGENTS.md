@@ -9,7 +9,8 @@ src-tauri/src/
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub 자료, Claude Code 연결
-├─ switcher.rs   # Alt+Tab·Alt+Space 키 후크, 창 미리보기 생성
+├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
+├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
 ├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
 ├─ bluetooth.rs # 블루투스 기기 목록·연결·페어링
 ├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
@@ -24,6 +25,7 @@ ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
+├─ start.js      # 자체 시작 화면: 고정 앱, 모든 앱, 검색
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
@@ -40,6 +42,7 @@ ui/
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
+- Windows 키·시작 단추 → `start` 이벤트 → ui/start.js → `start_pins`·`recent_files`·`open_result`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
@@ -63,6 +66,8 @@ ui/
 - 움직임은 motion.js를 거쳐 "애니메이션 줄이기"를 따름
 - 강조 표시는 `--accent` 계열 변수만 사용
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
+- `DeviceEventFilter::Always` 유지(없으면 바 창이 앞일 때 키 후크가 멈춤)
+- 키보드 입력을 받는 화면은 island.js `typing`으로만 켜고 끄기
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
 - 화면 전용 설정의 기본값은 ui/settings.js, Rust도 쓰는 설정은 settings.rs
