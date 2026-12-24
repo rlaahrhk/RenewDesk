@@ -1,0 +1,86 @@
+//! 설정 파일(%APPDATA%\RenewDesk\settings.json)과 자동 실행 등록.
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf, sync::Mutex};
+use windows_registry::CURRENT_USER;
+
+const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+
+#[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct Settings {
+    /// true면 Windows 작업 표시줄을 숨기고 이 바로 대체한다.
+    pub replace_taskbar: bool,
+    /// "bottom" 또는 "top"
+    pub position: String,
+    pub city: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            replace_taskbar: true,
+            position: "bottom".into(),
+            city: "서울".into(),
+            latitude: 37.5665,
+            longitude: 126.978,
+        }
+    }
+}
+
+static CURRENT: Mutex<Option<Settings>> = Mutex::new(None);
+
+pub fn dir() -> PathBuf {
+    let dir = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default()).join("RenewDesk");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+pub fn get() -> Settings {
+    CURRENT
+        .lock()
+        .unwrap()
+        .get_or_insert_with(|| {
+            fs::read_to_string(dir().join("settings.json"))
+                .ok()
+                .and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default()
+        })
+        .clone()
+}
+
+pub fn set(value: Settings) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
+    fs::write(dir().join("settings.json"), json).map_err(|e| e.to_string())?;
+    *CURRENT.lock().unwrap() = Some(value);
+    Ok(())
+}
+
+pub fn autostart() -> bool {
+    CURRENT_USER.open(RUN_KEY).and_then(|k| k.get_string("RenewDesk")).is_ok()
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let key = CURRENT_USER.create(RUN_KEY).map_err(|e| e.to_string())?;
+    if on {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        key.set_string("RenewDesk", format!("\"{}\"", exe.display())).map_err(|e| e.to_string())
+    } else if autostart() {
+        key.remove_value("RenewDesk").map_err(|e| e.to_string())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn missing_fields_use_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"position":"top"}"#).unwrap();
+        assert_eq!(s.position, "top");
+        assert!(s.replace_taskbar);
+        assert_eq!(s.city, "서울");
+    }
+}

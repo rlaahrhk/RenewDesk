@@ -1,0 +1,344 @@
+import { icons } from './icons.js';
+
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+const $ = (s, root = document) => root.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const ZONE = 'Asia/Seoul';
+const PANEL_WIDTH = 320;
+
+let settings, autostart, apps = [], tint = [], status = {}, info = null, view = 'main', open = false, notice = '';
+
+/* ---------- 클릭 영역과 배경 색 ---------- */
+let lastHits = '';
+function syncHits() {
+  const k = devicePixelRatio;
+  const rects = [...document.querySelectorAll('.hit')].filter((e) => !e.hidden).map((e) => {
+    const r = e.getBoundingClientRect();
+    return { x: Math.floor(r.x * k), y: Math.floor(r.y * k), w: Math.ceil(r.width * k), h: Math.ceil(r.height * k) };
+  });
+  const text = JSON.stringify(rects);
+  if (text !== lastHits) { lastHits = text; invoke('set_hits', { rects }); }
+}
+setInterval(syncHits, 150);
+
+function paintTint() {
+  if (!tint.length) return;
+  for (const e of document.querySelectorAll('.pill, .card')) {
+    if (e.hidden) continue;
+    const r = e.getBoundingClientRect();
+    const i = Math.floor(((r.x + r.width / 2) / innerWidth) * tint.length);
+    e.style.setProperty('--tint', tint[Math.max(0, Math.min(tint.length - 1, i))].join(' '));
+  }
+}
+
+// 강조색 위 글자는 흰색을 우선하고, 대비가 4.5보다 낮으면 검정을 쓴다.
+function paintAccent(a) {
+  if (!a) return;
+  const [r, g, b] = a.color.map((v) => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+  const s = document.documentElement.style;
+  s.setProperty('--accent', `rgb(${a.color})`);
+  s.setProperty('--accent-light', `rgb(${a.light})`);
+  s.setProperty('--on-accent', .2126 * r + .7152 * g + .0722 * b > 1.05 / 4.5 - .05 ? '#000' : '#fff');
+}
+
+/* ---------- 바 ---------- */
+function drawClock() {
+  const now = new Date();
+  const f = (o) => new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, ...o }).format(now);
+  $('#date').textContent = f({ day: 'numeric', weekday: 'short' }).replace(/[()]/g, '');
+  $('#time').textContent = f({ hour: 'numeric', minute: '2-digit' });
+  setTimeout(drawClock, 1000 - (Date.now() % 1000));
+}
+
+function weatherIcon(code, day) {
+  if (code <= 1) return day ? icons.sun : icons.moon;
+  if (code >= 95) return icons.storm;
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return icons.snow;
+  return code >= 51 ? icons.rain : icons.cloud;
+}
+
+let weather = null;
+async function loadWeather() {
+  let retry = 15 * 60e3;
+  try {
+    const q = `latitude=${settings.latitude}&longitude=${settings.longitude}&current=temperature_2m,weather_code,is_day`;
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`);
+    if (!res.ok) throw new Error(res.status);
+    weather = (await res.json()).current;
+  } catch { retry = 60e3; }
+  drawWeather();
+  clearTimeout(loadWeather.timer);
+  loadWeather.timer = setTimeout(loadWeather, retry);
+}
+
+function drawWeather() {
+  const parts = [];
+  if (weather) parts.push(weatherIcon(weather.weather_code, weather.is_day), `<b class="num">${Math.round(weather.temperature_2m)}°</b>`);
+  if (status.battery) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
+  $('#weather').innerHTML = parts.join('');
+  $('#weather').hidden = !parts.length;
+  $('#weather').title = `${settings.city} 날씨`;
+}
+
+// 누르는 도중에 버튼이 바뀌면 클릭이 사라지므로 기존 버튼을 재사용한다.
+function drawApps() {
+  const box = $('#apps');
+  if (!box.firstChild) box.innerHTML = `<button class="app" data-act="start" title="시작">${icons.start}</button>`;
+  const old = new Map([...box.querySelectorAll('[data-app]')].map((b) => [b.dataset.app, b]));
+  apps.forEach((a, i) => {
+    let b = old.get(a.id);
+    old.delete(a.id);
+    if (!b) {
+      b = document.createElement('button');
+      b.dataset.app = a.id;
+      b.innerHTML = a.icon ? `<img src="${a.icon}" alt="" draggable="false">` : `<b>${esc(a.name[0])}</b>`;
+    }
+    b.title = a.name;
+    b.className = `app ${a.windows.length ? 'running' : ''} ${a.active ? 'active' : ''}`;
+    if (box.children[i + 1] !== b) box.insertBefore(b, box.children[i + 1] ?? null);
+  });
+  old.forEach((b) => b.remove());
+  requestAnimationFrame(() => { syncHits(); paintTint(); });
+}
+
+const networkIcon = () => (!status.network ? icons.offline : status.wifi ? icons.wifi : icons.ethernet);
+const volumeIcon = () => (status.muted || !status.volume ? icons.muted : icons.volume);
+
+async function loadStatus() {
+  try {
+    const next = await invoke('status');
+    if (dragging === 'volume') next.volume = status.volume;
+    if (JSON.stringify(next) !== JSON.stringify(status)) {
+      status = next;
+      $('#status').innerHTML = networkIcon() + volumeIcon();
+      drawWeather();
+      if (open && !dragging) drawPanel();
+    }
+  } finally {
+    clearTimeout(loadStatus.timer);
+    loadStatus.timer = setTimeout(loadStatus, open ? 1000 : 3000);
+  }
+}
+
+/* ---------- 퀵패널 ---------- */
+const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="2" width="32" height="30" rx="13" fill="var(--accent)" opacity=".6"/><rect width="32" height="29" rx="13" fill="var(--accent)"/><circle cx="10.500" cy="14" r="4.600" fill="#fff"/><circle cx="21.500" cy="14" r="4.600" fill="#fff"/><circle cx="11.500" cy="14" r="2.300"/><circle cx="20.500" cy="14" r="2.300"/></svg>`;
+
+const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
+  <button class="main" data-act="${act}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
+  <button class="go" data-act="${go}" title="${title} 설정">${icons.chevron}</button></div>`;
+
+const slider = (id, icon, value, label) => `<div class="slider">
+  <div class="track ${value < 12 ? 'low' : ''}" data-slider="${id}"><i style="width:${value}%"></i>
+  <button ${id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
+  <span class="num">${value}</span></div>`;
+
+const quick = (act, icon, label, on) => `<button data-act="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
+
+function remaining(b) {
+  if (b.charging) return '충전 중';
+  if (b.minutes == null) return '사용 중';
+  return `${Math.floor(b.minutes / 60)}시간 ${b.minutes % 60}분 남음`;
+}
+
+function mainView() {
+  const date = new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+  const wifi = info.wifi_on != null;
+  const net = wifi
+    ? tile('wifi', 'open-network', icons.wifi, 'Wi-Fi', status.wifi ? status.network : info.wifi_on ? '연결 안 됨' : '꺼짐', info.wifi_on)
+    : tile('open-network', 'open-network', networkIcon(), '이더넷', status.network === '이더넷' ? '연결됨' : status.network ?? '연결 안 됨', !!status.network);
+  const bt = tile('bluetooth', 'open-bluetooth', icons.bluetooth, 'Bluetooth',
+    info.bluetooth_on == null ? '사용할 수 없음' : info.bluetooth_on ? info.bluetooth_device : '꺼짐', info.bluetooth_on);
+  const b = status.battery;
+  return `<div class="head">${face}<div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
+      <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
+      <button class="round" data-view="settings" title="설정">${icons.gear}</button></div>
+    <div class="tiles">${net}${bt}</div>
+    ${info.brightness == null ? '' : slider('brightness', icons.sun, info.brightness, '밝기')}
+    ${status.volume == null ? '' : slider('volume', volumeIcon(), status.muted ? 0 : status.volume, '소리')}
+    ${b ? `<div class="power"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
+      <div class="meter"><i style="width:${b.percent}%"></i></div><button data-act="open-battery">${icons.leaf}절약</button></div>` : ''}
+    <div class="quick">${quick('mic', status.mic_muted ? icons.micOff : icons.mic, '마이크', false)}${quick('snip', icons.snip, '캡처')}
+      ${quick('night', icons.moon, '야간', info.night)}${quick('open-sound', icons.output, '출력')}${quick('lock', icons.lock, '잠금')}</div>
+    ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
+}
+
+const toggle = (key, title, sub, on) => `<button class="row" role="switch" aria-checked="${on}" data-set="${key}"><span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span><span class="switch"><i></i></span></button>`;
+
+function settingsView() {
+  return `<div class="head"><button class="round" data-view="main" title="뒤로">${icons.back}</button><div class="who"><b>RenewDesk 설정</b></div></div>
+    ${toggle('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.', settings.replace_taskbar)}
+    ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
+    ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
+    <button class="row" data-act="peek"><span>작업 표시줄 10초 동안 보기<span class="sub">트레이 아이콘을 확인할 때 씁니다.</span></span></button>
+    <button class="row" data-act="open-settings">Windows 설정 열기</button>
+    <button class="row" data-act="quit">RenewDesk 종료</button>
+    ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
+}
+
+const isTop = () => settings.position === 'top';
+
+function placePanel(expanded) {
+  const p = $('#panel').style, from = $('#status').getBoundingClientRect();
+  if (!expanded) {
+    Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
+    return;
+  }
+  const h = $('#panel-body').offsetHeight;
+  const left = Math.min(innerWidth - PANEL_WIDTH - 10, Math.max(10, from.x + from.width / 2 - PANEL_WIDTH / 2));
+  Object.assign(p, { left: `${left}px`, top: `${isTop() ? from.bottom + 8 : from.y - 8 - h}px`, width: `${PANEL_WIDTH}px`, height: `${h}px` });
+}
+
+function drawPanel() {
+  if (!info) return;
+  $('#panel-body').innerHTML = view === 'main' ? mainView() : settingsView();
+  if (open) placePanel(true);
+}
+
+async function openPanel(next = 'main') {
+  hideMenu();
+  view = next; notice = '';
+  const panel = $('#panel');
+  clearTimeout(closePanel.timer);
+  if (!info) info = await invoke('panel');
+  open = true;
+  panel.hidden = false;
+  if (!panel.classList.contains('open')) { placePanel(false); paintTint(); panel.offsetWidth; }
+  panel.classList.add('open');
+  $('#status').setAttribute('aria-expanded', 'true');
+  drawPanel();
+  loadStatus();
+  info = await invoke('panel');
+  if (open && !dragging) drawPanel();
+}
+
+function closePanel() {
+  if (!open) return;
+  open = false;
+  $('#panel').classList.remove('open');
+  $('#status').setAttribute('aria-expanded', 'false');
+  placePanel(false);
+  closePanel.timer = setTimeout(() => { $('#panel').hidden = true; syncHits(); }, 380);
+}
+
+/* ---------- 슬라이더 ---------- */
+let dragging = null;
+const pending = {};
+// 장치가 느리면 마지막 값만 보낸다.
+async function send(kind, percent) {
+  if (pending[kind]) { pending[kind].next = percent; return; }
+  pending[kind] = {};
+  try { await invoke(kind === 'volume' ? 'set_volume' : 'set_brightness', { percent }); }
+  catch (e) { notice = String(e); }
+  const { next } = pending[kind];
+  pending[kind] = null;
+  if (next !== undefined) send(kind, next);
+}
+$('#panel').addEventListener('pointerdown', (e) => {
+  const track = e.target.closest('.track');
+  if (!track || e.target.closest('[data-act]')) return;
+  const kind = track.dataset.slider;
+  dragging = kind;
+  track.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    const r = track.getBoundingClientRect();
+    const v = Math.round(Math.max(0, Math.min(1, (ev.clientX - r.x) / r.width)) * 100);
+    $('i', track).style.width = `${v}%`;
+    track.classList.toggle('low', v < 12);
+    track.nextElementSibling.textContent = v;
+    if (kind === 'volume') { status.volume = v; status.muted = v === 0; } else info.brightness = v;
+    send(kind, v);
+  };
+  const end = () => { track.removeEventListener('pointermove', move); dragging = null; };
+  move(e);
+  track.addEventListener('pointermove', move);
+  track.addEventListener('pointerup', end, { once: true });
+  track.addEventListener('pointercancel', end, { once: true });
+});
+
+/* ---------- 메뉴 ---------- */
+function showMenu(anchor, items) {
+  const m = $('#menu');
+  m.innerHTML = items.map(([label], i) => `<button role="menuitem" data-item="${i}">${label}</button>`).join('');
+  m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
+  m.hidden = false;
+  const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
+  m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
+  m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
+  paintTint(); syncHits();
+}
+function hideMenu() { $('#menu').hidden = true; }
+
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const button = e.target.closest('[data-app]');
+  if (button) {
+    const app = apps.find((a) => a.id === button.dataset.app);
+    const run = (action) => () => invoke('app_action', { id: app.id, action });
+    closePanel();
+    showMenu(button, [[app.windows.length ? '새 창 열기' : '열기', run('new')], ...(app.windows.length ? [[app.windows.length > 1 ? '모든 창 닫기' : '창 닫기', run('close')]] : [])]);
+  } else if (e.target.closest('.pill')) {
+    closePanel();
+    showMenu(e.target.closest('.pill'), [['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+  }
+});
+
+/* ---------- 동작 ---------- */
+const CLOSES = /^(open-|snip|lock|peek|quit)/;
+async function act(name) {
+  notice = '';
+  if (CLOSES.test(name)) closePanel();
+  try { await invoke('act', { name }); } catch (e) { notice = String(e); }
+  if (!open) return;
+  info = await invoke('panel');
+  await loadStatus();
+  drawPanel();
+}
+
+async function save(key) {
+  const next = { ...settings };
+  let auto = autostart;
+  if (key === 'autostart') auto = !auto;
+  else if (key === 'position') next.position = isTop() ? 'bottom' : 'top';
+  else next[key] = !next[key];
+  notice = '';
+  try {
+    await invoke('save_settings', { value: next, autostart: auto });
+    settings = next; autostart = auto;
+    if (key === 'position') { closePanel(); applyPosition(); return; }
+  } catch (e) { notice = String(e); }
+  drawPanel();
+}
+
+const applyPosition = () => document.documentElement.classList.toggle('top', isTop());
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#menu')) hideMenu();
+  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], #status, #clock, #weather');
+  if (!t) return;
+  if (t.dataset.app) { closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
+  else if (t.dataset.act) act(t.dataset.act);
+  else if (t.dataset.view) { view = t.dataset.view; notice = ''; drawPanel(); }
+  else if (t.dataset.set) save(t.dataset.set);
+  else if (t.id === 'status') open ? closePanel() : openPanel();
+  else if (t.id === 'clock') { closePanel(); act('notifications'); }
+  else if (t.id === 'weather') loadWeather();
+});
+
+/* ---------- 시작 ---------- */
+await Promise.all([
+  listen('apps', (e) => { apps = e.payload; drawApps(); }),
+  listen('tint', (e) => { tint = e.payload; paintTint(); }),
+  listen('accent', (e) => paintAccent(e.payload)),
+  listen('dismiss', () => { hideMenu(); closePanel(); }),
+]);
+const first = await invoke('ready');
+({ settings, autostart, apps } = first);
+paintAccent(first.accent);
+applyPosition();
+drawApps();
+drawClock();
+loadStatus();
+loadWeather();
+invoke('panel').then((p) => { info ??= p; }); // 첫 열기가 모니터 응답을 기다리지 않게 미리 읽는다.
+addEventListener('resize', () => { syncHits(); paintTint(); if (open) placePanel(true); });

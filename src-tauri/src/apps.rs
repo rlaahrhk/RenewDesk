@@ -1,0 +1,341 @@
+//! 고정된 앱과 실행 중인 창 목록, 앱 전환.
+use crate::image;
+use serde::Serialize;
+use std::{collections::HashMap, path::Path, sync::Mutex};
+use windows::core::{w, Interface, BOOL, BSTR, HSTRING, PCWSTR, PWSTR};
+use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::Storage::FileSystem::*;
+use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::Com::*;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::PropertiesSystem::*;
+use windows::Win32::UI::Shell::*;
+use windows::Win32::UI::WindowsAndMessaging::*;
+
+#[derive(Clone, Debug, Default)]
+struct Pin {
+    name: String,
+    lnk: String,
+    target: String,
+    args: String,
+    aumid: String,
+}
+
+#[derive(Clone, Debug)]
+struct Win {
+    hwnd: isize,
+    exe: String,
+    /// 패키지 앱이면 실행에 쓸 수 있는 앱 ID
+    package: String,
+    /// 창이나 패키지에 지정된 앱 ID
+    aumid: String,
+}
+
+#[derive(Clone, Serialize, PartialEq)]
+pub struct App {
+    pub id: String,
+    pub name: String,
+    pub icon: Option<String>,
+    pub active: bool,
+    pub windows: Vec<isize>,
+    #[serde(skip)]
+    launch: String,
+}
+
+static APPS: Mutex<Vec<App>> = Mutex::new(Vec::new());
+static CACHE: Mutex<Option<HashMap<String, (String, Option<String>)>>> = Mutex::new(None);
+
+fn aumid_of(store: &IPropertyStore) -> String {
+    unsafe { store.GetValue(&PKEY_AppUserModel_ID) }
+        .ok()
+        .and_then(|v| BSTR::try_from(&v).ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+fn read_pin(path: &Path) -> Option<Pin> {
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let lnk = path.to_string_lossy().to_string();
+        link.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(&lnk), STGM_READ).ok()?;
+        let (mut target, mut args) = ([0u16; 1024], [0u16; 1024]);
+        let _ = link.GetPath(&mut target, std::ptr::null_mut(), 0);
+        let _ = link.GetArguments(&mut args);
+        let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]);
+        let mut pin = Pin {
+            name: path.file_stem()?.to_string_lossy().to_string(),
+            lnk,
+            target: text(&target),
+            args: text(&args),
+            aumid: link.cast::<IPropertyStore>().map(|s| aumid_of(&s)).unwrap_or_default(),
+        };
+        if pin.name == "File Explorer" || pin.aumid == "Microsoft.Windows.Explorer" {
+            pin.name = "파일 탐색기".into();
+            pin.target = format!(r"{}\explorer.exe", std::env::var("WINDIR").unwrap_or(r"C:\Windows".into()));
+        }
+        Some(pin)
+    }
+}
+
+/// 작업 표시줄에 고정된 순서대로 돌려준다.
+fn pins() -> Vec<Pin> {
+    let dir = Path::new(&std::env::var_os("APPDATA").unwrap_or_default())
+        .join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
+    let order = windows_registry::CURRENT_USER
+        .open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband")
+        .and_then(|k| k.get_value("Favorites"))
+        .map(|v| v.to_vec())
+        .unwrap_or_default();
+    let mut list: Vec<(usize, Pin)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")))
+        .filter_map(|e| {
+            let file: Vec<u8> = e.file_name().to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let at = order.windows(file.len()).position(|w| w == file).unwrap_or(usize::MAX);
+            Some((at, read_pin(&e.path())?))
+        })
+        .collect();
+    list.sort_by_key(|(at, _)| *at);
+    list.into_iter().map(|(_, p)| p).collect()
+}
+
+unsafe extern "system" fn collect(hwnd: HWND, out: LPARAM) -> BOOL {
+    (*(out.0 as *mut Vec<HWND>)).push(hwnd);
+    true.into()
+}
+
+fn is_app_window(h: HWND) -> bool {
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE) as u32;
+        let owned = GetWindow(h, GW_OWNER).is_ok_and(|o| !o.is_invalid());
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut _, 4);
+        IsWindowVisible(h).as_bool()
+            && cloaked == 0
+            && ex & WS_EX_TOOLWINDOW.0 == 0
+            && (!owned || ex & WS_EX_APPWINDOW.0 != 0)
+            && GetWindowTextLengthW(h) > 0
+    }
+}
+
+fn describe(h: HWND) -> Option<Win> {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        if pid == std::process::id() {
+            return None;
+        }
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let exe = if ok { String::from_utf16_lossy(&buf[..len as usize]) } else { String::new() };
+        let mut len = buf.len() as u32;
+        let packaged = GetApplicationUserModelId(process, &mut len, Some(PWSTR(buf.as_mut_ptr()))) == ERROR_SUCCESS;
+        let mut package = if packaged { String::from_utf16_lossy(&buf[..len as usize - 1]) } else { String::new() };
+        let _ = CloseHandle(process);
+        let mut aumid =
+            SHGetPropertyStoreForWindow::<IPropertyStore>(h).map(|s| aumid_of(&s)).unwrap_or_default();
+        if exe.to_lowercase().ends_with(r"\applicationframehost.exe") {
+            package = aumid.clone();
+        }
+        if aumid.is_empty() {
+            aumid = package.clone();
+        }
+        (!exe.is_empty()).then_some(Win { hwnd: h.0 as isize, exe, package, aumid })
+    }
+}
+
+fn windows_in_z_order() -> Vec<Win> {
+    let mut all: Vec<HWND> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
+    }
+    all.into_iter().filter(|h| is_app_window(*h)).filter_map(describe).collect()
+}
+
+fn matches(pin: &Pin, win: &Win) -> bool {
+    let (exe, target) = (win.exe.to_lowercase(), pin.target.to_lowercase());
+    if (!target.is_empty() && exe == target) || (!pin.aumid.is_empty() && pin.aumid == win.aumid) {
+        return true;
+    }
+    // Discord처럼 바깥 폴더의 실행기가 하위 폴더의 같은 이름(또는 인자로 준) 파일을 여는 경우
+    let (Some(file), Some(dir)) = (exe.rsplit('\\').next(), target.rsplit_once('\\').map(|x| x.0)) else {
+        return false;
+    };
+    (target.ends_with(&format!("\\{file}")) || pin.args.to_lowercase().contains(file)) && exe.starts_with(&format!("{dir}\\"))
+}
+
+fn file_description(exe: &str) -> Option<String> {
+    unsafe {
+        let path = HSTRING::from(exe);
+        let size = GetFileVersionInfoSizeW(&path, None);
+        let mut data = vec![0u8; size as usize];
+        GetFileVersionInfoW(&path, None, size, data.as_mut_ptr() as *mut _).ok()?;
+        let (mut ptr, mut len) = (std::ptr::null_mut(), 0u32);
+        VerQueryValueW(data.as_ptr() as *const _, w!(r"\VarFileInfo\Translation"), &mut ptr, &mut len).ok().ok()?;
+        if len < 4 {
+            return None;
+        }
+        let (lang, page) = (*(ptr as *const u16), *(ptr as *const u16).add(1));
+        let key = HSTRING::from(format!(r"\StringFileInfo\{lang:04x}{page:04x}\FileDescription"));
+        VerQueryValueW(data.as_ptr() as *const _, &key, &mut ptr, &mut len).ok().ok()?;
+        PCWSTR(ptr as *const u16).to_string().ok().filter(|s| !s.trim().is_empty())
+    }
+}
+
+fn shell_name(path: &str) -> Option<String> {
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+        let raw = item.GetDisplayName(SIGDN_NORMALDISPLAY).ok()?;
+        let name = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0 as *const _));
+        name
+    }
+}
+
+fn cached(source: &str, name: impl Fn() -> String) -> (String, Option<String>) {
+    let mut guard = CACHE.lock().unwrap();
+    guard.get_or_insert_with(HashMap::new).entry(source.into()).or_insert_with(|| (name(), image::icon(source))).clone()
+}
+
+pub fn refresh() -> Vec<App> {
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    let mut apps: Vec<App> = Vec::new();
+    let pins = pins();
+    for pin in &pins {
+        let source = if pin.name == "파일 탐색기" { &pin.target } else { &pin.lnk };
+        let (name, icon) = cached(source, || pin.name.clone());
+        apps.push(App { id: pin.lnk.clone(), name, icon, active: false, windows: vec![], launch: pin.lnk.clone() });
+    }
+    let mut wins = windows_in_z_order();
+    // 새 창은 핸들 순서로 붙여서 z 순서가 바뀌어도 아이콘 자리가 흔들리지 않게 한다.
+    let previous: Vec<String> = APPS.lock().unwrap().iter().map(|a| a.id.clone()).collect();
+    let z: Vec<isize> = wins.iter().map(|w| w.hwnd).collect();
+    let id_of = |w: &Win| if w.package.is_empty() { w.exe.to_lowercase() } else { w.package.clone() };
+    wins.sort_by_key(|w| (previous.iter().position(|p| *p == id_of(w)).unwrap_or(usize::MAX), w.hwnd));
+    for win in &wins {
+        let id = match pins.iter().find(|p| matches(p, win)) {
+            Some(p) => p.lnk.clone(),
+            None => id_of(win),
+        };
+        let index = apps.iter().position(|a| a.id == id).unwrap_or_else(|| {
+            let source =
+                if win.package.is_empty() { win.exe.clone() } else { format!(r"shell:AppsFolder\{}", win.package) };
+            let (name, icon) = cached(&source, || {
+                let stem = Path::new(&win.exe).file_stem().map(|s| s.to_string_lossy().to_string());
+                if win.package.is_empty() { file_description(&win.exe) } else { shell_name(&source) }
+                    .or(stem)
+                    .unwrap_or_default()
+            });
+            apps.push(App { id, name, icon, active: false, windows: vec![], launch: source });
+            apps.len() - 1
+        });
+        apps[index].windows.push(win.hwnd);
+        apps[index].active |= win.hwnd == foreground;
+    }
+    for app in &mut apps {
+        app.windows.sort_by_key(|h| z.iter().position(|x| x == h));
+    }
+    *APPS.lock().unwrap() = apps.clone();
+    apps
+}
+
+fn find(id: &str) -> Option<App> {
+    APPS.lock().unwrap().iter().find(|a| a.id == id).cloned()
+}
+
+pub fn launch(target: &str) {
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL);
+    }
+}
+
+fn focus(hwnd: HWND) {
+    unsafe {
+        // 빈 입력을 보내 이 프로세스가 전경 창을 바꿀 권한을 얻는다.
+        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(hwnd);
+    }
+}
+
+/// 작업 표시줄 버튼과 같은 동작: 실행, 앞으로, 최소화, 여러 창 순환.
+pub fn activate(id: &str) {
+    let Some(app) = find(id) else { return };
+    let foreground = unsafe { GetForegroundWindow() }.0 as isize;
+    match app.windows.as_slice() {
+        [] => launch(&app.launch),
+        [only] if *only == foreground => unsafe {
+            let _ = ShowWindowAsync(HWND(*only as *mut _), SW_MINIMIZE);
+        },
+        list if list.contains(&foreground) => focus(HWND(list[list.len() - 1] as *mut _)),
+        list => focus(HWND(list[0] as *mut _)),
+    }
+}
+
+pub fn open_new(id: &str) {
+    if let Some(app) = find(id) {
+        launch(&app.launch);
+    }
+}
+
+pub fn close_all(id: &str) {
+    for h in find(id).map(|a| a.windows).unwrap_or_default() {
+        unsafe {
+            let _ = PostMessageW(Some(HWND(h as *mut _)), WM_CLOSE, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+pub fn press(keys: &[VIRTUAL_KEY]) {
+    let key = |k: &VIRTUAL_KEY, flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: *k, dwFlags: flags, ..Default::default() } },
+    };
+    let mut seq: Vec<INPUT> = keys.iter().map(|k| key(k, KEYBD_EVENT_FLAGS(0))).collect();
+    seq.extend(keys.iter().rev().map(|k| key(k, KEYEVENTF_KEYUP)));
+    unsafe { SendInput(&seq, size_of::<INPUT>() as i32) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn win(exe: &str, aumid: &str) -> Win {
+        Win { hwnd: 1, exe: exe.into(), package: String::new(), aumid: aumid.into() }
+    }
+    #[test]
+    fn pin_matches_same_exe_ignoring_case() {
+        let pin = Pin { target: r"C:\Edge\msedge.exe".into(), ..Default::default() };
+        assert!(matches(&pin, &win(r"c:\edge\MSEDGE.exe", "")));
+        assert!(!matches(&pin, &win(r"C:\other\app.exe", "")));
+    }
+    #[test]
+    fn pin_matches_squirrel_apps() {
+        let pin = Pin {
+            target: r"C:\Discord\Update.exe".into(),
+            args: "--processStart Discord.exe".into(),
+            ..Default::default()
+        };
+        assert!(matches(&pin, &win(r"C:\Discord\app-1.0\Discord.exe", "")));
+        assert!(!matches(&pin, &win(r"C:\Fake\Discord.exe", "")));
+    }
+    #[test]
+    fn pin_matches_same_name_in_subfolder_only() {
+        let pin = Pin { target: r"C:\Discord\Discord.exe".into(), ..Default::default() };
+        assert!(matches(&pin, &win(r"C:\Discord\app-1.0\Discord.exe", "")));
+        assert!(!matches(&pin, &win(r"C:\Discord\app-1.0\Helper.exe", "")));
+        assert!(!matches(&pin, &win(r"C:\Other\Discord.exe", "")));
+    }
+    #[test]
+    fn empty_pin_matches_nothing() {
+        assert!(!matches(&Pin::default(), &win(r"C:\a.exe", "")));
+    }
+}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>RenewDesk</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bar">
+  <button class="pill hit" id="weather" title="날씨"></button>
+  <button class="pill hit" id="clock" title="알림 센터"><span id="date"></span><b id="time"></b></button>
+  <div class="pill hit" id="apps"></div>
+  <button class="pill hit" id="status" title="퀵패널" aria-expanded="false"></button>
+</div>
+<section id="panel" class="card hit" aria-label="퀵패널" hidden><div id="panel-body"></div></section>
+<div id="menu" class="card hit" role="menu" hidden></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

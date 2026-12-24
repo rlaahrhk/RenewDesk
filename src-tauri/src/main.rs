@@ -1,0 +1,155 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod apps;
+mod image;
+mod overlay;
+mod settings;
+mod system;
+mod taskbar;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Manager};
+use windows::core::w;
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
+use windows::Win32::System::Shutdown::LockWorkStation;
+use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+/// 화면이 준비되면 현재 상태를 한 번 받아 간다.
+#[tauri::command(async)]
+fn ready(app: AppHandle) -> Value {
+    system::com();
+    overlay::send_tint(&app);
+    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent() })
+}
+
+#[tauri::command(async)]
+fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
+    system::com();
+    settings::set(value)?;
+    settings::set_autostart(autostart)?;
+    overlay::relayout();
+    overlay::send_tint(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_hits(rects: Vec<overlay::Rect>) {
+    overlay::set_hits(rects);
+}
+
+#[tauri::command(async)]
+fn app_action(id: String, action: String) {
+    system::com();
+    match action.as_str() {
+        "activate" => apps::activate(&id),
+        "new" => apps::open_new(&id),
+        "close" => apps::close_all(&id),
+        _ => {}
+    }
+}
+
+#[tauri::command(async)]
+fn status() -> system::Status {
+    system::status()
+}
+
+#[tauri::command(async)]
+fn panel() -> system::Panel {
+    system::panel()
+}
+
+#[tauri::command(async)]
+fn set_volume(percent: u32) -> Result<(), String> {
+    system::set_volume(percent)
+}
+
+#[tauri::command(async)]
+fn set_brightness(percent: u32) -> Option<u32> {
+    system::brightness(Some(percent))
+}
+
+#[tauri::command(async)]
+fn act(app: AppHandle, name: String) -> Result<(), String> {
+    system::com();
+    match name.as_str() {
+        "start" => apps::press(&[VK_LWIN]),
+        "notifications" => apps::press(&[VK_LWIN, VK_N]),
+        "wifi" | "bluetooth" => system::toggle_radio(&name)?,
+        "mute" => system::toggle_mute(false)?,
+        "mic" => system::toggle_mute(true)?,
+        "dark" => system::toggle_dark()?,
+        "night" => {
+            system::toggle_night()?;
+        }
+        "lock" => unsafe { LockWorkStation() }.map_err(|e| e.message())?,
+        "snip" => apps::launch("ms-screenclip:"),
+        "open-network" => apps::launch("ms-settings:network"),
+        "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
+        "open-sound" => apps::launch("ms-settings:sound"),
+        "open-battery" => apps::launch("ms-settings:batterysaver"),
+        "open-settings" => apps::launch("ms-settings:"),
+        "peek" => overlay::peek(),
+        "quit" => app.exit(0),
+        _ => return Err(format!("알 수 없는 동작: {name}")),
+    }
+    Ok(())
+}
+
+/// 본체가 어떤 이유로 끝나든 작업 표시줄과 화면 색을 되돌리는 보조 프로세스.
+fn watchdog(pid: u32) {
+    let original = system::gamma();
+    unsafe {
+        if let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            WaitForSingleObject(process, INFINITE);
+        }
+    }
+    taskbar::restore();
+    if let Some(ramp) = original {
+        system::set_gamma(&ramp);
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    match args.get(1).map(String::as_str) {
+        Some("--restore") => return taskbar::restore(),
+        Some("--watchdog") => return watchdog(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0)),
+        _ => {}
+    }
+    unsafe {
+        // 핸들은 프로세스가 끝날 때까지 유지해야 한다.
+        let _mutex = CreateMutexW(None, true, w!("Local\\RenewDesk"));
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            return;
+        }
+    }
+    let watchdog = std::env::current_exe()
+        .and_then(|exe| std::process::Command::new(exe).args(["--watchdog", &std::process::id().to_string()]).spawn());
+    if let Err(e) = watchdog {
+        eprintln!("복구 프로세스를 시작하지 못해 종료합니다: {e}");
+        return;
+    }
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            ready, save_settings, set_hits, app_action, status, panel, set_volume, set_brightness, act
+        ])
+        .setup(|app| {
+            let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
+            overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
+            overlay::watch_apps(app.handle().clone());
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("RenewDesk를 시작하지 못했습니다.")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                overlay::stop();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                if let Some(h) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+                    taskbar::release(windows::Win32::Foundation::HWND(h.0));
+                }
+                taskbar::restore();
+                system::night_off();
+            }
+        });
+}

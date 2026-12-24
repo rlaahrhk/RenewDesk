@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RenewDesk",
+  "version": "0.1.0",
+  "identifier": "kr.renewdesk.app",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "bar", "title": "RenewDesk", "transparent": true, "decorations": false,
+        "shadow": false, "alwaysOnTop": true, "skipTaskbar": true, "resizable": false,
+        "focus": false, "visible": false, "width": 800, "height": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://api.open-meteo.com https://geocoding-api.open-meteo.com"
+    }
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.ico"] }
+}
