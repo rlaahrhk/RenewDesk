@@ -23,10 +23,9 @@ ui/
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
-├─ query.js      # 타이머 명령 해석, 검색 순위
+├─ editor.js     # 위젯 편집 화면: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
-├─ hangul.js     # 영문 자판 글쇠 ↔ 한글 변환
-├─ icons.js      # 직접 그린 SVG 아이콘
+├─ query.js, hangul.js  # 타이머 명령 해석, 검색 순위, 한영 변환
 └─ style.css     # 모양과 모핑 애니메이션
 ```
 
@@ -34,22 +33,19 @@ ui/
 - 감시 스레드 → `apps`·`tint`·`accent`·`dismiss` 이벤트 → ui/main.js
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
-- ui 클릭 영역 → `set_hits` → overlay.rs 클릭 통과 전환
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
-- Claude Code 상태 표시줄 → `--claude-status(-pass)` → claude.json → 위젯
-- Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
-- 알약 자리·모양 → `set_glass` → glass.rs → 웹 화면 아래 블러
+- `--claude-status(-pass)`·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
+- 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
+- 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
 
 ### Dependencies
 - Tauri 2: 투명 창과 WebView2 화면 (Node 없음)
-- windows: Win32·WinRT 호출
-- windows-registry: 테마·강조색·자동 실행
+- windows·windows-registry: Win32·WinRT 호출, 테마·자동 실행
 - Open-Meteo: 날씨
 - GitHub CLI(gh): 기여 수(선택)
-- Google: 웹 검색(기본 브라우저로 열기)
 
 ### Decisions & Constraints
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
@@ -61,9 +57,7 @@ ui/
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
 - 화면 전용 설정의 기본값은 ui/settings.js, Rust도 쓰는 설정은 settings.rs
-- AppBar 요청은 taskbar.rs `request`로만 호출(트레이 창이 가로채지 않게)
-- 원래 작업 표시줄은 `main_taskbar`로만 찾기
+- AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근
 - 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)
-- Claude·Codex 로그인 토큰은 읽지 않음
-- Claude Code 설정은 사용자가 스위치를 켤 때만 수정
+- Claude·Codex 토큰은 읽지 않고, Claude Code 설정은 스위치를 켤 때만 수정
 - 날짜·시간은 `Asia/Seoul` 고정(세계 시각 위젯만 예외)
