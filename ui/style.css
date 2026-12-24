@@ -623,6 +623,23 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .bell { position: relative; }
 .bell em { position: absolute; right: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-light); }
 
+
+/* 통화 알약 */
+#call { position: absolute; left: 12px; bottom: 6px; z-index: 1; padding: 0 5px 0 11px; gap: 9px; opacity: 0; translate: -24px 0; transition: background .6s, opacity .2s, translate .42s var(--spring), scale .42s var(--bounce); transform-origin: left; }
+.top #call { bottom: auto; top: 6px; }
+#call.open { opacity: 1; translate: 0; }
+.call-main { display: flex; align-items: center; gap: 8px; height: 36px; }
+.call-main img { width: 20px; height: 20px; }
+.call-main svg { color: #32d74b; }
+.call-time { color: #4be066; }
+.wave { display: flex; align-items: center; gap: 2.5px; height: 18px; }
+.wave i { width: 3px; height: 100%; border-radius: 2px; background: #4be066; scale: 1 .18; transition: scale .12s linear; }
+.call-mic { --voice: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .14); box-shadow: 0 0 0 calc(var(--voice) * 4px) rgb(75 224 102 / .5); transition: background .2s, box-shadow .12s linear, scale .22s var(--spring); }
+.call-mic:hover { background: rgb(255 255 255 / .24); }
+.call-mic:active { scale: .88; }
+.call-mic svg { width: 14px; height: 14px; }
+.call-mic.off { background: #ff453a; color: #fff; }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }

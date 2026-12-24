@@ -12,7 +12,7 @@ export const DEFAULTS = {
   memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
   widget_layout: LAYOUT, panel_hidden: [], slider_spring: true,
   search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
-  buds_card: true, buds_ms: 4500,
+  show_call: true, buds_card: true, buds_ms: 4500,
 };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -40,6 +40,9 @@ export const PAGES = {
     ['바', [seg('position', '위치', [['bottom', '아래'], ['top', '위']]), sw('hide_on_fullscreen', '전체 화면에서 숨기기', '게임이나 영상을 볼 때 가립니다.')]],
     ['작업 표시줄', [sw('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.'), go('peek', '10초 동안 원래 작업 표시줄 보기')]],
     ['앱 목록', [sw('show_apps', '앱 목록 표시'), sw('show_start', '시작 단추 표시'), sw('show_dots', '실행 중 표시'), seg('app_icon', '아이콘 크기', [[20, '작게'], [24, '보통'], [28, '크게']])]],
+  ] },
+  call: { icon: 'phone', title: '통화', sub: '통화 중 왼쪽 구석 알약', groups: [
+    ['', [sw('show_call', '통화 알약 표시', 'Discord 통화방에 들어가 있는 동안 나옵니다.')]],
   ] },
   start: { icon: 'windows', title: '시작 화면', sub: 'Windows 키, 고정한 앱, 최근 파일', groups: [
     ['', [sw('own_start', 'RenewDesk 시작 화면 사용', '끄면 Windows 시작 메뉴를 엽니다.'), sw('win_key', 'Windows 키로 열기', '꺼도 시작 단추로 열 수 있습니다.')]],
@@ -86,7 +89,7 @@ export const PAGES = {
     ['정보', [{ type: 'version' }]],
   ] },
 };
-const HOME = [['look', 'bar', 'start', 'panel', 'alerts_set'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
+const HOME = [['look', 'bar', 'start', 'panel', 'alerts_set'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'call', 'buds'], ['general']];
 
 /** 검색에서 찾을 설정 항목. */
 export const entries = () => Object.entries(PAGES).flatMap(([page, p]) => [{ page, title: p.title, where: '분류' }, ...p.groups.flatMap(([, rows]) => rows).filter((r) => r.key && r.title).map((r) => ({ page, title: r.title, where: p.title }))]);

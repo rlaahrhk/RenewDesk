@@ -11,6 +11,7 @@ import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
 import * as tools from './tools.js';
+import * as call from './call.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -457,6 +458,7 @@ document.addEventListener('contextmenu', (e) => {
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
   const more = island.moreOf(e.target);
   if (more) { showMenu(e.target.closest('.result'), [more], true); return; }
+  if (e.target.closest('#call')) { closePanel(); showMenu($('#call'), call.menu()); return; }
   if (e.target.closest('#start')) { start.menu(e.target); return; }
   const button = e.target.closest('[data-app]');
   if (button) {
@@ -538,6 +540,7 @@ function apply(old) {
   drawApps();
   $('#apps [data-act=start]').hidden = !settings.show_start;
   drawClock();
+  call.draw();
   widgets.draw(settings);
   island.layout();
   if (!old || ['latitude', 'longitude', 'show_weather', 'weather_minutes'].some((k) => old[k] !== settings[k])) {
@@ -621,6 +624,7 @@ start.setup({
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
+call.setup({ changed: moved, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
@@ -647,6 +651,8 @@ await Promise.all([
     notices.receive(e.payload, open && view === 'alerts');
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
+  listen('call', (e) => call.receive(e.payload)),
+  listen('call-level', (e) => call.level(e.payload)),
   listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
@@ -654,6 +660,7 @@ const first = await invoke('ready');
 ({ autostart, apps, tray, buds, defaults, version } = first);
 settings = { ...config.DEFAULTS, ...first.settings };
 notices.receive({ list: first.notices, fresh: [] });
+call.receive(first.call);
 // 예전 설정에는 숨긴 위젯 목록만 있었다.
 if (!first.settings.widget_layout && settings.hidden_widgets) {
   const shown = (id) => !settings.hidden_widgets.includes(id);

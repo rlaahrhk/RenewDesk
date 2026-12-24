@@ -4,6 +4,7 @@ mod apps;
 mod avatar;
 mod bluetooth;
 mod buds;
+mod call;
 mod files;
 mod glass;
 mod image;
@@ -34,7 +35,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "claudeLinked": widgets::claude_linked() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "claudeLinked": widgets::claude_linked() })
 }
 
 #[tauri::command(async)]
@@ -256,6 +257,8 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
+        "call-mic" => call::toggle_mic()?,
+        "call-open" => call::show(),
         "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
@@ -334,6 +337,7 @@ fn main() {
             buds::watch(app.handle().clone());
             widgets::watch(app.handle().clone());
             notify::watch(app.handle().clone());
+            call::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

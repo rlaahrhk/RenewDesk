@@ -69,7 +69,7 @@ fn devices(flow: EDataFlow) -> Result<Vec<Device>> {
     }
 }
 
-fn exe_of(pid: u32) -> Option<String> {
+pub fn exe_of(pid: u32) -> Option<String> {
     unsafe {
         let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let (mut path, mut len) = ([0u16; 1024], 1024u32);
