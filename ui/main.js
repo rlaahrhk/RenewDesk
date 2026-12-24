@@ -7,6 +7,7 @@ import * as editor from './editor.js';
 import * as motion from './motion.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
+import * as media from './media.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
@@ -558,7 +559,7 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
+const POPS = { 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
 const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); start.close(); };
 
 function openEditor() {
@@ -592,7 +593,7 @@ document.addEventListener('click', (e) => {
   for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -614,6 +615,7 @@ motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => follow
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
 github.setup({ changed: moved, top: isTop });
+media.setup({ changed: moved, top: isTop });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
 start.setup({
@@ -651,6 +653,8 @@ await Promise.all([
     notices.receive(e.payload, open && view === 'alerts');
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
+  listen('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
+  listen('media-level', (e) => media.level(e.payload)),
   listen('call', (e) => call.receive(e.payload)),
   listen('call-level', (e) => call.level(e.payload)),
   listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
@@ -668,12 +672,18 @@ if (!first.settings.widget_layout && settings.hidden_widgets) {
 }
 delete settings.hidden_widgets;
 settings.widget_layout = widgets.clean(settings.widget_layout);
+// 음악 위젯이 생기기 전에 저장한 배치에는 한 번만 넣어 준다. 뺀 뒤에는 다시 넣지 않는다.
+if (!first.settings.media_added) {
+  if (widgets.unused(settings.widget_layout).includes('media')) settings.widget_layout.right.unshift('media');
+  settings.media_added = true;
+}
 
 claudeLinked = first.claudeLinked;
 accent = first.accent ?? accent;
 glassReady = first.glass;
 widgets.draw(settings);
 widgets.setData(first.widgets);
+widgets.setMedia(first.media);
 island.setTimer(first.timer);
 apply();
 runClock();

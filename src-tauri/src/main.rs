@@ -9,6 +9,7 @@ mod controls;
 mod files;
 mod glass;
 mod image;
+mod media;
 mod network;
 mod notify;
 mod overlay;
@@ -36,7 +37,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "claudeLinked": widgets::claude_linked() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked() })
 }
 
 #[tauri::command(async)]
@@ -258,6 +259,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
+        _ if name.starts_with("media-") => media::control(&name[6..])?,
         "call-mic" => controls::click(controls::Button::Mic)?,
         "call-deaf" => controls::click(controls::Button::Deaf)?,
         "call-leave" => call::leave()?,
@@ -342,6 +344,7 @@ fn main() {
             notify::watch(app.handle().clone());
             call::watch(app.handle().clone());
             controls::watch();
+            media::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

@@ -10,7 +10,7 @@ export const DEFAULTS = {
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
-  widget_layout: LAYOUT, panel_hidden: [], slider_spring: true,
+  widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,
   search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
   show_call: true, buds_card: true, buds_ms: 4500,
 };

@@ -326,6 +326,11 @@ pub fn show_app(aumid: &str) {
     }
 }
 
+/// 앱 ID나 실행 파일이 맞는 가장 앞의 창과 그 실행 파일
+pub fn window_of(fits: impl Fn(&str, &str) -> bool) -> Option<(isize, String)> {
+    windows_in_z_order().into_iter().find(|w| fits(&w.aumid, &w.exe) || fits(&w.package, &w.exe)).map(|w| (w.hwnd, w.exe))
+}
+
 /// 실행 파일이 같은 창을 앞으로 가져온다. 트레이에 숨어 창이 없으면 다시 실행해 창을 띄운다.
 pub fn show_exe(exe: &str) {
     match windows_in_z_order().iter().find(|w| w.exe.eq_ignore_ascii_case(exe)) {

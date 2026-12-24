@@ -153,6 +153,7 @@ const COMMANDS = [
   ['다시 시작|재부팅|재시작|restart|reboot', 'power', '컴퓨터 다시 시작', act('restart'), true], ['시스템 종료|컴퓨터 끄기|전원 끄기|shutdown', 'power', '시스템 종료', act('shutdown'), true],
   ['휴지통 비우기|trash', 'trash', '휴지통 비우기', act('trash'), true], ['다크 모드|라이트 모드|dark mode', 'moon', '다크 모드 켜기/끄기', act('dark')], ['야간 모드|night', 'moon', '야간 모드 켜기/끄기', act('night')],
   ['음소거|mute', 'muted', '소리 켜기/끄기', act('mute')], ['마이크 음소거|마이크 끄기|mic', 'mic', '마이크 켜기/끄기', act('mic')], ['와이파이 켜기|와이파이 끄기|wifi', 'wifi', 'Wi-Fi 켜기/끄기', act('wifi')], ['블루투스 켜기|블루투스 끄기', 'bluetooth', 'Bluetooth 켜기/끄기', act('bluetooth')],
+  ['재생|일시정지|음악|노래|play|pause', 'music', '음악 재생/일시정지', act('media-toggle')], ['다음 곡|다음 노래|next', 'next', '다음 곡', act('media-next')], ['이전 곡|이전 노래|previous', 'prev', '이전 곡', act('media-prev')],
   ['캡처|스크린샷|screenshot', 'snip', '화면 캡처', act('snip')], ['음성 입력|받아쓰기', 'mic', '음성 입력', act('voice')],
   ['네트워크|인터넷 연결', 'ethernet', '네트워크', () => hooks.panel('net')], ['블루투스|bluetooth', 'bluetooth', 'Bluetooth 기기', () => hooks.panel('bt')], ['소리 장치|출력 장치|스피커', 'output', '소리 장치', () => hooks.panel('sound')], ['전원 모드|배터리', 'bolt', '전원 모드', () => hooks.panel('power')],
   ['알림|알림 센터', 'bell', '알림 보기', () => hooks.panel('alerts')], ['시작 화면|모든 앱', 'windows', '시작 화면 열기', () => hooks.start()], ['위젯 편집', 'grid', '위젯 편집', () => hooks.act('edit-widgets')], ['퀵패널', 'sliders', '퀵패널 열기', () => hooks.panel('main')],

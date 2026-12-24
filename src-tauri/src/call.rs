@@ -57,7 +57,7 @@ pub fn current_exe() -> Option<String> {
 fn file_name(exe: &str) -> String {
     exe.rsplit('\\').next().unwrap_or_default().to_lowercase()
 }
-fn is_call_app(exe: &str) -> bool {
+pub fn is_call_app(exe: &str) -> bool {
     CALL_APPS.contains(&file_name(exe).as_str())
 }
 pub fn is_discord(exe: &str) -> bool {
@@ -69,7 +69,7 @@ fn main_exe(exe: &str) -> String {
 }
 
 /// 소리가 흐르고 있는 세션: 실행 파일, 크기 재는 도구.
-fn active(flow: EDataFlow) -> Result<Vec<(String, IAudioMeterInformation)>> {
+pub fn active(flow: EDataFlow) -> Result<Vec<(String, IAudioMeterInformation)>> {
     let mut found = Vec::new();
     unsafe {
         let devices = sound::enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;

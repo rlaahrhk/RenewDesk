@@ -2,13 +2,14 @@
 import { icons } from './icons.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
+import * as media from './media.js';
 import { fit, glide, morph, roll } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 const HISTORY = 24;
 let usage = null, data = {}, cpu = [], settings, last = {};
 
-export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각']];
+export const WIDGETS = [['media', '음악 재생'], ['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각']];
 export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
 export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
 
@@ -24,6 +25,7 @@ function line(values) {
 }
 
 const views = {
+  media: () => media.pill(),
   memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리'],
   cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
   ai: () => ai.pill(data),
@@ -37,7 +39,7 @@ const views = {
 };
 
 /** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각, PR·저장소)은 편집에서 직접 추가한다. */
-export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['github'] };
+export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['media', 'github'] };
 export const unused = (layout) => WIDGETS.map(([id]) => id).filter((id) => !layout.left.includes(id) && !layout.right.includes(id));
 /** 모르는 이름과 겹친 이름을 걷어 낸다. */
 export function clean(layout) {
@@ -84,3 +86,4 @@ export function draw(next = settings) {
 
 export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
 export function setData(d) { data = d; github.receive(d.github); return draw(); }
+export function setMedia(m) { media.receive(m); return draw(); }

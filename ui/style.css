@@ -646,6 +646,42 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .call-button[data-call=leave] { background: #e5383b; color: #fff; }
 .call-button[data-call=leave]:hover { background: #ff5a55; }
 
+/* 음악 알약과 카드 */
+#w-media { padding: 0 5px 0 7px; gap: 8px; }
+.m-thumb { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; }
+.blank { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.m-thumb svg { width: 14px; height: 14px; }
+.m-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+#w-media .wave { height: 16px; }
+#w-media .wave i { background: var(--accent-light); transition-duration: .09s; }
+#w-media .m-toggle { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .14); transition: background .2s, scale .22s var(--spring); }
+#w-media .m-toggle:hover { background: rgb(255 255 255 / .24); }
+#w-media .m-toggle svg { width: 13px; height: 13px; }
+#media { width: 340px; }
+.m-top { display: flex; align-items: center; gap: 14px; }
+.m-art { width: 92px; height: 92px; flex: none; border-radius: 16px; object-fit: cover; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+.m-art svg { width: 38px; height: 38px; }
+.m-text { flex: 1; min-width: 0; }
+.m-text > b, .m-text > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.m-text > b { font-size: 15px; }
+.m-text > p { margin-top: 2px; }
+.m-app { display: flex; align-items: center; gap: 6px; max-width: 100%; margin-bottom: 5px; color: var(--dim); font-size: 12px; }
+.m-app:hover { color: var(--ink); }
+.m-app img { width: 15px; height: 15px; }
+.m-app span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-seek { margin-top: 13px; }
+.m-seek > div { display: flex; justify-content: space-between; margin-top: 3px; color: var(--dim); font-size: 11px; }
+.m-seek input { --at: 0%; appearance: none; display: block; width: 100%; height: 14px; margin: 0; background: linear-gradient(90deg, var(--accent-light) var(--at), rgb(255 255 255 / .2) var(--at)) center / 100% 5px no-repeat; }
+.m-seek input::-webkit-slider-runnable-track { height: 14px; }
+.m-seek input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; scale: 0; transition: scale .2s var(--spring); }
+.m-seek input:enabled:is(:hover, :active)::-webkit-slider-thumb { scale: 1; }
+.m-keys { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 6px; }
+.m-keys button { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; transition: background .2s, scale .22s var(--spring); }
+.m-keys button:hover:enabled { background: var(--tile-hi); }
+.m-keys button:active:enabled, #w-media .m-toggle:active { scale: .88; }
+.m-keys button:disabled { opacity: .3; }
+.m-keys .m-toggle, .m-keys .m-toggle:hover:enabled { width: 46px; height: 46px; background: #fff; color: #000; }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }
