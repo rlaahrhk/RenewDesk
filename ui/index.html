@@ -17,7 +17,7 @@
     <div class="view" id="search" role="search">
       <div id="search-head"><span id="search-icon"></span><input id="query" type="text" placeholder="앱, 웹, 타이머 10분" aria-label="검색" autocomplete="off" spellcheck="false">
         <button id="voice" title="음성 입력"></button><button id="search-close"><kbd>Esc</kbd></button></div>
-      <div id="results" role="listbox"></div>
+      <div id="results" class="results" role="listbox"></div>
       <div id="search-foot"><kbd>↑↓</kbd>이동 <kbd>↵</kbd>선택</div>
     </div>
   </div>
@@ -33,6 +33,11 @@
 </section>
 <section id="editor" class="card hit" role="dialog" aria-label="위젯 편집" hidden></section>
 <section id="ai" class="card hit" aria-label="AI 사용 한도" hidden></section>
+<section id="start" class="card hit" aria-label="시작 화면" hidden>
+  <label class="start-find"><input type="text" placeholder="앱, 웹, 타이머 10분" aria-label="앱 검색" autocomplete="off" spellcheck="false"></label>
+  <div class="start-body"></div>
+  <div class="start-foot"></div>
+</section>
 <div id="menu" class="card hit" role="menu" hidden></div>
 <script type="module" src="main.js"></script>
 </body>

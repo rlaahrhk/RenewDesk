@@ -7,6 +7,7 @@ import * as editor from './editor.js';
 import * as motion from './motion.js';
 import * as ai from './ai.js';
 import * as devices from './devices.js';
+import * as start from './start.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -422,9 +423,11 @@ $('#panel').addEventListener('pointerdown', (e) => {
 });
 
 /* ---------- 메뉴 ---------- */
-function showMenu(anchor, items) {
-  closeCards();
+function showMenu(anchor, items, keep) {
+  if (!keep) closeCards();
   const m = $('#menu');
+  // 블러는 창 뒤만 흐리므로, 시작 화면 위에 겹치는 메뉴는 비치지 않게 한다.
+  m.classList.toggle('solid', !!keep);
   m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
   m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
   clearTimeout(hideMenu.timer);
@@ -448,6 +451,7 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const icon = e.target.closest('[data-tray]');
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
+  if (e.target.closest('#start')) { start.menu(e.target); return; }
   const button = e.target.closest('[data-app]');
   if (button) {
     const app = apps.find((a) => a.id === button.dataset.app);
@@ -465,6 +469,12 @@ const CLOSES = /^(open-|snip|lock|peek|quit)/;
 async function act(name) {
   notice = '';
   if (name === 'edit-widgets') { openEditor(); return; }
+  if (name === 'start' && settings.own_start) { start.toggle(); return; }
+  if (name === 'start-import') {
+    // 가져온 결과를 바로 볼 수 있게 시작 화면을 연다.
+    try { await start.importPins(); start.toggle(); } catch (e) { notice = String(e); drawPanel(); }
+    return;
+  }
   if (CLOSES.test(name)) closePanel();
   try { await invoke('act', { name }); } catch (e) { notice = String(e); }
   // 파일 선택 창을 누르는 동안 패널이 닫히므로 다시 연다.
@@ -536,10 +546,10 @@ function enterBar() {
   pills.forEach((e, i) => motion.rise(e, Math.abs(i - middle) * 45, isTop() ? -30 : 30));
 }
 
-const closeCards = () => { editor.close(); ai.close(); };
+const closeCards = () => { editor.close(); ai.close(); start.close(); };
 
 function openEditor() {
-  ai.close();
+  closeCards();
   closePanel(); hideMenu(); island.close(false);
   editor.open();
 }
@@ -567,6 +577,8 @@ document.addEventListener('dblclick', (e) => {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
   if (!e.target.closest('#ai, #w-ai')) ai.close();
+  // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
+  if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
   const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
@@ -589,6 +601,12 @@ motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => follow
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
+const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
+start.setup({
+  opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key], save: (list) => save('start_pins', list),
+  menu: (anchor, items) => showMenu(anchor, items, true), settings: () => openPanel('settings'), profile: () => (info ? { user: info.user, avatar: avatar() } : { user: '', avatar: face }),
+  power: (anchor) => showMenu(anchor, POWER.map(([label, name]) => [label, () => { start.close(); act(name); }]), true),
+});
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
@@ -598,8 +616,9 @@ await Promise.all([
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('glass', (e) => setGlass(e.payload)),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); closeCards(); }),
+  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); start.close(e.payload); closeCards(); }),
   listen('search', () => island.openSearch()),
+  listen('start', () => { motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle(); }),
   listen('timer', (e) => island.setTimer(e.payload)),
   listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
   listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),

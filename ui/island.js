@@ -12,7 +12,30 @@ const box = $('#island'), input = $('#query'), results = $('#results');
 const WIDTH = 480, ROW = 46;
 
 let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, buds = null, stopSpin = null, hooks = {}, round = 0;
-const appIcons = new Map();
+export const appIcons = new Map();
+const loading = new Map(), waiting = [];
+let busy = 0;
+// 한꺼번에 요청하면 그동안 앱 실행이나 닫기 같은 다른 명령이 밀리므로 세 개씩만 읽는다.
+async function readIcons() {
+  if (busy >= 3 || !waiting.length) return;
+  busy++;
+  const { id, done } = waiting.shift();
+  appIcons.set(id, await invoke('app_icon', { id }).catch(() => null));
+  loading.delete(id);
+  busy--;
+  done();
+  readIcons();
+}
+/** 앱 아이콘을 한 번만 불러온다. 이미 있으면 null. */
+export function loadIcon(id) {
+  if (appIcons.has(id)) return null;
+  if (!loading.has(id)) { loading.set(id, new Promise((done) => waiting.push({ id, done }))); readIcons(); }
+  return loading.get(id);
+}
+
+// 검색과 시작 화면을 바로 오가도 켜고 끄는 순서가 뒤바뀌지 않게 차례로 보낸다.
+let lastTyping = Promise.resolve();
+export const typing = (on, restore = false) => (lastTyping = lastTyping.then(() => invoke('typing', { on, restore })).catch(console.error));
 
 const view = () => (searching ? 'search' : buds ? 'buds' : timer ? 'timer' : 'clock');
 /** 시계가 가운데에 보이는지. 아니면 왼쪽 알약이 대신 보여준다. */
@@ -34,29 +57,32 @@ export function layout() {
 }
 
 /* ---------- 검색 ---------- */
-function find(text) {
+/** 검색 결과. done(restore)은 고른 뒤 화면을 닫는 함수로, true면 쓰던 창으로 돌아간다. */
+export function find(text, apps, rows, done) {
   const q = text.trim();
   if (!q) return [];
   const list = [], seconds = parseTimer(q) ?? parseTimer(toKeys(q)) ?? parseTimer(toHangul(q)); // 한/영이 반대여도 알아듣는다
   if (seconds) {
     list.push({ icon: icons.timer, tint: true, title: `${duration(seconds)} 타이머 시작`, sub: timer && !timer.ringing ? '지금 타이머를 대신합니다' : '타이머', verb: '시작',
-      run: () => { invoke('timer_action', { action: 'start', ms: seconds * 1000 }); close(true); } });
+      run: () => { invoke('timer_action', { action: 'start', ms: seconds * 1000 }); done(true); } });
   }
   const hits = apps.map((a) => [score(a.name, q), a]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
-  for (const [, a] of hits.slice(0, hooks.option('search_rows') - 1 - list.length)) {
-    list.push({ app: a.id, title: a.name, sub: '앱', verb: '열기', run: () => { close(false); invoke('open_result', { kind: 'app', value: a.id }); } });
+  for (const [, a] of hits.slice(0, rows - 1 - list.length)) {
+    list.push({ app: a.id, title: a.name, sub: '앱', verb: '열기', run: () => { done(false); invoke('open_result', { kind: 'app', value: a.id }); } });
   }
-  list.push({ icon: icons.search, title: `웹에서 “${q}” 검색`, sub: hooks.engine(), verb: '검색', run: () => { close(false); invoke('open_result', { kind: 'web', value: q }); } });
+  list.push({ icon: icons.search, title: `웹에서 “${q}” 검색`, sub: hooks.engine(), verb: '검색', run: () => { done(false); invoke('open_result', { kind: 'web', value: q }); } });
   return list;
+}
+
+export function resultRow(r, i, at) {
+  const icon = r.app ? (appIcons.get(r.app) ? `<img src="${appIcons.get(r.app)}" alt="">` : '') : r.icon;
+  return `<button class="result ${i === at ? 'on' : ''}" data-result="${i}" role="option" aria-selected="${i === at}"><i class="${r.tint ? 'tint' : ''} ${r.app ? 'app-icon' : ''}"${r.app ? ` data-icon="${esc(r.app)}"` : ''}>${icon}</i>
+    <span><b>${esc(r.title)}</b><span class="sub">${esc(r.sub)}</span></span><span class="verb">${r.verb} ↵</span></button>`;
 }
 
 let names = [];
 function drawResults() {
-  morph(results, items.map((r, i) => {
-    const icon = r.app ? (appIcons.get(r.app) ? `<img src="${appIcons.get(r.app)}" alt="">` : '') : r.icon;
-    return `<button class="result ${i === at ? 'on' : ''}" data-result="${i}" role="option" aria-selected="${i === at}"><i class="${r.tint ? 'tint' : ''} ${r.app ? 'app-icon' : ''}">${icon}</i>
-      <span><b>${esc(r.title)}</b><span class="sub">${esc(r.sub)}</span></span><span class="verb">${r.verb} ↵</span></button>`;
-  }).join(''));
+  morph(results, items.map((r, i) => resultRow(r, i, at)).join(''));
   // 고른 줄의 바탕은 하나를 두고 옮긴다. 새로 나온 줄만 차례로 올라온다.
   results.style.setProperty('--at', at);
   results.classList.toggle('some', items.length > 0);
@@ -66,14 +92,13 @@ function drawResults() {
 }
 
 function update() {
-  items = find(input.value);
+  items = find(input.value, apps, hooks.option('search_rows'), close);
   at = 0;
   drawResults();
   layout();
   const mine = ++round;
   for (const { app } of items) {
-    if (!app || appIcons.has(app)) continue;
-    invoke('app_icon', { id: app }).then((src) => { appIcons.set(app, src); if (mine === round) drawResults(); });
+    if (app) loadIcon(app)?.then(() => { if (mine === round) drawResults(); });
   }
 }
 
@@ -85,7 +110,7 @@ export async function openSearch() {
   pop($('#search-icon'), 90);
   rise($('#query'), 60, 0, -14);
   update();
-  await invoke('typing', { on: true, restore: false });
+  await typing(true);
   input.focus();
   // 새로 설치한 앱도 나오도록 열 때마다 뒤에서 다시 읽는다.
   apps = await invoke('installed_apps');
@@ -96,7 +121,7 @@ export function close(restore) {
   if (!searching) return;
   searching = false;
   input.blur();
-  invoke('typing', { on: false, restore });
+  typing(false, restore);
   layout();
 }
 

@@ -80,6 +80,16 @@ fn read_pin(path: &Path) -> Option<Pin> {
     }
 }
 
+/// 바로 가기의 이름과 앱 ID.
+pub fn link_app(link: &Path) -> Option<(String, String)> {
+    read_pin(link).map(|p| (p.name, p.aumid))
+}
+
+/// 바로 가기가 가리키는 경로.
+pub fn link_target(link: &Path) -> Option<String> {
+    read_pin(link).map(|p| p.target).filter(|t| !t.is_empty())
+}
+
 /// 작업 표시줄에 고정된 순서대로 돌려준다.
 fn pins() -> Vec<Pin> {
     let dir = Path::new(&std::env::var_os("APPDATA").unwrap_or_default())
@@ -258,6 +268,21 @@ fn find(id: &str) -> Option<App> {
     APPS.lock().unwrap().iter().find(|a| a.id == id).cloned()
 }
 
+/// Windows 시작 메뉴나 검색이 앞에 떠 있는지.
+pub fn windows_start_open() -> bool {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid));
+        let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let _ = CloseHandle(process);
+        let exe = String::from_utf16_lossy(&buf[..len as usize]).to_lowercase();
+        ok && [r"\searchhost.exe", r"\startmenuexperiencehost.exe"].iter().any(|name| exe.ends_with(name))
+    }
+}
+
 pub fn launch(target: &str) {
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL);
@@ -337,8 +362,8 @@ pub fn open_windows() -> Vec<OpenWindow> {
 
 #[derive(Clone, Serialize)]
 pub struct Installed {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
 }
 
 /// 시작 메뉴에 있는 앱. 웹 링크와 제거 프로그램은 뺀다.
@@ -373,6 +398,15 @@ pub fn installed() -> Vec<Installed> {
 
 pub fn app_icon(id: &str) -> Option<String> {
     cached(&format!(r"shell:AppsFolder\{id}"), String::new).1
+}
+
+pub fn file_icon(path: &str) -> Option<String> {
+    cached(path, String::new).1
+}
+
+pub fn open_file(path: &str) {
+    claim_foreground();
+    launch(path);
 }
 
 pub fn launch_installed(id: &str) {

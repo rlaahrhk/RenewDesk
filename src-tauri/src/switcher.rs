@@ -1,4 +1,4 @@
-//! Alt+Tab·Alt+Space 키보드 후크, 창 목록, 미리보기.
+//! Alt+Tab·Alt+Space·Windows 키 후크, 창 목록, 미리보기.
 use crate::{apps, image, system};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -15,6 +15,10 @@ const DUMMY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static SEARCH: AtomicBool = AtomicBool::new(false);
+/// Windows 키로 자체 시작 화면을 연다.
+static WIN_KEY: AtomicBool = AtomicBool::new(false);
+/// Windows 키를 누른 뒤 다른 키를 아직 누르지 않았다.
+static TAP: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static ROUND: AtomicUsize = AtomicUsize::new(0);
 static KEYS: OnceLock<Sender<Input>> = OnceLock::new();
@@ -22,6 +26,9 @@ static KEYS: OnceLock<Sender<Input>> = OnceLock::new();
 #[derive(Debug, PartialEq)]
 enum Input {
     Search,
+    /// Windows 키를 눌렀다. 빈 키를 보태 Windows 시작 메뉴가 열리지 않게 한다.
+    Mask,
+    Start,
     Open { reverse: bool },
     Key { key: String, shift: bool },
     Release,
@@ -38,9 +45,10 @@ enum Event {
     Thumb { hwnd: isize, image: Option<String> },
 }
 
-pub fn set_enabled(alt_tab: bool, alt_space: bool) {
+pub fn set_enabled(alt_tab: bool, alt_space: bool, win_key: bool) {
     ENABLED.store(alt_tab, SeqCst);
     SEARCH.store(alt_space, SeqCst);
+    WIN_KEY.store(win_key, SeqCst);
 }
 pub fn is_open() -> bool {
     OPEN.load(SeqCst)
@@ -121,13 +129,40 @@ fn handle(vk: VIRTUAL_KEY, down: bool, alt: bool, ctrl: bool, shift: bool) -> bo
     }
 }
 
+/// Windows 키만 눌렀다 떼면 시작 화면을 연다. 키는 가로채지 않으므로 Win+E 같은 단축키는 그대로 동작한다.
+/// `alone`은 다른 보조 키가 눌리지 않았고 누르고 있어 되풀이된 입력도 아닐 때 true.
+/// Windows 시작 메뉴가 이미 열려 있으면 false로 받아 Windows가 그 메뉴를 닫게 둔다. 열린 동안에는 포커스를 넘겨받지 못한다.
+fn watch_win(vk: VIRTUAL_KEY, down: bool, alone: bool) {
+    match (vk, down) {
+        (DUMMY, _) => {}
+        (VK_LWIN | VK_RWIN, true) => {
+            if alone && WIN_KEY.load(SeqCst) && !is_open() {
+                TAP.store(true, SeqCst);
+                send(Input::Mask);
+            }
+        }
+        (VK_LWIN | VK_RWIN, false) => {
+            if TAP.swap(false, SeqCst) {
+                send(Input::Start);
+            }
+        }
+        (_, true) => TAP.store(false, SeqCst),
+        _ => {}
+    }
+}
+
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let k = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
         let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
         let held = |vk: VIRTUAL_KEY| GetAsyncKeyState(vk.0 as i32) < 0;
         let alt = k.flags.0 & LLKHF_ALTDOWN.0 != 0;
-        if handle(VIRTUAL_KEY(k.vkCode as u16), down, alt, held(VK_CONTROL), held(VK_SHIFT)) {
+        let vk = VIRTUAL_KEY(k.vkCode as u16);
+        // 후크 안에서는 지금 누른 키가 아직 상태에 반영되지 않아, 이미 눌려 있으면 되풀이된 입력이다.
+        let win = matches!(vk, VK_LWIN | VK_RWIN);
+        let alone = win && down && !alt && ![VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(held) && !apps::windows_start_open();
+        watch_win(vk, down, alone);
+        if handle(vk, down, alt, held(VK_CONTROL), held(VK_SHIFT)) {
             return LRESULT(1);
         }
     }
@@ -169,6 +204,14 @@ pub fn start(app: AppHandle) {
                     let _ = app.emit("search", ());
                     continue;
                 }
+                Input::Mask => {
+                    apps::press(&[DUMMY]);
+                    continue;
+                }
+                Input::Start => {
+                    let _ = app.emit("start", ());
+                    continue;
+                }
                 Input::Open { reverse } => {
                     apps::press(&[DUMMY]);
                     let windows = apps::open_windows();
@@ -203,7 +246,7 @@ mod tests {
         KEYS.set(tx).unwrap();
         let down = |vk, alt, ctrl, shift| handle(vk, true, alt, ctrl, shift);
         assert!(!down(VK_TAB, true, false, false), "꺼져 있으면 Windows에 맡긴다");
-        set_enabled(true, true);
+        set_enabled(true, true, true);
         assert!(!down(VK_SPACE, false, false, false), "Alt 없는 스페이스는 그대로 둔다");
         assert!(down(VK_SPACE, true, false, false));
         assert_eq!(rx.try_recv().unwrap(), Input::Search);
@@ -218,6 +261,21 @@ mod tests {
         assert!(!down(VK_S, false, false, false), "닫힌 뒤에는 글자를 가로채지 않는다");
         assert!(down(VK_TAB, true, false, false) && down(VK_ESCAPE, true, false, false));
         assert!(!is_open());
+        while rx.try_recv().is_ok() {}
+        watch_win(VK_LWIN, true, true);
+        watch_win(DUMMY, true, false);
+        watch_win(VK_LWIN, true, false);
+        watch_win(VK_LWIN, false, false);
+        assert_eq!((rx.try_recv().unwrap(), rx.try_recv().unwrap()), (Input::Mask, Input::Start));
+        watch_win(VK_LWIN, true, true);
+        watch_win(VK_E, true, false);
+        watch_win(VK_LWIN, false, false);
+        assert_eq!(rx.try_recv().unwrap(), Input::Mask);
+        assert!(rx.try_recv().is_err(), "Win+E는 시작 화면을 열지 않는다");
+        set_enabled(true, true, false);
+        watch_win(VK_LWIN, true, true);
+        watch_win(VK_LWIN, false, false);
+        assert!(rx.try_recv().is_err(), "꺼 두면 Windows에 맡긴다");
     }
     #[test]
     fn keypad_digits_and_unknown_keys() {

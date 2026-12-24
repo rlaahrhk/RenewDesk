@@ -28,7 +28,7 @@ static HITS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
 static RELAYOUT: AtomicBool = AtomicBool::new(true);
 static STOP: AtomicBool = AtomicBool::new(false);
 static PEEK: Mutex<Option<Instant>> = Mutex::new(None);
-/// 검색 중에는 키보드 입력을 받고 전체 화면 위에도 보인다.
+/// 검색 중이거나 시작 화면이 열려 있으면 키보드 입력을 받고 전체 화면 위에도 보인다.
 static TYPING: AtomicBool = AtomicBool::new(false);
 static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
@@ -50,7 +50,11 @@ pub fn start_typing(app: &AppHandle) {
     let Ok(hwnd) = window.hwnd() else { return };
     let me = HWND(hwnd.0);
     if !TYPING.swap(true, SeqCst) {
-        BEFORE.store(unsafe { GetForegroundWindow() }.0 as isize, SeqCst);
+        // 검색과 시작 화면을 바로 오갈 때는 이 창이 앞에 있으므로 처음에 쓰던 창을 그대로 기억한다.
+        let now = unsafe { GetForegroundWindow() };
+        if now != me {
+            BEFORE.store(now.0 as isize, SeqCst);
+        }
     }
     set_style(me, WS_EX_NOACTIVATE, false);
     unsafe {

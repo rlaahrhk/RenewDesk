@@ -10,6 +10,7 @@ mod network;
 mod overlay;
 mod settings;
 mod sound;
+mod start;
 mod switcher;
 mod system;
 mod taskbar;
@@ -38,12 +39,12 @@ fn ready(app: AppHandle) -> Value {
 fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
     system::com();
     let before = settings::get();
-    let (alt_tab, alt_space) = (value.replace_alt_tab, value.alt_space);
+    let (alt_tab, alt_space, win_key) = (value.replace_alt_tab, value.alt_space, value.own_start && value.win_key);
     let moved = before.position != value.position;
     // 자리를 다시 잡으면 다른 창까지 움직이므로 필요할 때만 한다.
     let relayout = moved || before.replace_taskbar != value.replace_taskbar;
     settings::set(value)?;
-    switcher::set_enabled(alt_tab, alt_space);
+    switcher::set_enabled(alt_tab, alt_space, win_key);
     settings::set_autostart(autostart)?;
     if relayout {
         overlay::relayout();
@@ -119,8 +120,21 @@ fn open_result(kind: String, value: String) {
     system::com();
     match kind.as_str() {
         "app" => apps::launch_installed(&value),
+        "file" => apps::open_file(&value),
         _ => apps::search_web(&value),
     }
+}
+
+#[tauri::command(async)]
+fn start_pins() -> Result<Vec<String>, String> {
+    system::com();
+    start::pins()
+}
+
+#[tauri::command(async)]
+fn recent_files() -> Vec<start::Recent> {
+    system::com();
+    start::recent()
 }
 
 #[tauri::command(async)]
@@ -212,6 +226,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
             system::toggle_night()?;
         }
         "lock" => unsafe { LockWorkStation() }.map_err(|e| e.message())?,
+        "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
@@ -265,9 +280,11 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        // 기본값이면 이 창이 앞에 있는 동안 원시 입력을 받느라 키보드 후크가 불리지 않는다.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
@@ -275,7 +292,7 @@ fn main() {
             overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();
-            switcher::set_enabled(s.replace_alt_tab, s.alt_space);
+            switcher::set_enabled(s.replace_alt_tab, s.alt_space, s.own_start && s.win_key);
             timer::load();
             switcher::start(app.handle().clone());
             tray::start(app.handle().clone());

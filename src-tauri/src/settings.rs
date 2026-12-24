@@ -14,6 +14,10 @@ pub struct Settings {
     pub replace_alt_tab: bool,
     /// Alt+Space로 검색을 연다.
     pub alt_space: bool,
+    /// 시작 단추로 Windows 시작 메뉴 대신 자체 시작 화면을 연다.
+    pub own_start: bool,
+    /// Windows 키로도 자체 시작 화면을 연다.
+    pub win_key: bool,
     /// "bottom" 또는 "top"
     pub position: String,
     /// 밝기·소리 막대 색. "white", "accent" 또는 "#rrggbb"
@@ -41,6 +45,8 @@ impl Default for Settings {
             replace_taskbar: true,
             replace_alt_tab: true,
             alt_space: true,
+            own_start: true,
+            win_key: true,
             position: "bottom".into(),
             slider_color: "white".into(),
             world_zone: "Asia/Seoul".into(),

@@ -5,6 +5,7 @@ import { LAYOUT, ZONES, CITIES } from './widgets.js';
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
   blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
+  start_pins: null, start_recent: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
@@ -40,6 +41,10 @@ export const PAGES = {
     ['작업 표시줄', [sw('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.'), go('peek', '10초 동안 원래 작업 표시줄 보기')]],
     ['앱 목록', [sw('show_apps', '앱 목록 표시'), sw('show_start', '시작 단추 표시'), sw('show_dots', '실행 중 표시'), seg('app_icon', '아이콘 크기', [[20, '작게'], [24, '보통'], [28, '크게']])]],
   ] },
+  start: { icon: 'windows', title: '시작 화면', sub: 'Windows 키, 고정한 앱, 최근 파일', groups: [
+    ['', [sw('own_start', 'RenewDesk 시작 화면 사용', '끄면 Windows 시작 메뉴를 엽니다.'), sw('win_key', 'Windows 키로 열기', '꺼도 시작 단추로 열 수 있습니다.')]],
+    ['내용', [sw('start_recent', '최근 파일 표시'), go('start-import', '고정한 앱 다시 가져오기', 'Windows 시작 메뉴의 목록으로 바꿉니다.')]],
+  ] },
   clock: { icon: 'clock', title: '시계와 날짜', sub: '24시간제, 초, 날짜 형식', groups: [
     ['시간', [sw('clock_24', '24시간제'), sw('clock_seconds', '초 표시')]],
     ['날짜', [sw('clock_date', '날짜 표시'), sw('clock_month', '월도 함께 표시', '날짜를 표시할 때만 보입니다.'), sw('clock_weekday', '요일 표시')]],
@@ -60,7 +65,7 @@ export const PAGES = {
   search: { icon: 'search', title: '검색', sub: '단축키, 검색 엔진', groups: [
     ['', [sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[3, '3개'], [5, '5개'], [7, '7개']])]],
   ] },
-  switcher: { icon: 'windows', title: '창 전환기', sub: 'Alt+Tab, 창 배치', groups: [
+  switcher: { icon: 'layers', title: '창 전환기', sub: 'Alt+Tab, 창 배치', groups: [
     ['', [sw('replace_alt_tab', 'Alt+Tab 창 미리보기', '끄면 Windows 기본 화면을 씁니다.'), sw('switch_minimized', '최소화한 창도 표시')]],
     ['배치', [seg('switch_cols', '한 줄에 보일 창', [[4, '4개'], [5, '5개'], [6, '6개']]), seg('switch_rows', '한 번에 보일 줄', [[1, '1줄'], [2, '2줄'], [3, '3줄']])]],
   ] },
@@ -76,7 +81,7 @@ export const PAGES = {
     ['정보', [{ type: 'version' }]],
   ] },
 };
-const HOME = [['look', 'bar', 'panel'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
+const HOME = [['look', 'bar', 'start', 'panel'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
 
 const items = Object.values(PAGES).flatMap((p) => p.groups.flatMap(([, rows]) => rows));
 const byKey = new Map(items.filter((r) => r.key).map((r) => [r.key, r]));
