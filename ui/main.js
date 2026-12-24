@@ -642,40 +642,46 @@ $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 $('#city .start-find i').innerHTML = icons.search;
+// 처음 상태를 받아 오는 사이에 온 소식이 더 새것이므로, 이미 소식을 들은 것은 처음 상태로 덮지 않는다.
+const heard = new Set();
+const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); });
 await Promise.all([
-  listen('apps', (e) => { apps = e.payload; drawApps(); }),
-  listen('tint', (e) => { tint = e.payload; paintTint(); }),
-  listen('glass', (e) => setGlass(e.payload)),
-  listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); start.close(e.payload); closeCards(); }),
-  listen('search', () => island.openSearch()),
-  listen('start', () => { motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle(); }),
-  listen('timer', (e) => island.setTimer(e.payload)),
-  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
-  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
-  listen('buds', (e) => {
+  on('apps', (e) => { apps = e.payload; drawApps(); }),
+  on('tint', (e) => { tint = e.payload; paintTint(); }),
+  on('glass', (e) => setGlass(e.payload)),
+  on('accent', (e) => paintAccent(e.payload)),
+  on('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); start.close(e.payload); closeCards(); }),
+  on('search', () => island.openSearch()),
+  on('start', () => { motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle(); }),
+  on('timer', (e) => island.setTimer(e.payload)),
+  on('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
+  on('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
+  on('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);
     if (open && !dragging && (view === 'main' || view === 'buds' || view === 'bt')) drawPanel();
   }),
-  listen('bt-found', (e) => devices.onFound(e.payload)),
-  listen('bt-pin', (e) => devices.onPin(e.payload)),
-  listen('notices', (e) => {
+  on('bt-found', (e) => devices.onFound(e.payload)),
+  on('bt-pin', (e) => devices.onPin(e.payload)),
+  on('notices', (e) => {
     notices.receive(e.payload, open && view === 'alerts');
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
-  listen('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
-  listen('media-level', (e) => media.level(e.payload)),
-  listen('call', (e) => call.receive(e.payload)),
-  listen('call-level', (e) => call.level(e.payload)),
-  listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
-  listen('switcher', (e) => switcher.onEvent(e.payload)),
+  on('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
+  on('media-level', (e) => media.level(e.payload)),
+  on('call', (e) => call.receive(e.payload)),
+  on('call-level', (e) => call.level(e.payload)),
+  on('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
+  on('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
 const first = await invoke('ready');
-({ autostart, apps, tray, buds, defaults, version } = first);
+({ autostart, defaults, version } = first);
+if (!heard.has('apps')) apps = first.apps;
+if (!heard.has('tray')) tray = first.tray;
+if (!heard.has('buds')) buds = first.buds;
 settings = { ...config.DEFAULTS, ...first.settings };
 notices.receive({ list: first.notices, fresh: [] });
-call.receive(first.call);
+if (!heard.has('call')) call.receive(first.call);
 // 예전 설정에는 숨긴 위젯 목록만 있었다.
 if (!first.settings.widget_layout && settings.hidden_widgets) {
   const shown = (id) => !settings.hidden_widgets.includes(id);
@@ -690,12 +696,12 @@ if (!first.settings.media_added) {
 }
 
 claudeLinked = first.claudeLinked;
-accent = first.accent ?? accent;
-glassReady = first.glass;
+if (!heard.has('accent')) accent = first.accent ?? accent;
+if (!heard.has('glass')) glassReady = first.glass;
 widgets.draw(settings);
-widgets.setData(first.widgets);
-widgets.setMedia(first.media);
-island.setTimer(first.timer);
+if (!heard.has('widgets')) widgets.setData(first.widgets);
+if (!heard.has('media')) widgets.setMedia(first.media);
+if (!heard.has('timer')) island.setTimer(first.timer);
 apply();
 runClock();
 document.body.classList.add('ready');
