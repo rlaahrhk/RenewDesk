@@ -33,9 +33,11 @@ const views = {
   cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
   ai: () => {
     const { claude, claude_week: week, codex } = data;
-    if (!claude && !codex) return null;
+    // 5시간 한도가 막 초기화돼 새 기록이 없으면 주간 한도를 보여 준다.
+    const shown = claude ?? week;
+    if (!shown && !codex) return null;
     const tips = [claude && `Claude 5시간 한도 ${Math.round(claude.percent)}% 사용, ${when(claude.resets_at)}에 초기화`, week && `Claude 주간 한도 ${Math.round(week.percent)}% 사용`, codex && `Codex 한도 ${Math.round(codex.percent)}% 사용, ${when(codex.resets_at)}에 초기화`];
-    return [(claude ? ring(icons.claude, claude) : '') + (codex ? ring(icons.codex, codex) : ''), tips.filter(Boolean).join('\n')];
+    return [(shown ? ring(icons.claude, shown) : '') + (codex ? ring(icons.codex, codex) : ''), tips.filter(Boolean).join('\n')];
   },
   github: () => {
     const days = data.github;

@@ -49,7 +49,7 @@ export const PAGES = {
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), pick('world_zone', '세계 시각 도시', ZONES)]],
-    ['연결', [sw('claude', 'Claude 사용률 연결', 'Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가합니다. 끄면 되돌립니다.')]],
+    ['연결', [sw('claude', 'Claude 사용률 연결', 'Clau 앱을 쓰면 켜지 않아도 됩니다. 켜면 Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
     ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],

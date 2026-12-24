@@ -111,7 +111,32 @@ fn claude_file() -> PathBuf {
     settings::dir().join("claude.json")
 }
 
+/// "2026-12-24T13:30:00.000Z"를 초 단위 UNIX 시각으로 바꾼다.
+fn utc_seconds(s: &str) -> Option<u64> {
+    let n: Vec<i64> = s.strip_suffix('Z')?.split(['-', 'T', ':', '.']).map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    let &[year, month, day, h, m, sec, ..] = n.as_slice() else { return None };
+    // 3월을 한 해의 시작으로 보면 윤일이 맨 끝에 온다.
+    let (y, mon) = if month > 2 { (year, month - 3) } else { (year - 1, month + 9) };
+    let days = 365 * y + y / 4 - y / 100 + y / 400 + (153 * mon + 2) / 5 + day - 1 - 719_468;
+    u64::try_from(days * 86_400 + h * 3600 + m * 60 + sec).ok()
+}
+
+/// Clau 앱이 남기는 사용률 기록에서 한도 하나를 찾는다.
+fn clau_limit(saved: &Value, kind: &str, now: u64) -> Option<Limit> {
+    let l = saved.get("limits")?.as_array()?.iter().find(|l| l.get("kind").is_some_and(|k| k == kind))?;
+    let found = Limit { percent: l.get("percentUsed")?.as_f64()?, resets_at: utc_seconds(l.get("resetsAt")?.as_str()?)? };
+    (found.resets_at > now).then_some(found)
+}
+
+/// Clau 기록을 먼저 쓰고, 없으면 상태 표시줄에서 받은 값을 쓴다.
 fn claude(now: u64) -> (Option<Limit>, Option<Limit>) {
+    let clau = fs::read_to_string(home(r".claude\clau\usage.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    if let Some(v) = clau {
+        let found = (clau_limit(&v, "five_hour", now), clau_limit(&v, "seven_day", now));
+        if found.0.is_some() || found.1.is_some() {
+            return found;
+        }
+    }
     let saved = fs::read_to_string(claude_file()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
     let get = |name: &str| limit(saved.as_ref()?.get(name)?, "used_percentage", now);
     (get("five_hour"), get("seven_day"))
@@ -272,6 +297,22 @@ mod tests {
         let found = last_rate_limits(&text).unwrap();
         assert_eq!(limit(&found["primary"], "used_percent", 499), Some(Limit { percent: 7.0, resets_at: 500 }));
         assert_eq!(limit(&found["primary"], "used_percent", 500), None);
+    }
+    #[test]
+    fn clau_record_is_read_until_reset() {
+        assert_eq!(utc_seconds("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(utc_seconds("2024-02-29T12:00:00.000Z"), Some(1_709_208_000));
+        assert_eq!(utc_seconds("내일"), None);
+        let v = json!({ "at": 1, "limits": [{ "kind": "five_hour", "percentUsed": 44, "resetsAt": "2026-12-24T13:30:00.000Z" }] });
+        let reset = 1_798_119_000;
+        assert_eq!(clau_limit(&v, "five_hour", reset - 1), Some(Limit { percent: 44.0, resets_at: reset }));
+        assert_eq!(clau_limit(&v, "five_hour", reset), None);
+        assert_eq!(clau_limit(&v, "seven_day", 0), None);
+    }
+    #[test]
+    #[ignore = "이 컴퓨터의 실제 기록을 읽는다"]
+    fn real_claude_usage() {
+        println!("{:?}", claude(now()));
     }
     #[test]
     fn claude_settings_keep_everything_else() {
