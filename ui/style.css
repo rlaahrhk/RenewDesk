@@ -459,9 +459,12 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .grow { flex: 1; min-width: 0; }
 .grow > span, .grow .sub { overflow: hidden; text-overflow: ellipsis; }
 .grow > span { display: block; }
-.device > i { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .12); transition: background .3s, color .3s; }
-.device > i svg { width: 16px; height: 16px; }
-.device.live > i { background: var(--accent); color: var(--on-accent); }
+.device > :is(i, .link) { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .12); transition: background .3s, color .3s; }
+.device > :is(i, .link) svg { width: 16px; height: 16px; }
+.device.live > :is(i, .link) { background: var(--accent); color: var(--on-accent); }
+.device > .link { transition: background .3s, color .3s, scale .22s var(--spring); }
+.link:not(:disabled):hover { scale: 1.1; }
+.link:not(:disabled):active { scale: .88; }
 .group .buttons { flex: none; }
 :is(.group, .glass .group) .buttons .primary:not(:hover) { background: var(--accent); color: var(--on-accent); }
 .group .buttons .primary:hover { background: var(--accent-light); color: #000; }

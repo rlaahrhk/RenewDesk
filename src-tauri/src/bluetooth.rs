@@ -10,10 +10,12 @@ use windows::core::{Interface, GUID, HSTRING};
 use windows::Devices::Bluetooth::*;
 use windows::Devices::Enumeration::*;
 use windows::Foundation::{IReference, TypedEventHandler};
-use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::Devices::Bluetooth::{BluetoothFindFirstRadio, BluetoothFindRadioClose, BLUETOOTH_FIND_RADIO_PARAMS};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, PROPERTYKEY};
 use windows::Win32::Media::Audio::*;
 use windows::Win32::Media::KernelStreaming::*;
 use windows::Win32::System::Com::{CLSCTX_ALL, STGM_READ};
+use windows::Win32::System::IO::DeviceIoControl;
 use windows_collections::IIterable;
 
 type Answer<T> = std::result::Result<T, String>;
@@ -130,12 +132,57 @@ fn audio_controls(id: &str) -> windows::core::Result<Vec<IKsControl>> {
     Ok(found)
 }
 
+/// 기기의 주소와 지금 연결됐는지.
+fn state(id: &str) -> windows::core::Result<(u64, bool)> {
+    let (address, status) = match classic(id) {
+        Ok(d) => (d.BluetoothAddress()?, d.ConnectionStatus()?),
+        Err(_) => {
+            let d = low_energy(id)?;
+            (d.BluetoothAddress()?, d.ConnectionStatus()?)
+        }
+    };
+    Ok((address, status == BluetoothConnectionStatus::Connected))
+}
+
+/// 블루투스 어댑터에 이 기기와의 연결을 끊으라고 한다. 컨트롤러처럼 소리 장치가 없는 기기에 쓴다.
+fn drop_link(address: u64) -> windows::core::Result<()> {
+    const IOCTL_BTH_DISCONNECT_DEVICE: u32 = 0x41000C;
+    let params = BLUETOOTH_FIND_RADIO_PARAMS { dwSize: size_of::<BLUETOOTH_FIND_RADIO_PARAMS>() as u32 };
+    unsafe {
+        let mut radio = HANDLE::default();
+        let search = BluetoothFindFirstRadio(&params, &mut radio)?;
+        let _ = BluetoothFindRadioClose(search);
+        let mut returned = 0;
+        let input = Some(&address as *const u64 as *const _);
+        let result = DeviceIoControl(radio, IOCTL_BTH_DISCONNECT_DEVICE, input, size_of::<u64>() as u32, None, 0, Some(&mut returned), None);
+        let _ = CloseHandle(radio);
+        result
+    }
+}
+
+/// 연결 상태가 `on`이 될 때까지 기다린다.
+fn settle(id: &str, on: bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(12);
+    while Instant::now() < end {
+        if state(id).is_ok_and(|(_, now)| now == on) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    false
+}
+
 pub fn connect(id: &str, on: bool) -> Answer<()> {
     /// 블루투스 소리 드라이버의 한 번짜리 명령: 0 다시 연결, 1 연결 끊기
     const BT_AUDIO: GUID = GUID::from_u128(0x7fa06c40_b8f6_4c7e_8556_e8c33a12e54d);
     let controls = audio_controls(id).map_err(message)?;
     if controls.is_empty() {
-        return Err("이 기기는 PC에서 연결을 바꿀 수 없습니다. 기기의 전원을 켜거나 꺼 주세요.".into());
+        if on {
+            return Err("이 기기는 PC에서 연결할 수 없습니다. 기기의 전원을 켜 주세요.".into());
+        }
+        let (address, _) = state(id).map_err(message)?;
+        drop_link(address).map_err(message)?;
+        return if settle(id, false) { Ok(()) } else { Err("연결을 끊지 못했습니다.".into()) };
     }
     let mut property = KSIDENTIFIER::default();
     property.Anonymous.Anonymous = KSIDENTIFIER_0_0 { Set: BT_AUDIO, Id: !on as u32, Flags: KSPROPERTY_TYPE_GET };
@@ -147,13 +194,8 @@ pub fn connect(id: &str, on: bool) -> Answer<()> {
     if !sent {
         return Err("기기가 요청을 받지 않았습니다.".into());
     }
-    let device = classic(id).map_err(message)?;
-    let end = Instant::now() + Duration::from_secs(12);
-    while Instant::now() < end {
-        if device.ConnectionStatus().is_ok_and(|s| (s == BluetoothConnectionStatus::Connected) == on) {
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(200));
+    if settle(id, on) {
+        return Ok(());
     }
     Err(if on { "연결하지 못했습니다. 기기가 켜져 있고 가까이 있는지 확인해 주세요." } else { "연결을 끊지 못했습니다." }.into())
 }
@@ -278,6 +320,10 @@ mod tests {
         system::com();
         for d in paired() {
             println!("{d:?} 소리 창구 {:?}", audio_controls(&d.id).map(|c| c.len()));
+            // 이미 끊긴 기기에만 보내, 명령이 어댑터까지 가는지 본다.
+            if !d.connected {
+                println!("  끊긴 기기에 끊기 요청: {:?}", drop_link(state(&d.id).unwrap().0));
+            }
         }
     }
 }

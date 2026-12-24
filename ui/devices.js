@@ -129,8 +129,10 @@ function bluetooth(c) {
   const row = (d) => {
     const mine = c.buds && c.buds.name === d.name && c.levels;
     const sub = removing === d.id ? '한 번 더 누르면 이 PC에서 제거합니다.' : busy.has(d.id) ? '잠시만 기다려 주세요.' : d.connected ? mine || '연결됨' : d.kind === 'audio' ? '연결 안 됨' : '기기를 켜면 연결됩니다.';
-    const act = busy.has(d.id) ? spin : d.kind !== 'audio' ? '' : d.connected ? button('disconnect', d.id, '연결 해제') : button('connect', d.id, '연결', true);
-    return `<div class="row device ${d.connected ? 'live' : ''}"><i>${d.kind === 'audio' ? icons.output : icons.bluetooth}</i>${text(d.name, sub)}<span class="buttons">${act}<button class="mini" data-dev="remove" data-id="${esc(d.id)}" title="기기 제거">${icons.close}</button></span></div>`;
+    const act = busy.has(d.id) ? spin : d.connected ? button('disconnect', d.id, '연결 해제') : d.kind === 'audio' ? button('connect', d.id, '연결', true) : '';
+    // 아이콘도 단추라, 파랗게 켜진 것을 누르면 연결이 끊긴다.
+    const next = d.connected ? 'disconnect' : 'connect', can = !busy.has(d.id) && (d.connected || d.kind === 'audio');
+    return `<div class="row device ${d.connected ? 'live' : ''}"><button class="link" data-id="${esc(d.id)}" ${can ? `data-dev="${next}" title="${d.connected ? '눌러서 연결 끊기' : '눌러서 연결'}"` : 'disabled'}>${d.kind === 'audio' ? icons.output : icons.bluetooth}</button>${text(d.name, sub)}<span class="buttons">${act}<button class="mini" data-dev="remove" data-id="${esc(d.id)}" title="기기 제거">${icons.close}</button></span></div>`;
   };
   parts.push(group('내 기기', !list ? [wait] : list.length ? list.map(row) : [`<div class="row">${label('페어링한 기기가 없습니다.')}</div>`]));
   const looking = found && !found.done;

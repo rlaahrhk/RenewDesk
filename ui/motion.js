@@ -58,7 +58,8 @@ const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range', 'd
 function keyOf(n) {
   if (n.nodeType !== 1) return '#';
   const kind = [...n.classList].find((c) => c !== 'on' && c !== 'now') ?? '';
-  return [n.tagName, kind, ...NAMES.map((k) => n.dataset[k] ?? '')].join('|');
+  // 같은 기기의 아이콘 단추는 할 일(dev)이 연결에서 끊기로 바뀌어도 같은 요소로 본다.
+  return [n.tagName, kind, ...NAMES.map((k) => (kind === 'link' && k === 'dev' ? '' : n.dataset[k] ?? ''))].join('|');
 }
 
 function patch(old, next) {
