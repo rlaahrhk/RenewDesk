@@ -8,7 +8,7 @@ src-tauri/src/
 ├─ glass.rs      # 알약 뒤 배경 블러(Windows 합성)
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
-├─ widgets.rs    # 메모리·CPU·사용률·GitHub 자료, Claude Code 연결
+├─ widgets.rs    # 메모리·CPU·사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
 ├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
 ├─ notify.rs     # Windows 알림 읽기·누르기, 앱별 배너 끄기·복구
@@ -35,6 +35,8 @@ ui/
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
+├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
+├─ popover.js    # 위젯 카드 공통: 열고 닫기, 자리(새 카드는 main.js `POPS`에도 등록)
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
 ├─ motion.js     # 움직임 도구: 바뀐 부분만 갱신, 등장·이동·숫자 굴림
@@ -63,7 +65,7 @@ ui/
 - windows·windows-registry: Win32·WinRT 호출, 테마·자동 실행
 - Open-Meteo: 날씨
 - open.er-api.com: 환율(출처 표기 필요)
-- GitHub CLI(gh): 기여 수(선택)
+- GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
 ### Decisions & Constraints
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
