@@ -1,16 +1,23 @@
-//! 통화 감지: Discord 통화방에 들어가 있는 동안을 알아내고, 내 소리와 상대 소리의 크기를 잰다. 소리 내용은 읽지 않는다.
-use crate::{apps, sound, system};
+//! 통화 감지: 통화 앱이 마이크를 열어 둔 동안을 통화로 보고, 내 소리와 상대 소리의 크기를 잰다. 소리 내용은 읽지 않는다.
+use crate::{apps, controls, sound, system};
 use serde::Serialize;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter};
-use windows::core::{Interface, Result, HSTRING};
-use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
+use windows::core::{Interface, Result};
+use windows::Win32::Media::Audio::Endpoints::IAudioMeterInformation;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::CLSCTX_ALL;
 
-/// Discord는 통화방에 들어가 있는 동안 마이크를 열어 둔다. 녹화 앱처럼 마이크를 쓰는 다른 앱은 세지 않는다.
-const CALL_APPS: [&str; 3] = ["discord.exe", "discordptb.exe", "discordcanary.exe"];
+/// 녹화 앱도 마이크를 열어 두므로 통화에 쓰는 앱만 센다. Discord는 통화방에 들어가 있는 동안에만 연다.
+const CALL_APPS: [&str; 17] = [
+    "discord.exe", "discordptb.exe", "discordcanary.exe", "zoom.exe", "aomhost64.exe", "ms-teams.exe", "ms-teams_modulehost.exe", "teams.exe", "slack.exe", "ciscocollabhost.exe",
+    "kakaotalk.exe", "skype.exe", "line.exe", "telegram.exe", "whatsapp.root.exe", "signal.exe", "phoneexperiencehost.exe",
+];
+/// 소리만 맡는 보조 프로그램과 창이 있는 본체. 같은 폴더에 있다.
+const HELPERS: [(&str, &str); 2] = [("aomhost64.exe", "Zoom.exe"), ("ms-teams_modulehost.exe", "ms-teams.exe")];
 /// 잠깐 열렸다 닫히는 경우는 통화로 보지 않는다.
 const SETTLE: Duration = Duration::from_secs(2);
 
@@ -20,35 +27,49 @@ pub struct Call {
     icon: Option<String>,
     /// 시작한 때(유닉스 밀리초). RenewDesk보다 먼저 시작한 통화는 알 수 없어 None.
     since: Option<u64>,
-    muted: bool,
+    /// 앱에서 마이크를 껐는지. 단추를 찾지 못한 앱은 None.
+    muted: Option<bool>,
+    /// 앱에서 헤드셋을 껐는지. Discord만 있다.
+    deaf: Option<bool>,
+    leave: bool,
     #[serde(skip)]
     exe: String,
-    /// 통화에 쓰는 마이크
-    #[serde(skip)]
-    device: String,
 }
 
 struct Live {
     exe: String,
-    device: String,
-    mic: IAudioEndpointVolume,
     mine: Vec<IAudioMeterInformation>,
     theirs: Vec<IAudioMeterInformation>,
 }
 
+/// 나가기를 누른 뒤에는 끝났는지 더 자주 본다.
+static LEFT: AtomicBool = AtomicBool::new(false);
 static CURRENT: Mutex<Option<Call>> = Mutex::new(None);
 
 pub fn current() -> Option<Call> {
     CURRENT.lock().unwrap().clone()
 }
-
-fn is_call_app(exe: &str) -> bool {
-    let name = exe.rsplit('\\').next().unwrap_or_default().to_lowercase();
-    CALL_APPS.contains(&name.as_str())
+/// 통화 중인 앱의 본체 실행 파일
+pub fn current_exe() -> Option<String> {
+    CURRENT.lock().unwrap().as_ref().map(|c| c.exe.clone())
 }
 
-/// 소리가 흐르고 있는 세션: 장치, 실행 파일, 크기 재는 도구.
-fn active(flow: EDataFlow) -> Result<Vec<(IMMDevice, String, IAudioMeterInformation)>> {
+fn file_name(exe: &str) -> String {
+    exe.rsplit('\\').next().unwrap_or_default().to_lowercase()
+}
+fn is_call_app(exe: &str) -> bool {
+    CALL_APPS.contains(&file_name(exe).as_str())
+}
+pub fn is_discord(exe: &str) -> bool {
+    file_name(exe).starts_with("discord")
+}
+fn main_exe(exe: &str) -> String {
+    let main = HELPERS.iter().find(|(helper, _)| file_name(exe) == *helper).map(|(_, main)| Path::new(exe).with_file_name(main));
+    main.filter(|p| p.exists()).map_or_else(|| exe.to_owned(), |p| p.to_string_lossy().into_owned())
+}
+
+/// 소리가 흐르고 있는 세션: 실행 파일, 크기 재는 도구.
+fn active(flow: EDataFlow) -> Result<Vec<(String, IAudioMeterInformation)>> {
     let mut found = Vec::new();
     unsafe {
         let devices = sound::enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
@@ -62,7 +83,7 @@ fn active(flow: EDataFlow) -> Result<Vec<(IMMDevice, String, IAudioMeterInformat
                     continue;
                 }
                 if let (Some(exe), Ok(meter)) = (s.GetProcessId().ok().and_then(sound::exe_of), s.cast()) {
-                    found.push((device.clone(), exe, meter));
+                    found.push((exe, meter));
                 }
             }
         }
@@ -72,18 +93,21 @@ fn active(flow: EDataFlow) -> Result<Vec<(IMMDevice, String, IAudioMeterInformat
 
 /// 통화가 여럿이면 보여 주던 앱을 계속 보여 준다.
 fn scan(before: Option<&str>) -> Result<Option<Live>> {
-    let calls: Vec<_> = active(eCapture)?.into_iter().filter(|(_, exe, _)| is_call_app(exe)).collect();
-    let Some((device, exe, _)) = calls.iter().find(|(_, exe, _)| Some(exe.as_str()) == before).or(calls.first()) else { return Ok(None) };
-    let (exe, mic) = (exe.clone(), unsafe { device.Activate(CLSCTX_ALL, None)? });
-    let device = sound::take(unsafe { device.GetId()? });
-    let same = |list: Vec<(IMMDevice, String, IAudioMeterInformation)>| list.into_iter().filter(|(_, e, _)| *e == exe).map(|(_, _, m)| m).collect();
+    let calls: Vec<_> = active(eCapture)?.into_iter().filter(|(exe, _)| is_call_app(exe)).collect();
+    let Some((exe, _)) = calls.iter().find(|(exe, _)| Some(exe.as_str()) == before).or(calls.first()) else { return Ok(None) };
+    let exe = exe.clone();
+    let same = |list: Vec<(String, IAudioMeterInformation)>| list.into_iter().filter(|(e, _)| *e == exe).map(|(_, m)| m).collect();
     let (mine, theirs) = (same(calls), same(active(eRender)?));
-    Ok(Some(Live { exe, device, mic, mine, theirs }))
+    Ok(Some(Live { exe, mine, theirs }))
 }
 
-fn peak(meters: &[IAudioMeterInformation]) -> f32 {
-    let top = meters.iter().filter_map(|m| unsafe { m.GetPeakValue() }.ok()).fold(0.0, f32::max);
-    (top * 100.0).round() / 100.0
+/// 말소리 범위(-38~-6dB)를 0~1로 편다. 방 안의 잔소음은 0이 된다.
+fn loudness(peak: f32) -> f32 {
+    let level = (20.0 * peak.max(1e-6).log10() + 38.0) / 32.0;
+    (level.clamp(0.0, 1.0) * 50.0).round() / 50.0
+}
+fn level(meters: &[IAudioMeterInformation]) -> f32 {
+    loudness(meters.iter().filter_map(|m| unsafe { m.GetPeakValue() }.ok()).fold(0.0, f32::max))
 }
 
 fn publish(app: &AppHandle, next: Option<Call>) {
@@ -101,9 +125,10 @@ pub fn watch(app: AppHandle) {
         // 처음 본 때와 화면에 적을 시작 시각
         let mut seen: Option<(Instant, Option<u64>)> = None;
         let mut checked = Instant::now() - Duration::from_secs(60);
-        let mut last = [0.0f32; 2];
+        let mut still = 0;
         loop {
-            if checked.elapsed() >= Duration::from_millis(1000) {
+            let left = LEFT.load(SeqCst);
+            if checked.elapsed() >= Duration::from_millis(if left { 250 } else { 1000 }) {
                 checked = Instant::now();
                 match scan(live.as_ref().map(|l| l.exe.as_str())) {
                     Ok(Some(next)) => {
@@ -116,8 +141,9 @@ pub fn watch(app: AppHandle) {
                     // 장치를 바꾸는 동안 잠깐 끊기는 것은 통화가 끝난 것으로 보지 않는다.
                     _ => {
                         missed += 1;
-                        if missed >= 3 {
+                        if missed >= 3 || left {
                             (live, seen) = (None, None);
+                            LEFT.store(false, SeqCst);
                         }
                     }
                 }
@@ -125,35 +151,35 @@ pub fn watch(app: AppHandle) {
             }
             let shown = live.as_ref().zip(seen).filter(|(_, (at, _))| at.elapsed() >= SETTLE);
             if let Some((l, (_, since))) = shown {
-                let (name, icon) = apps::describe_exe(&l.exe);
-                let muted = unsafe { l.mic.GetMute() }.is_ok_and(|m| m.as_bool());
-                publish(&app, Some(Call { app: name, icon, since, muted, exe: l.exe.clone(), device: l.device.clone() }));
-                let level = [peak(&l.theirs), if muted { 0.0 } else { peak(&l.mine) }];
-                if level != last || level != [0.0; 2] {
-                    let _ = app.emit("call-level", level);
-                    last = level;
+                let exe = main_exe(&l.exe);
+                let ((name, icon), now) = (apps::describe_exe(&exe), controls::state());
+                publish(&app, Some(Call { app: name, icon, since, muted: now.mic, deaf: now.deaf, leave: now.leave, exe }));
+                // 앱에서 마이크를 꺼도 소리는 앱까지 들어오므로 꺼진 동안에는 움직이지 않게 한다.
+                let silent = now.mic == Some(true) || now.deaf == Some(true);
+                let levels = [level(&l.theirs), if silent { 0.0 } else { level(&l.mine) }];
+                // 조용해진 뒤에도 물결이 가라앉을 만큼은 더 보낸다.
+                still = if levels == [0.0; 2] { still + 1 } else { 0 };
+                if still <= 6 {
+                    let _ = app.emit("call-level", levels);
                 }
             } else {
                 publish(&app, None);
             }
-            std::thread::sleep(Duration::from_millis(if live.is_some() { 100 } else { 2000 }));
+            std::thread::sleep(Duration::from_millis(if live.is_some() { 33 } else { 2000 }));
         }
     });
 }
 
-/// 통화에 쓰는 마이크를 끄거나 켠다. 같은 마이크를 쓰는 다른 앱에도 적용된다.
-pub fn toggle_mic() -> std::result::Result<(), String> {
-    let Some(call) = current() else { return Ok(()) };
-    let run = || unsafe {
-        let v: IAudioEndpointVolume = sound::enumerator()?.GetDevice(&HSTRING::from(&call.device))?.Activate(CLSCTX_ALL, None)?;
-        v.SetMute(!v.GetMute()?.as_bool(), std::ptr::null())
-    };
-    run().map_err(|e: windows::core::Error| e.message())
+/// 통화방에서 나간다.
+pub fn leave() -> std::result::Result<(), String> {
+    controls::click(controls::Button::Leave)?;
+    LEFT.store(true, SeqCst);
+    Ok(())
 }
 
 pub fn show() {
-    if let Some(call) = current() {
-        apps::show_exe(&call.exe);
+    if let Some(exe) = current_exe() {
+        apps::show_exe(&exe);
     }
 }
 
@@ -162,9 +188,15 @@ mod tests {
     use super::*;
     #[test]
     fn only_call_apps_count() {
-        assert!(is_call_app(r"C:\a\app-1.0\Discord.exe"));
+        assert!(is_call_app(r"C:\a\app-1.0\Discord.exe") && is_discord(r"C:\a\app-1.0\Discord.exe"));
+        assert!(is_call_app(r"C:\Zoom\bin\Zoom.exe") && !is_discord(r"C:\Zoom\bin\Zoom.exe"));
         assert!(!is_call_app(r"C:\obs\obs64.exe"));
         assert!(!is_call_app(""));
+    }
+    #[test]
+    fn only_speech_moves_the_wave() {
+        assert_eq!((loudness(0.0), loudness(0.01), loudness(1.0)), (0.0, 0.0, 1.0));
+        assert!(loudness(0.1) > 0.4 && loudness(0.3) > loudness(0.1));
     }
     #[test]
     #[ignore = "지금 진행 중인 통화를 본다"]
@@ -174,10 +206,10 @@ mod tests {
         let live = scan(None).unwrap();
         println!("찾는 데 {:?}", started.elapsed());
         let Some(l) = live else { return println!("통화 없음") };
-        println!("{} 입력 {} 출력 {}", l.exe.rsplit('\\').next().unwrap(), l.mine.len(), l.theirs.len());
-        for _ in 0..30 {
-            print!("{:.2}/{:.2} ", peak(&l.theirs), peak(&l.mine));
-            std::thread::sleep(Duration::from_millis(100));
+        println!("{} 입력 {} 출력 {}", file_name(&l.exe), l.mine.len(), l.theirs.len());
+        for _ in 0..90 {
+            print!("{:.2}/{:.2} ", level(&l.theirs), level(&l.mine));
+            std::thread::sleep(Duration::from_millis(33));
         }
         println!();
     }

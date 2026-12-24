@@ -5,6 +5,7 @@ mod avatar;
 mod bluetooth;
 mod buds;
 mod call;
+mod controls;
 mod files;
 mod glass;
 mod image;
@@ -257,7 +258,9 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
-        "call-mic" => call::toggle_mic()?,
+        "call-mic" => controls::click(controls::Button::Mic)?,
+        "call-deaf" => controls::click(controls::Button::Deaf)?,
+        "call-leave" => call::leave()?,
         "call-open" => call::show(),
         "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
@@ -338,6 +341,7 @@ fn main() {
             widgets::watch(app.handle().clone());
             notify::watch(app.handle().clone());
             call::watch(app.handle().clone());
+            controls::watch();
             Ok(())
         })
         .build(tauri::generate_context!())

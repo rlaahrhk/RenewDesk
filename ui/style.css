@@ -629,16 +629,21 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .top #call { bottom: auto; top: 6px; }
 #call.open { opacity: 1; translate: 0; }
 .call-main { display: flex; align-items: center; gap: 8px; height: 36px; }
-.call-main img { width: 20px; height: 20px; }
-.call-main svg { color: #32d74b; }
+.call-main img { display: block; width: 20px; height: 20px; }
+.call-icon { --voice: 0; border-radius: 6px; box-shadow: 0 0 0 calc(var(--voice) * 3px) rgb(75 224 102 / .55); transition: box-shadow .1s linear; }
+.call-icon svg { color: #32d74b; }
 .call-time { color: #4be066; }
 .wave { display: flex; align-items: center; gap: 2.5px; height: 18px; }
-.wave i { width: 3px; height: 100%; border-radius: 2px; background: #4be066; scale: 1 .18; transition: scale .12s linear; }
-.call-mic { --voice: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .14); box-shadow: 0 0 0 calc(var(--voice) * 4px) rgb(75 224 102 / .5); transition: background .2s, box-shadow .12s linear, scale .22s var(--spring); }
-.call-mic:hover { background: rgb(255 255 255 / .24); }
-.call-mic:active { scale: .88; }
-.call-mic svg { width: 14px; height: 14px; }
-.call-mic.off { background: #ff453a; color: #fff; }
+.wave i { width: 3px; height: 100%; border-radius: 2px; background: #4be066; scale: 1 .18; transition: scale .07s linear; }
+.call-buttons { display: flex; gap: 5px; }
+.call-buttons:empty { width: 3px; }
+.call-button { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .14); transition: background .2s, color .2s, scale .22s var(--spring); }
+.call-button:hover { background: rgb(255 255 255 / .24); }
+.call-button:active { scale: .88; }
+.call-button svg { width: 14px; height: 14px; }
+.call-button.off { background: rgb(255 69 58 / .26); color: #ff8078; }
+.call-button[data-call=leave] { background: #e5383b; color: #fff; }
+.call-button[data-call=leave]:hover { background: #ff5a55; }
 
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
