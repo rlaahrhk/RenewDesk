@@ -378,6 +378,7 @@ fn main() {
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
             glass::start(windows::Win32::Foundation::HWND(window.hwnd()?.0));
+            preview::stay(windows::Win32::Foundation::HWND(window.hwnd()?.0));
             overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();
