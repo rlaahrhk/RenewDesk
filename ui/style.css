@@ -340,6 +340,14 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .digit { position: relative; display: inline-block; white-space: pre; }
 .digit .gone { position: absolute; left: 0; top: -70%; }
 
+/* 알약에 커서를 올리면 살짝 커졌다가 되튄다. 커지기만 해야 가장자리에서 커서가 들락거리지 않는다. */
+.pill { --bounce: cubic-bezier(.3, 2.4, .5, 1); transition: background .6s, scale .42s var(--bounce); }
+.pill:hover { scale: 1.035; }
+/* 넓은 알약은 옆 알약에 닿지 않게 덜 키우고, 펼쳐진 카드는 그대로 둔다. */
+#apps:hover { scale: 1.015; }
+#island:is([data-view=search], [data-view=buds]):hover { scale: 1; }
+.calm .pill:hover { scale: 1; }
+
 /* 누르면 눌리고, 올리면 반응한다. */
 .tile, .row, .round, .result, .avatar, .buttons button, .power button, .segment button, .tile .go, #menu button, #voice, #search-close,
 #editor header button, .wcard, .wcard > button, .shot .x { transition: scale .22s var(--spring), translate .22s var(--spring), background .2s, color .2s, opacity .2s; }
@@ -390,7 +398,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .result.on .verb { translate: 0; }
 
 /* 타이머와 이어버드 카드 */
-#island { transition: width .46s var(--spring), height .46s var(--spring), border-radius .3s, background .3s, box-shadow .3s, --p .25s linear; }
+#island { transition: width .46s var(--spring), height .46s var(--spring), border-radius .3s, background .3s, box-shadow .3s, scale .42s var(--bounce), --p .25s linear; }
 #island::after { transition: opacity .3s; }
 #island.paused::after { opacity: .45; }
 #island.ringing #timer-icon { animation: shake .5s ease-in-out infinite; }
@@ -490,6 +498,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .calm #island.ringing { background: var(--accent) !important; }
 @media (prefers-reduced-motion: reduce) {
   :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
+  .pill:hover { scale: 1 !important; }
   #island.ringing, #timer-icon { animation: none !important; }
   #island.ringing { background: var(--accent) !important; }
 }

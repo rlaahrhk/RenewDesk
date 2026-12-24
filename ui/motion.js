@@ -116,10 +116,11 @@ const settle = (e) => { running.get(e)?.cancel(); running.delete(e); };
 /** 내용이 바뀌어 너비가 달라지면 부드럽게 늘리고 줄인다. */
 export function fit(e, change) {
   if (still() || !e.offsetWidth) { change(); return; }
-  const before = e.getBoundingClientRect().width;
+  // 커서가 올라가 커져 있을 수 있으므로 배율이 빠진 너비를 잰다.
+  const before = e.offsetWidth;
   change();
   settle(e);
-  const now = e.getBoundingClientRect().width;
+  const now = e.offsetWidth;
   if (now && Math.abs(now - before) > 1) replay(e, [{ width: `${before}px`, overflow: 'clip' }, { width: `${now}px`, overflow: 'clip' }], 320);
 }
 

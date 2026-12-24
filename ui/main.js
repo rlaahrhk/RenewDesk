@@ -67,6 +67,13 @@ function followGlass(ms = 0) {
   step();
 }
 for (const type of ['pointerdown', 'pointerup']) addEventListener(type, () => requestAnimationFrame(() => followGlass()));
+// 커서가 드나들며 알약이 되튀는 동안에도 블러가 따라간다.
+for (const type of ['pointerover', 'pointerout']) {
+  document.querySelector('#bar').addEventListener(type, (e) => {
+    const pill = e.target.closest('.pill');
+    if (pill && !pill.contains(e.relatedTarget)) followGlass(450);
+  });
+}
 const moved = () => { syncHits(); requestAnimationFrame(() => followGlass()); };
 const setGlass = (on = glassReady) => { glassReady = on; document.body.classList.toggle('glass', on && !!settings?.blur); followGlass(); };
 
