@@ -44,7 +44,7 @@ const views = {
   world: () => {
     const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
     const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date());
-    return [`${icons.globe}<b class="num">${name} ${time}</b>`, '다른 도시 고르기'];
+    return [`<b class="num">${time}</b>`, `${name} 시각, 눌러서 다른 도시 고르기`];
   },
 };
 

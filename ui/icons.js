@@ -27,7 +27,6 @@ export const icons = {
   claude: line('<path d="M12 4v16M5.100 8l13.800 8M5.100 16l13.800-8"/>'),
   codex: line('<rect x="3" y="4.500" width="18" height="15" rx="4"/><path d="M7.500 9.500l2.800 2.500-2.800 2.500M13 15h3.500"/>'),
   github: line('<circle cx="6.500" cy="5.500" r="2.300"/><circle cx="6.500" cy="18.500" r="2.300"/><circle cx="17.500" cy="8" r="2.300"/><path d="M6.500 8v8M17.500 10.500c0 4-6 3-10 5.800"/>'),
-  globe: line('<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>'),
   search: line('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>'),
   chevron: line('<path d="M9.500 6l6 6-6 6"/>'),
   back: line('<path d="M14.500 6l-6 6 6 6"/>'),
