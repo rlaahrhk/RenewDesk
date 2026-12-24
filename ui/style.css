@@ -538,6 +538,18 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #start :focus-visible { outline-offset: -2px; }
 #start input:focus-visible { outline: 0; }
 
+/* 시계 자리에 잠깐 나타나는 안내. 겹쳐 두어 알약 너비가 흔들리지 않는다. */
+#clock { min-width: 132px; justify-content: center; }
+#clock > * { transition: opacity .22s ease-in-out; }
+#clock .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; opacity: 0; }
+#clock .hint svg { width: 14px; height: 14px; color: var(--accent-light); }
+#clock.hinting > :not(.hint) { opacity: 0; }
+#clock.hinting .hint { opacity: 1; }
+
+/* 검색에서 바로 답하는 줄 */
+.result.big b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.emoji { font: 20px "Segoe UI Emoji"; }
+
 /* 알림 카드와 알림 목록 */
 #toasts { position: absolute; right: 12px; bottom: 56px; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .top #toasts { bottom: auto; top: 56px; }

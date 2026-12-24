@@ -417,6 +417,14 @@ pub fn open_file(path: &str) {
     launch(path);
 }
 
+/// 웹 주소만 연다.
+pub fn open_url(url: &str) {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        claim_foreground();
+        launch(url);
+    }
+}
+
 pub fn launch_installed(id: &str) {
     claim_foreground();
     launch(&format!(r"shell:AppsFolder\{id}"));

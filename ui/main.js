@@ -9,6 +9,7 @@ import * as ai from './ai.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
+import * as tools from './tools.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -453,6 +454,8 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   const icon = e.target.closest('[data-tray]');
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
+  const more = island.moreOf(e.target);
+  if (more) { showMenu(e.target.closest('.result'), [more], true); return; }
   if (e.target.closest('#start')) { start.menu(e.target); return; }
   const button = e.target.closest('[data-app]');
   if (button) {
@@ -614,6 +617,8 @@ start.setup({
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
+tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
+$('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([

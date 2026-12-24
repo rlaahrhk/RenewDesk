@@ -8,7 +8,7 @@ const { invoke } = window.__TAURI__.core;
 const root = document.querySelector('#start'), $ = (s) => root.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const input = $('input'), body = $('.start-body');
-const COLUMNS = 6, ROWS = 8;
+const COLUMNS = 6, ROWS = 9;
 let opened = false, view = 'home', shown = null, apps = [], recent = [], items = [], at = 0, drag = null, dropped = false, closing, hooks;
 
 $('.start-find').insertAdjacentHTML('afterbegin', icons.search);
@@ -67,9 +67,10 @@ function showIcon(id) {
   }
 }
 
-function search() {
-  items = find(input.value, apps, ROWS, (restore) => close(restore));
-  at = 0;
+const ctx = { done: close, refresh: () => { if (opened && input.value) search(true); }, fill: (text) => { input.value = text; search(); input.focus(); } };
+function search(keep = false) {
+  items = find(input.value, apps, ROWS, ctx);
+  at = keep ? Math.min(at, Math.max(0, items.length - 1)) : 0;
   draw();
 }
 
@@ -144,6 +145,8 @@ root.addEventListener('click', (e) => {
 /** 오른쪽 단추 메뉴: 앱을 고정하거나 뺀다. */
 export function menu(target) {
   const b = target.closest('.pin-app, .file:not([data-file]), .result');
+  const more = items[b?.dataset.result]?.more;
+  if (more) { hooks.menu(b, [more]); return; }
   const id = b?.dataset.result != null ? items[b.dataset.result]?.app : b?.dataset.id;
   if (!id) return;
   const list = hooks.option('start_pins') ?? [], has = list.includes(id);
@@ -151,7 +154,7 @@ export function menu(target) {
 }
 
 /* ---------- 키보드 ---------- */
-input.addEventListener('input', search);
+input.addEventListener('input', () => search());
 root.addEventListener('keydown', (e) => {
   if (e.isComposing && e.key !== 'Enter') return;
   if (e.key === 'Escape') { close(true); return; }

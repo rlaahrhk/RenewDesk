@@ -10,15 +10,15 @@
   <div class="side left"></div>
   <button class="pill hit" id="weather" title="날씨"></button>
   <div class="pill hit" id="island" data-view="clock">
-    <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b></button>
+    <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b><span class="hint"></span></button>
     <button class="view" id="timer"><span id="timer-icon"></span><b id="timer-name"></b><b id="timer-left" class="num"></b></button>
     <button class="view" id="buds" title="닫기"><canvas width="336" height="272"></canvas>
       <span id="buds-text"></span></button>
     <div class="view" id="search" role="search">
-      <div id="search-head"><span id="search-icon"></span><input id="query" type="text" placeholder="앱, 웹, 타이머 10분" aria-label="검색" autocomplete="off" spellcheck="false">
+      <div id="search-head"><span id="search-icon"></span><input id="query" type="text" placeholder="앱, 파일, 계산, 환율, 날씨… (? 로 기능 보기)" aria-label="검색" autocomplete="off" spellcheck="false">
         <button id="voice" title="음성 입력"></button><button id="search-close"><kbd>Esc</kbd></button></div>
       <div id="results" class="results" role="listbox"></div>
-      <div id="search-foot"><kbd>↑↓</kbd>이동 <kbd>↵</kbd>선택</div>
+      <div id="search-foot"><kbd>↑↓</kbd>이동 <kbd>↵</kbd>선택 <kbd>?</kbd>기능 보기</div>
     </div>
   </div>
   <div class="pill hit" id="apps"></div>
@@ -34,7 +34,7 @@
 <section id="editor" class="card hit" role="dialog" aria-label="위젯 편집" hidden></section>
 <section id="ai" class="card hit" aria-label="AI 사용 한도" hidden></section>
 <section id="start" class="card hit" aria-label="시작 화면" hidden>
-  <label class="start-find"><input type="text" placeholder="앱, 웹, 타이머 10분" aria-label="앱 검색" autocomplete="off" spellcheck="false"></label>
+  <label class="start-find"><input type="text" placeholder="앱, 파일, 계산, 환율, 날씨… (? 로 기능 보기)" aria-label="앱 검색" autocomplete="off" spellcheck="false"></label>
   <div class="start-body"></div>
   <div class="start-foot"></div>
 </section>

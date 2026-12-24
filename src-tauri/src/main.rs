@@ -4,6 +4,7 @@ mod apps;
 mod avatar;
 mod bluetooth;
 mod buds;
+mod files;
 mod glass;
 mod image;
 mod network;
@@ -122,6 +123,9 @@ fn open_result(kind: String, value: String) {
     match kind.as_str() {
         "app" => apps::launch_installed(&value),
         "file" => apps::open_file(&value),
+        "folder" => files::reveal(&value),
+        "url" => apps::open_url(&value),
+        "window" => apps::switch_to(value.parse().unwrap_or(0)),
         _ => apps::search_web(&value),
     }
 }
@@ -135,6 +139,17 @@ fn notice_action(name: String, id: u32, button: Option<usize>) -> Result<(), Str
         _ => notify::remove(id),
     }
     Ok(())
+}
+
+#[tauri::command(async)]
+fn find_files(query: String, limit: usize) -> Vec<files::Found> {
+    files::find(&query, limit)
+}
+
+#[tauri::command(async)]
+fn open_windows() -> Vec<apps::OpenWindow> {
+    system::com();
+    apps::open_windows()
 }
 
 #[tauri::command(async)]
@@ -239,6 +254,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         }
         "lock" => unsafe { LockWorkStation() }.map_err(|e| e.message())?,
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
+        "trash" => files::empty_trash()?,
         "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
@@ -247,6 +263,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-notifications" => apps::launch("ms-settings:notifications"),
         "open-background" => apps::launch("ms-settings:personalization-background"),
         "open-settings" => apps::launch("ms-settings:"),
+        _ if name.starts_with("ms-settings:") => apps::launch(&name),
         "avatar-pick" => avatar::pick()?,
         "avatar-reset" => avatar::reset()?,
         "peek" => overlay::peek(),
@@ -301,7 +318,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

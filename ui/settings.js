@@ -5,13 +5,13 @@ import { LAYOUT, ZONES, CITIES } from './widgets.js';
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
   blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
-  start_pins: null, start_recent: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
+  start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
   widget_layout: LAYOUT, panel_hidden: [], slider_spring: true,
-  search_rows: 5, switch_minimized: true, switch_rows: 2, switch_cols: 6,
+  search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
   buds_card: true, buds_ms: 4500,
 };
 
@@ -47,6 +47,7 @@ export const PAGES = {
   ] },
   clock: { icon: 'clock', title: '시계와 날짜', sub: '24시간제, 초, 날짜 형식', groups: [
     ['시간', [sw('clock_24', '24시간제'), sw('clock_seconds', '초 표시')]],
+    ['안내', [sw('clock_hint', '“클릭하여 검색” 표시', '3초마다 1초 동안 시계 자리에 보입니다.')]],
     ['날짜', [sw('clock_date', '날짜 표시'), sw('clock_month', '월도 함께 표시', '날짜를 표시할 때만 보입니다.'), sw('clock_weekday', '요일 표시')]],
   ] },
   weather: { icon: 'cloud', title: '날씨', sub: '지역, 온도 단위', groups: [
@@ -67,7 +68,7 @@ export const PAGES = {
     ['카드', [seg('toast_ms', '표시 시간', [[4000, '짧게'], [6000, '보통'], [12000, '길게']]), seg('toast_side', '위치', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]), sw('toast_text', '내용 표시', '끄면 앱 이름만 보입니다.')]],
   ] },
   search: { icon: 'search', title: '검색', sub: '단축키, 검색 엔진', groups: [
-    ['', [sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[3, '3개'], [5, '5개'], [7, '7개']])]],
+    ['', [sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[5, '5개'], [7, '7개'], [9, '9개']])]],
   ] },
   switcher: { icon: 'layers', title: '창 전환기', sub: 'Alt+Tab, 창 배치', groups: [
     ['', [sw('replace_alt_tab', 'Alt+Tab 창 미리보기', '끄면 Windows 기본 화면을 씁니다.'), sw('switch_minimized', '최소화한 창도 표시')]],
@@ -86,6 +87,9 @@ export const PAGES = {
   ] },
 };
 const HOME = [['look', 'bar', 'start', 'panel', 'alerts_set'], ['clock', 'weather', 'widgets'], ['search', 'switcher', 'timer', 'buds'], ['general']];
+
+/** 검색에서 찾을 설정 항목. */
+export const entries = () => Object.entries(PAGES).flatMap(([page, p]) => [{ page, title: p.title, where: '분류' }, ...p.groups.flatMap(([, rows]) => rows).filter((r) => r.key && r.title).map((r) => ({ page, title: r.title, where: p.title }))]);
 
 const items = Object.values(PAGES).flatMap((p) => p.groups.flatMap(([, rows]) => rows));
 const byKey = new Map(items.filter((r) => r.key).map((r) => [r.key, r]));
