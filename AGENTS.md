@@ -37,7 +37,7 @@ ui/
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
-- `--claude-status(-pass)`·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
+- Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
