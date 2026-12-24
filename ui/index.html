@@ -7,11 +7,7 @@
 </head>
 <body>
 <div id="bar">
-  <div class="side left">
-    <div class="pill hit" id="w-memory" hidden></div>
-    <div class="pill hit" id="w-cpu" hidden></div>
-    <div class="pill hit" id="w-ai" hidden></div>
-  </div>
+  <div class="side left"></div>
   <button class="pill hit" id="weather" title="날씨"></button>
   <div class="pill hit" id="island" data-view="clock">
     <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b></button>
@@ -26,11 +22,7 @@
     </div>
   </div>
   <div class="pill hit" id="apps"></div>
-  <div class="side right">
-    <button class="pill hit" id="w-wallpaper" data-act="open-background" hidden></button>
-    <div class="pill hit" id="w-github" hidden></div>
-    <button class="pill hit" id="w-world" hidden></button>
-  </div>
+  <div class="side right"></div>
   <button class="pill hit" id="status" title="퀵패널" aria-expanded="false"></button>
 </div>
 <section id="panel" class="card hit" aria-label="퀵패널" hidden><div id="panel-body"></div></section>
@@ -39,6 +31,7 @@
   <div id="switch-foot"><span id="switch-icon"></span><span id="switch-query"></span>
     <span class="keys"><kbd>Tab</kbd>다음 <kbd>1</kbd>–<kbd>9</kbd>바로 가기 <kbd>Del</kbd>닫기 <kbd>Esc</kbd>취소</span></div>
 </section>
+<section id="editor" class="hit" role="dialog" aria-label="위젯 편집" hidden></section>
 <div id="menu" class="card hit" role="menu" hidden></div>
 <script type="module" src="main.js"></script>
 </body>

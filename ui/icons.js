@@ -33,6 +33,8 @@ export const icons = {
   grid: line('<rect x="4" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="4" width="6.500" height="6.500" rx="1.800"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.800"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.800"/>'),
   sliders: line('<path d="M4 8h7M17 8h3M4 16h3M13 16h7"/><circle cx="14" cy="8" r="2.500"/><circle cx="10" cy="16" r="2.500"/>'),
   windows: line('<rect x="3" y="4" width="12.500" height="10" rx="2.200"/><path d="M19 9.500a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2"/>'),
+  close: line('<path d="M6 6l12 12M18 6L6 18"/>'),
+  plus: line('<path d="M12 5v14M5 12h14"/>'),
   check: line('<path d="M5 12.500l4.500 4.500L19 7.500"/>'),
   search: line('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>'),
   chevron: line('<path d="M9.500 6l6 6-6 6"/>'),

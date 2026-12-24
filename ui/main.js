@@ -3,6 +3,7 @@ import * as switcher from './switcher.js';
 import * as island from './island.js';
 import * as widgets from './widgets.js';
 import * as config from './settings.js';
+import * as editor from './editor.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -44,7 +45,7 @@ function glassShape(e) {
 }
 function sendGlass() {
   const body = document.body.classList;
-  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card') : [];
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card, #editor') : [];
   const shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify(shapes);
   if (text === lastGlass) return false;
   lastGlass = text;
@@ -396,7 +397,7 @@ document.addEventListener('contextmenu', (e) => {
     showMenu(button, [[app.windows.length ? '새 창 열기' : '열기', run('new')], ...(app.windows.length ? [[app.windows.length > 1 ? '모든 창 닫기' : '창 닫기', run('close')]] : [])]);
   } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
-    showMenu(e.target.closest('.pill'), [['알림 센터', () => act('notifications')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 센터', () => act('notifications')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
   }
 });
 
@@ -404,6 +405,7 @@ document.addEventListener('contextmenu', (e) => {
 const CLOSES = /^(open-|snip|lock|peek|quit)/;
 async function act(name) {
   notice = '';
+  if (name === 'edit-widgets') { openEditor(); return; }
   if (CLOSES.test(name)) closePanel();
   try { await invoke('act', { name }); } catch (e) { notice = String(e); }
   // 파일 선택 창을 누르는 동안 패널이 닫히므로 다시 연다.
@@ -466,7 +468,13 @@ function apply(old) {
   drawWeather();
 }
 
+function openEditor() {
+  closePanel(); hideMenu(); island.close(false);
+  editor.open();
+}
+
 async function reset() {
+
   if (!resetting) { resetting = true; drawPanel(); return; }
   resetting = false; notice = '';
   await store({ ...config.DEFAULTS, ...defaults });
@@ -503,7 +511,8 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
-switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
+editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
+switcher.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
@@ -512,11 +521,11 @@ await Promise.all([
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('glass', (e) => setGlass(e.payload)),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
-  listen('search', () => island.openSearch()),
+  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); if (e.payload) editor.close(); }),
+  listen('search', () => { editor.close(); island.openSearch(); }),
   listen('timer', (e) => island.setTimer(e.payload)),
-  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
-  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
+  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); editor.refresh(); }),
+  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); editor.refresh(); }),
   listen('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);
@@ -528,6 +537,14 @@ await Promise.all([
 const first = await invoke('ready');
 ({ autostart, apps, tray, buds, defaults, version } = first);
 settings = { ...config.DEFAULTS, ...first.settings };
+// 예전 설정에는 숨긴 위젯 목록만 있었다.
+if (!first.settings.widget_layout && settings.hidden_widgets) {
+  const shown = (id) => !settings.hidden_widgets.includes(id);
+  settings.widget_layout = { left: widgets.LAYOUT.left.filter(shown), right: widgets.LAYOUT.right.filter(shown) };
+}
+delete settings.hidden_widgets;
+settings.widget_layout = widgets.clean(settings.widget_layout);
+
 claudeLinked = first.claudeLinked;
 accent = first.accent ?? accent;
 glassReady = first.glass;

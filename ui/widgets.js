@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s);
 const HISTORY = 24;
 let usage = null, data = {}, cpu = [], settings, last = {};
 
-export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['wallpaper', '배경 미리보기'], ['github', 'GitHub 기여'], ['world', '세계 시각']];
+export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['world', '세계 시각']];
 export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
 export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
 
@@ -33,7 +33,6 @@ const views = {
     const tips = [claude && `Claude 5시간 한도 ${Math.round(claude.percent)}% 사용, ${when(claude.resets_at)}에 초기화`, week && `Claude 주간 한도 ${Math.round(week.percent)}% 사용`, codex && `Codex 한도 ${Math.round(codex.percent)}% 사용, ${when(codex.resets_at)}에 초기화`];
     return [(claude ? ring(icons.claude, claude) : '') + (codex ? ring(icons.codex, codex) : ''), tips.filter(Boolean).join('\n')];
   },
-  wallpaper: () => data.wallpaper && [`<img src="${data.wallpaper}" alt="" draggable="false">`, '배경 설정 열기'],
   github: () => {
     const days = data.github;
     if (!days) return null;
@@ -48,16 +47,41 @@ const views = {
   },
 };
 
+/** 위젯이 놓인 자리. 어느 쪽에도 없으면 빠진 위젯이다. */
+export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['github', 'world'] };
+export const unused = (layout) => WIDGETS.map(([id]) => id).filter((id) => !layout.left.includes(id) && !layout.right.includes(id));
+/** 모르는 이름과 겹친 이름을 걷어 낸다. */
+export function clean(layout) {
+  const seen = new Set(), keep = (id) => WIDGETS.some(([w]) => w === id) && !seen.has(id) && !!seen.add(id);
+  return { left: (layout?.left ?? []).filter(keep), right: (layout?.right ?? []).filter(keep) };
+}
+export const nameOf = (id) => WIDGETS.find(([w]) => w === id)[1];
+/** 위젯 내용. 자료가 없으면 null. */
+export const content = (id) => views[id]()?.[0] ?? null;
+
+function place(layout) {
+  for (const side of ['left', 'right']) {
+    const box = $(`.side.${side}`), now = layout[side].map((id) => `w-${id}`);
+    if ([...box.children].map((e) => e.id).join() === now.join()) continue;
+    box.replaceChildren(...now.map((id) => {
+      const e = document.getElementById(id) ?? document.createElement(id === 'w-world' ? 'button' : 'div');
+      if (!e.id) { Object.assign(e, { id, className: 'pill hit widget', hidden: true }); delete last[id.slice(2)]; }
+      return e;
+    }));
+  }
+}
+
 /** 바뀐 위젯만 다시 그린다. 하나라도 나타나거나 사라졌으면 true. */
 export function draw(next = settings) {
   settings = next;
   if (!settings) return false;
+  place(settings.widget_layout);
   let moved = false;
-  for (const [name] of WIDGETS) {
-    const e = $(`#w-${name}`), view = settings.hidden_widgets.includes(name) ? null : views[name]();
+  for (const id of [...settings.widget_layout.left, ...settings.widget_layout.right]) {
+    const e = $(`#w-${id}`), view = views[id]();
     if (e.hidden !== !view) { e.hidden = !view; moved = true; }
-    if (!view || last[name] === view.join()) continue;
-    last[name] = view.join();
+    if (!view || last[id] === view.join()) continue;
+    last[id] = view.join();
     [e.innerHTML, e.title] = view;
   }
   return moved;

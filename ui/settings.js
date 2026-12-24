@@ -1,6 +1,6 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
-import { WIDGETS, ZONES, CITIES } from './widgets.js';
+import { LAYOUT, ZONES, CITIES } from './widgets.js';
 
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
@@ -9,7 +9,7 @@ export const DEFAULTS = {
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
-  panel_hidden: [], slider_spring: true,
+  widget_layout: LAYOUT, panel_hidden: [], slider_spring: true,
   search_rows: 5, switch_minimized: true, switch_rows: 2, switch_cols: 6,
   buds_card: true, buds_ms: 4500,
 };
@@ -47,7 +47,7 @@ export const PAGES = {
     ['', [sw('show_weather', '날씨 표시'), pick('city', '지역', CITIES.map((c) => [c[0], c[0]])), seg('temp_unit', '온도 단위', [['C', '°C'], ['F', '°F']]), seg('weather_minutes', '새로 고침', [[15, '15분'], [30, '30분'], [60, '1시간']])]],
   ] },
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
-    ['표시할 위젯', WIDGETS.map(([id, name]) => sw(`hidden_widgets:${id}`, name))],
+    ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), pick('world_zone', '세계 시각 도시', ZONES)]],
     ['연결', [sw('claude', 'Claude 사용률 연결', 'Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가합니다. 끄면 되돌립니다.')]],
   ] },

@@ -20,8 +20,6 @@ pub struct Settings {
     pub slider_color: String,
     /// 세계 시각 위젯의 시간대(IANA 이름)
     pub world_zone: String,
-    /// 바에서 숨긴 위젯 이름
-    pub hidden_widgets: Vec<String>,
     pub city: String,
     pub latitude: f64,
     pub longitude: f64,
@@ -46,7 +44,6 @@ impl Default for Settings {
             position: "bottom".into(),
             slider_color: "white".into(),
             world_zone: "Asia/Seoul".into(),
-            hidden_widgets: Vec::new(),
             city: "서울".into(),
             latitude: 37.5665,
             longitude: 126.978,

@@ -27,9 +27,13 @@ pub struct Rect {
 static HITS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
 static RELAYOUT: AtomicBool = AtomicBool::new(true);
 static STOP: AtomicBool = AtomicBool::new(false);
+/// 바가 확보한 자리
+static BAR: Mutex<RECT> = Mutex::new(RECT { left: 0, top: 0, right: 0, bottom: 0 });
 static PEEK: Mutex<Option<Instant>> = Mutex::new(None);
 /// 검색 중에는 키보드 입력을 받고 전체 화면 위에도 보인다.
 static TYPING: AtomicBool = AtomicBool::new(false);
+/// 위젯을 편집하는 동안에는 창이 화면 전체를 덮는다.
+static EDITING: AtomicBool = AtomicBool::new(false);
 static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
 pub fn set_hits(rects: Vec<Rect>) {
@@ -109,14 +113,30 @@ fn fullscreen(me: HWND, screen: RECT) -> bool {
 }
 
 fn place(me: HWND, screen: RECT) {
-    let s = settings::get();
-    let top = s.position == "top";
+    let scale = unsafe { GetDpiForWindow(me) }.max(96) as i32;
+    let top = settings::get().position == "top";
+    let bar = taskbar::reserve(me, screen, BAR_HEIGHT * scale / 96, top);
+    *BAR.lock().unwrap() = bar;
+    fit(me, screen, bar);
+}
+
+/// 바가 놓인 가장자리는 그대로 두고 창 높이만 맞춘다.
+fn fit(me: HWND, screen: RECT, bar: RECT) {
+    let top = settings::get().position == "top";
     unsafe {
+        let full = if top { screen.bottom - bar.top } else { bar.bottom - screen.top };
         let scale = GetDpiForWindow(me).max(96) as i32;
-        let rc = taskbar::reserve(me, screen, BAR_HEIGHT * scale / 96, top);
-        let h = WINDOW_HEIGHT * scale / 96;
-        let y = if top { rc.top } else { rc.bottom - h };
+        let h = if EDITING.load(SeqCst) { full } else { WINDOW_HEIGHT * scale / 96 };
+        let y = if top { bar.top } else { bar.bottom - h };
         let _ = SetWindowPos(me, Some(HWND_TOPMOST), screen.left, y, screen.right - screen.left, h, SWP_NOACTIVATE);
+    }
+}
+
+pub fn set_editing(app: &AppHandle, on: bool) {
+    EDITING.store(on, SeqCst);
+    if let Some(hwnd) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+        let bar = *BAR.lock().unwrap();
+        fit(HWND(hwnd.0), monitor(), bar);
     }
 }
 

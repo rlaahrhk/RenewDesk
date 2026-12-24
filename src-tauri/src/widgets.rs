@@ -1,5 +1,5 @@
-//! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여, 배경 미리보기.
-use crate::{image, settings};
+//! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여.
+use crate::settings;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -27,7 +27,6 @@ pub struct Widgets {
     codex: Option<Limit>,
     /// 오래된 날부터 오늘까지 7일
     github: Option<Vec<u32>>,
-    wallpaper: Option<String>,
 }
 
 static CURRENT: Mutex<Option<Widgets>> = Mutex::new(None);
@@ -242,17 +241,8 @@ pub fn watch(app: AppHandle) {
         }
     });
     std::thread::spawn(move || {
-        crate::system::com();
         let mut asked: Option<Instant> = None;
-        let mut seen = None;
         loop {
-            let path = image::wallpaper_path();
-            let stamp = (path.clone(), fs::metadata(&path).and_then(|m| m.modified()).ok());
-            if seen.as_ref() != Some(&stamp) {
-                let picture = image::thumbnail_png(&path, 128).map(|p| image::data_url(&p));
-                update(&app, |w| w.wallpaper = picture);
-                seen = Some(stamp);
-            }
             let ((five, week), codex) = (claude(now()), codex(now()));
             update(&app, |w| (w.claude, w.claude_week, w.codex) = (five, week, codex));
             if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(600)) {

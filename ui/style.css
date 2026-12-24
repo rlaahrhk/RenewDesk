@@ -234,19 +234,17 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .side.left { margin-right: 9px; }
 .side.right { margin: 0 2px 0 9px; }
 .side:not(:has(> :not([hidden]))) { display: none; }
-.side .pill { gap: 7px; font-size: 13px; }
-.side .pill > svg:first-child, #w-ai > svg:not(.ring) { width: 16px; height: 16px; color: var(--accent-light); }
-#w-ai > b + svg { margin-left: 5px; }
+.widget { gap: 7px; font-size: 13px; }
+.widget > svg:not(.ring, .spark) { width: 16px; height: 16px; color: var(--accent-light); }
+.widget > b + svg:not(.spark) { margin-left: 5px; }
 .dim { color: var(--dim); }
-.side .meter { width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
-.side .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent-light); transition: width .6s; }
+.widget .meter { width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.widget .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent-light); transition: width .6s; }
 .spark { width: 34px; height: 14px; }
 .spark polyline { fill: none; stroke: var(--accent-light); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .ring { width: 18px; height: 18px; rotate: -90deg; }
 .ring circle { fill: none; stroke: rgb(255 255 255 / .18); stroke-width: 3; }
 .ring .used { stroke: var(--accent-light); stroke-linecap: round; }
-#w-wallpaper { padding: 5px; }
-#w-wallpaper img { width: 44px; height: 26px; border-radius: 13px; object-fit: cover; display: block; }
 .days { display: flex; gap: 2.5px; }
 .days i { width: 6px; height: 6px; border-radius: 2px; background: var(--accent-light); }
 #menu { max-height: 560px; }
@@ -258,7 +256,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 /* 뒤가 흐리게 비치는 알약. 블러는 glass.rs가 그리고, 흰 창이 뒤에 있어도 글자가 읽히도록 색을 덮는다. */
 .glass .pill { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 22%, #050505 78%) var(--glass, 64%), transparent); }
 .glass button.pill:hover { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%) min(var(--glass, 64%) + 12%, 97%), transparent); }
-.glass #clock, .glass #weather, .glass .side { --dim: #d2d1cb; }
+.glass #clock, .glass #weather, .glass .widget { --dim: #d2d1cb; }
 
 /* 퀵패널, 메뉴, 창 전환기와 가운데서 커지는 카드도 비친다. 안쪽 칸은 바탕이 밝든 어둡든 구분되게 흰색을 옅게 얹는다. */
 .glass .card, .glass #island:is([data-view=search], [data-view=buds]) {
@@ -305,3 +303,40 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .row input[type=range] { display: block; width: 100%; height: 20px; margin: 4px 0 0; accent-color: var(--accent); }
 #panel :focus-visible { outline-offset: -2px; }
 .calm *, .calm *::after { transition-duration: .01s !important; animation-duration: .01s !important; }
+
+/* 위젯 편집 화면. 바는 위에 그대로 보여 결과를 바로 확인한다. */
+#editor {
+  position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; padding: 60px 20px;
+  background: rgb(8 8 10 / .88); opacity: 0; transition: opacity .22s; touch-action: none;
+}
+.glass #editor { background: rgb(8 8 10 / .55); }
+#editor.open { opacity: 1; }
+.editing #bar { z-index: 1; pointer-events: none; }
+#editor h1 { font-size: 24px; font-weight: 700; }
+#editor > p { color: #d2d1cb; margin-bottom: 14px; }
+#editor h2 { margin: 0 6px 10px; font-size: 13px; font-weight: 600; color: #d2d1cb; }
+.zones { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: stretch; min-width: min(1080px, 90vw); }
+.zone { min-width: 0; padding: 16px; border-radius: 24px; background: rgb(255 255 255 / .08); transition: background .2s; }
+.zone.over { background: rgb(255 255 255 / .16); }
+.shelf { grid-column: 1 / -1; }
+.slots { display: flex; flex-wrap: wrap; gap: 14px; min-height: 66px; align-items: flex-start; }
+.middle { align-self: center; padding: 0 10px; color: #a5a49e; font-size: 12px; text-align: center; line-height: 1.6; }
+.wcard { position: relative; display: grid; justify-items: center; gap: 7px; cursor: grab; }
+.wcard .widget { display: flex; align-items: center; height: 40px; padding: 0 15px; border-radius: 20px; background: #26252a; white-space: nowrap; box-shadow: 0 2px 10px rgb(0 0 0 / .3); transition: scale .25s var(--spring); }
+.wcard:hover .widget { scale: 1.03; }
+.wcard .widget * { pointer-events: none; }
+.wcard > span { font-size: 12px; color: #d2d1cb; }
+.wcard .empty { color: #a5a49e; }
+.wcard > button { position: absolute; right: -7px; top: -8px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #f2f2f2; color: #111; box-shadow: 0 1px 5px rgb(0 0 0 / .4); transition: scale .2s var(--spring); }
+.wcard > button:hover { scale: 1.15; }
+.wcard > button svg { width: 13px; height: 13px; }
+.shelf .wcard > button { background: var(--accent); color: var(--on-accent); }
+.wcard.lifted { opacity: .25; }
+.wcard.ghost { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; cursor: grabbing; }
+.wcard.ghost .widget { scale: 1.08; box-shadow: 0 12px 30px rgb(0 0 0 / .5); }
+.wcard.ghost > button { display: none; }
+.slots:not(:has(.wcard))::before { content: attr(data-empty); margin: auto; color: #a5a49e; }
+.done { display: flex; gap: 10px; margin-top: 14px; }
+.done button { height: 40px; padding: 0 22px; border-radius: 20px; background: rgb(255 255 255 / .14); font-size: 14px; }
+.done button:hover { background: rgb(255 255 255 / .22); }
+.done .primary, .done .primary:hover { background: var(--accent); color: var(--on-accent); font-weight: 600; }

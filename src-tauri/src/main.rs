@@ -62,6 +62,11 @@ fn set_glass(app: AppHandle, shapes: Vec<glass::Shape>) {
 }
 
 #[tauri::command(async)]
+fn set_editing(app: AppHandle, on: bool) {
+    overlay::set_editing(&app, on);
+}
+
+#[tauri::command(async)]
 fn app_action(id: String, action: String) {
     system::com();
     match action.as_str() {
@@ -219,7 +224,7 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
+            ready, save_settings, set_hits, set_glass, set_editing, app_action, window_action, tray_click, typing, installed_apps, app_icon,
             open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act
         ])
         .setup(|app| {
