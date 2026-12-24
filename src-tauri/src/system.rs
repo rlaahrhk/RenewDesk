@@ -1,4 +1,5 @@
 //! 퀵패널에 쓰는 소리·밝기·무선·배터리·화면 설정.
+use crate::avatar;
 use serde::Serialize;
 use std::sync::Mutex;
 use windows::core::{Result, HSTRING};
@@ -45,6 +46,8 @@ pub struct Status {
 #[derive(Serialize)]
 pub struct Panel {
     user: String,
+    avatar: Option<String>,
+    avatar_custom: bool,
     dark: bool,
     night: bool,
     brightness: Option<u32>,
@@ -110,6 +113,8 @@ pub fn panel() -> Panel {
     let bluetooth_on = radio_on(RadioKind::Bluetooth);
     Panel {
         user: std::env::var("USERNAME").unwrap_or_default(),
+        avatar: avatar::current(),
+        avatar_custom: avatar::is_custom(),
         dark: is_dark(),
         night: NIGHT.lock().unwrap().is_some(),
         brightness: brightness(None),

@@ -58,7 +58,12 @@ button.pill:hover { background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34
 .head .who { flex: 1; min-width: 0; }
 .head .who b { display: block; font-size: 14px; }
 .head .who span, .sub { color: var(--dim); font-size: 12px; }
-.head svg.face { width: 29px; height: 29px; }
+.face { width: 29px; height: 29px; flex: none; display: block; }
+img.face { border-radius: 50%; object-fit: cover; }
+.profile, .buttons { display: flex; align-items: center; gap: 11px; }
+.buttons { gap: 6px; }
+.buttons button { height: 26px; padding: 0 11px; border-radius: 13px; background: #34332b; font-size: 12px; }
+.buttons button:hover { background: #45443a; }
 .round { width: 30px; height: 30px; border-radius: 50%; background: #1b1a15; display: grid; place-items: center; transition: background .2s, color .2s; }
 .round svg { width: 16px; height: 16px; }
 .round:hover { background: var(--tile-hi); }

@@ -8,6 +8,7 @@ src-tauri/src/
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
+├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색 추출
 └─ settings.rs   # 설정 파일, 자동 실행
 ui/

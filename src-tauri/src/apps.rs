@@ -256,10 +256,14 @@ pub fn launch(target: &str) {
     }
 }
 
+/// 빈 입력을 보내 이 프로세스가 전경 창을 바꿀 권한을 얻는다.
+pub fn claim_foreground() {
+    unsafe { SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32) };
+}
+
 fn focus(hwnd: HWND) {
+    claim_foreground();
     unsafe {
-        // 빈 입력을 보내 이 프로세스가 전경 창을 바꿀 권한을 얻는다.
-        SendInput(&[INPUT { r#type: INPUT_MOUSE, ..Default::default() }], size_of::<INPUT>() as i32);
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindowAsync(hwnd, SW_RESTORE);
         }

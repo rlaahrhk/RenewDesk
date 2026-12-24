@@ -124,6 +124,8 @@ async function loadStatus() {
 /* ---------- 퀵패널 ---------- */
 const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="2" width="32" height="30" rx="13" fill="var(--accent)" opacity=".6"/><rect width="32" height="29" rx="13" fill="var(--accent)"/><circle cx="10.500" cy="14" r="4.600" fill="#fff"/><circle cx="21.500" cy="14" r="4.600" fill="#fff"/><circle cx="11.500" cy="14" r="2.300"/><circle cx="20.500" cy="14" r="2.300"/></svg>`;
 
+const avatar = () => (info.avatar ? `<img class="face" src="${info.avatar}" alt="" draggable="false">` : face);
+
 const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
   <button class="main" data-act="${act}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
   <button class="go" data-act="${go}" title="${title} 설정">${icons.chevron}</button></div>`;
@@ -150,7 +152,7 @@ function mainView() {
   const bt = tile('bluetooth', 'open-bluetooth', icons.bluetooth, 'Bluetooth',
     info.bluetooth_on == null ? '사용할 수 없음' : info.bluetooth_on ? info.bluetooth_device : '꺼짐', info.bluetooth_on);
   const b = status.battery;
-  return `<div class="head">${face}<div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
+  return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
       <button class="round" data-view="settings" title="설정">${icons.gear}</button></div>
     <div class="tiles">${net}${bt}</div>
@@ -167,6 +169,8 @@ const toggle = (key, title, sub, on) => `<button class="row" role="switch" aria-
 
 function settingsView() {
   return `<div class="head"><button class="round" data-view="main" title="뒤로">${icons.back}</button><div class="who"><b>RenewDesk 설정</b></div></div>
+    <div class="row"><span class="profile">${avatar()}<span>프로필 사진<span class="sub">${info.avatar_custom ? '직접 고른 사진' : info.avatar ? 'Windows 계정 사진' : '기본 캐릭터'}</span></span></span>
+      <span class="buttons">${info.avatar_custom ? '<button data-act="avatar-reset" title="Windows 계정 사진으로 되돌리기">되돌리기</button>' : ''}<button data-act="avatar-pick">선택</button></span></div>
     ${toggle('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.', settings.replace_taskbar)}
     ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
     ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
@@ -289,6 +293,8 @@ async function act(name) {
   notice = '';
   if (CLOSES.test(name)) closePanel();
   try { await invoke('act', { name }); } catch (e) { notice = String(e); }
+  // 파일 선택 창을 누르는 동안 패널이 닫히므로 다시 연다.
+  if (name === 'avatar-pick' && !open) { const error = notice; await openPanel('settings'); notice = error; drawPanel(); return; }
   if (!open) return;
   info = await invoke('panel');
   await loadStatus();

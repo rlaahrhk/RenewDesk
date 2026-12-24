@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod apps;
+mod avatar;
 mod image;
 mod overlay;
 mod settings;
@@ -88,6 +89,8 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-sound" => apps::launch("ms-settings:sound"),
         "open-battery" => apps::launch("ms-settings:batterysaver"),
         "open-settings" => apps::launch("ms-settings:"),
+        "avatar-pick" => avatar::pick()?,
+        "avatar-reset" => avatar::reset()?,
         "peek" => overlay::peek(),
         "quit" => app.exit(0),
         _ => return Err(format!("알 수 없는 동작: {name}")),

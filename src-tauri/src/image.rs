@@ -40,9 +40,23 @@ pub fn load(path: &str, size: i32, flags: SIIGBF) -> Result<Pixels> {
     }
 }
 
-/// 아이콘을 data URL(PNG)로 만든다.
 pub fn icon(path: &str) -> Option<String> {
-    let p = load(path, 64, SIIGBF_ICONONLY).ok()?;
+    Some(data_url(&to_png(load(path, 64, SIIGBF_ICONONLY).ok()?)?))
+}
+
+pub fn thumbnail_png(path: &str, size: i32) -> Option<Vec<u8>> {
+    to_png(load(path, size, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK).ok()?)
+}
+
+pub fn data_url(png: &[u8]) -> String {
+    format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+}
+
+fn to_png(mut p: Pixels) -> Option<Vec<u8>> {
+    // 투명도가 없는 사진은 알파가 모두 0으로 온다.
+    if p.bgra.chunks_exact(4).all(|c| c[3] == 0) {
+        p.bgra.chunks_exact_mut(4).for_each(|c| c[3] = 255);
+    }
     let mut rgba = Vec::with_capacity(p.bgra.len());
     for c in p.bgra.chunks_exact(4) {
         let a = c[3] as u32;
@@ -55,7 +69,7 @@ pub fn icon(path: &str) -> Option<String> {
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header().ok()?.write_image_data(&rgba).ok()?;
-    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(out)))
+    Some(out)
 }
 
 pub fn wallpaper_path() -> String {
