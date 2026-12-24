@@ -630,7 +630,8 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #call.open { opacity: 1; translate: 0; }
 .call-main { display: flex; align-items: center; gap: 8px; height: 36px; }
 .call-main img { display: block; width: 20px; height: 20px; }
-.call-icon { --voice: 0; border-radius: 6px; box-shadow: 0 0 0 calc(var(--voice) * 3px) rgb(75 224 102 / .55); transition: box-shadow .1s linear; }
+/* 네모난 테두리 대신 아이콘 모양을 따라 빛난다. */
+.call-icon { --voice: 0; --glow: rgb(75 224 102 / var(--voice)); filter: drop-shadow(0 0 .8px var(--glow)) drop-shadow(0 0 .8px var(--glow)) drop-shadow(0 0 calc(var(--voice) * 4px) var(--glow)); transition: filter .1s linear; }
 .call-icon svg { color: #32d74b; }
 .call-time { color: #4be066; }
 .wave { display: flex; align-items: center; gap: 2.5px; height: 18px; }
