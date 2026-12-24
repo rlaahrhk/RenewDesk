@@ -19,6 +19,7 @@ src-tauri/src/
 ├─ network.rs   # 네트워크 상태, Wi-Fi 목록·연결
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
+├─ media.rs      # 재생 중인 음악·영상 정보, 재생 조절, 소리 크기
 ├─ controls.rs   # 통화 앱 창의 마이크·헤드셋·나가기 단추 읽기·누르기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
@@ -34,11 +35,15 @@ ui/
 ├─ calc.js       # 계산식·단위·돈·날짜·알람·색 해석(화면과 무관)
 ├─ notices.js    # 알림 카드와 퀵패널 알림 목록
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
-├─ widgets.js    # 바 양쪽 위젯, 도시 목록
+├─ widgets.js    # 바 양쪽 위젯
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
 ├─ call.js       # 왼쪽 구석 통화 알약(위젯 배치와 별개)
+├─ media.js      # 음악 알약과 재생 카드
+├─ picker.js     # 날씨·세계 시각 도시 고르기 카드
+├─ places.js     # 도시 목록과 검색(도시 추가는 여기)
+├─ globe.js      # 지구본(WebGL), 지도 그림은 world.webp
 ├─ popover.js    # 위젯 카드 공통: 열고 닫기, 자리(새 카드는 main.js `POPS`에도 등록)
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
@@ -57,6 +62,8 @@ ui/
 - Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추
+- Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
+- 날씨·세계 시각 알약, 설정 → picker.js → places.js(없으면 온라인 검색) → 설정 저장
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
@@ -67,7 +74,8 @@ ui/
 ### Dependencies
 - Tauri 2: 투명 창과 WebView2 화면 (Node 없음)
 - windows·windows-registry: Win32·WinRT 호출, 테마·자동 실행
-- Open-Meteo: 날씨
+- Open-Meteo: 날씨, 지역 검색(GeoNames 자료)
+- Natural Earth: 지구본 지도(world.webp, 퍼블릭 도메인)
 - open.er-api.com: 환율(출처 표기 필요)
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
