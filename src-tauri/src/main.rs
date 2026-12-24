@@ -3,6 +3,7 @@
 mod apps;
 mod avatar;
 mod buds;
+mod glass;
 mod image;
 mod overlay;
 mod settings;
@@ -26,7 +27,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
-    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(),
+    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
         "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "claudeLinked": widgets::claude_linked() })
 }
 
@@ -45,6 +46,11 @@ fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> 
 #[tauri::command]
 fn set_hits(rects: Vec<overlay::Rect>) {
     overlay::set_hits(rects);
+}
+
+#[tauri::command(async)]
+fn set_glass(app: AppHandle, shapes: Vec<glass::Shape>) {
+    let _ = app.run_on_main_thread(move || glass::show(&shapes));
 }
 
 #[tauri::command(async)]
@@ -205,11 +211,12 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            ready, save_settings, set_hits, app_action, window_action, tray_click, typing, installed_apps, app_icon,
+            ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
             open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
+            glass::start(windows::Win32::Foundation::HWND(window.hwnd()?.0));
             overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();

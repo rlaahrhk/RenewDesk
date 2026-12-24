@@ -22,8 +22,39 @@ function syncHits() {
   });
   const text = JSON.stringify(rects);
   if (text !== lastHits) { lastHits = text; invoke('set_hits', { rects }); }
+  if (sendGlass()) followGlass();
 }
 setInterval(syncHits, 150);
+
+// 알약 뒤 블러는 Windows가 그리므로 자리와 모양을 알려 준다. 움직이는 동안에는 프레임마다 따라간다.
+let lastGlass = '[]', still = 0, following = false;
+function sendGlass() {
+  const k = devicePixelRatio, body = document.body.classList;
+  // 검색과 이어버드 카드는 불투명하므로 뺀다.
+  const pills = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill:not([hidden], [data-view=search], [data-view=buds])') : [];
+  const shapes = [...pills].map((e) => e.getBoundingClientRect()).filter((r) => r.width).map((r) => {
+    // 가장자리로 새지 않게 0.5px 안쪽으로 둔다.
+    const [x, y, w, h] = [r.x * k + .5, r.y * k + .5, r.width * k - 1, r.height * k - 1];
+    return { x, y, w, h, r: Math.min(18 * k, h / 2) };
+  });
+  const text = JSON.stringify(shapes);
+  if (text === lastGlass) return false;
+  lastGlass = text;
+  invoke('set_glass', { shapes });
+  return true;
+}
+function followGlass() {
+  still = 0;
+  if (following) return;
+  following = true;
+  const step = () => {
+    still = sendGlass() ? 0 : still + 1;
+    if (still < 5) requestAnimationFrame(step); else following = false;
+  };
+  step();
+}
+for (const type of ['pointerdown', 'pointerup']) addEventListener(type, () => requestAnimationFrame(followGlass));
+const setGlass = (on) => { document.body.classList.toggle('glass', on); followGlass(); };
 
 // 알약마다 배경색이 달라 보이지 않도록 배경화면 가장자리의 평균색 하나를 함께 쓴다.
 function paintTint() {
@@ -425,6 +456,7 @@ $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
   listen('apps', (e) => { apps = e.payload; drawApps(); }),
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
+  listen('glass', (e) => setGlass(e.payload)),
   listen('accent', (e) => paintAccent(e.payload)),
   listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
   listen('search', () => island.openSearch()),
@@ -446,6 +478,7 @@ widgets.draw(settings);
 widgets.setData(first.widgets);
 island.setTimer(first.timer);
 paintAccent(first.accent);
+setGlass(first.glass);
 applyPosition();
 drawApps();
 drawClock();

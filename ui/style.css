@@ -163,7 +163,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #bar { align-items: flex-end; }
 .top #bar { align-items: flex-start; }
 #island { position: relative; padding: 0; overflow: hidden; transition: width .46s var(--spring), height .46s var(--spring), border-radius .3s, background .3s; }
-#island[data-view=search] { border-radius: 24px; background: linear-gradient(color-mix(in srgb, rgb(var(--tint, 40 34 14)) 24%, #000), #000 60%); box-shadow: 0 10px 34px rgb(0 0 0 / .42); }
+#island[data-view=search] { border-radius: 24px; background: linear-gradient(color-mix(in srgb, rgb(var(--tint, 40 34 14)) 24%, #000), #000 60%) #000; box-shadow: 0 10px 34px rgb(0 0 0 / .42); }
 .view { position: absolute; left: 50%; top: 0; translate: -50%; opacity: 0; filter: blur(7px); pointer-events: none; transition: opacity .16s, filter .2s; }
 .view.on { opacity: 1; filter: none; pointer-events: auto; transition: opacity .28s .08s, filter .3s .06s; }
 #clock { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; white-space: nowrap; }
@@ -212,7 +212,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .tray img { width: 20px; height: 20px; }
 
 /* 이어버드 연결 카드 */
-#island[data-view=buds] { border-radius: 28px; background: linear-gradient(color-mix(in srgb, rgb(var(--tint, 40 34 14)) 24%, #000), #000 75%); box-shadow: 0 10px 34px rgb(0 0 0 / .42); }
+#island[data-view=buds] { border-radius: 28px; background: linear-gradient(color-mix(in srgb, rgb(var(--tint, 40 34 14)) 24%, #000), #000 75%) #000; box-shadow: 0 10px 34px rgb(0 0 0 / .42); }
 #buds { display: flex; align-items: center; width: 400px; height: 146px; text-align: left; }
 #buds canvas { width: 168px; height: 136px; flex: none; }
 #buds-text { flex: 1; min-width: 0; padding-right: 18px; }
@@ -253,3 +253,8 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 /* 검색창이 펼쳐져도 넘치지 않을 만큼 넓을 때만 위젯을 둔다. */
 @media (max-width: 1850px) { .side.left { display: none; } }
 @media (max-width: 1450px) { .side.right { display: none; } }
+
+/* 뒤가 흐리게 비치는 알약. 블러는 glass.rs가 그리고, 흰 창이 뒤에 있어도 글자가 읽히도록 색을 덮는다. */
+.glass .pill { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 22%, #050505 78%) 64%, transparent); }
+.glass button.pill:hover { background: color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%) 76%, transparent); }
+.glass #clock, .glass #weather, .glass .side { --dim: #d2d1cb; }

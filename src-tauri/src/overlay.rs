@@ -1,5 +1,5 @@
 //! 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
-use crate::{apps, image, settings, switcher, system, taskbar, timer};
+use crate::{apps, glass, image, settings, switcher, system, taskbar, timer};
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
 use std::sync::Mutex;
@@ -215,6 +215,7 @@ pub fn watch_apps(app: AppHandle) {
         let mut last = Vec::new();
         let mut wallpaper = (String::new(), None);
         let mut accent = None;
+        let mut clear = glass::enabled();
         while !STOP.load(SeqCst) {
             let now = apps::refresh();
             if now != last {
@@ -225,6 +226,10 @@ pub fn watch_apps(app: AppHandle) {
             if color != accent {
                 let _ = app.emit("accent", &color);
                 accent = color;
+            }
+            if glass::enabled() != clear {
+                clear = !clear;
+                let _ = app.emit("glass", clear);
             }
             let path = image::wallpaper_path();
             let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
