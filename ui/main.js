@@ -45,7 +45,7 @@ function glassShape(e) {
 }
 function sendGlass() {
   const body = document.body.classList;
-  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card, #editor') : [];
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card') : [];
   const shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify(shapes);
   if (text === lastGlass) return false;
   lastGlass = text;
@@ -280,6 +280,7 @@ function drawPanel() {
 const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' ? 1 : v.includes('/') ? 3 : 2);
 
 async function openPanel(next = 'main') {
+  editor.close();
   island.close(false);
   hideMenu();
   view = next; notice = ''; resetting = false; drawPanel.view = null;
@@ -374,6 +375,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
 
 /* ---------- 메뉴 ---------- */
 function showMenu(anchor, items) {
+  editor.close();
   const m = $('#menu');
   m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
   m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
@@ -513,7 +515,7 @@ document.addEventListener('click', (e) => {
 /* ---------- 시작 ---------- */
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 switcher.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
-island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
+island.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
@@ -521,11 +523,11 @@ await Promise.all([
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('glass', (e) => setGlass(e.payload)),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); if (e.payload) editor.close(); }),
-  listen('search', () => { editor.close(); island.openSearch(); }),
+  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); editor.close(); }),
+  listen('search', () => island.openSearch()),
   listen('timer', (e) => island.setTimer(e.payload)),
-  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); editor.refresh(); }),
-  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); editor.refresh(); }),
+  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
+  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
   listen('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);

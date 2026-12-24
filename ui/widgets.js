@@ -56,8 +56,8 @@ export function clean(layout) {
   return { left: (layout?.left ?? []).filter(keep), right: (layout?.right ?? []).filter(keep) };
 }
 export const nameOf = (id) => WIDGETS.find(([w]) => w === id)[1];
-/** 위젯 내용. 자료가 없으면 null. */
-export const content = (id) => views[id]()?.[0] ?? null;
+/** 자료가 없어 바에 보이지 않는 위젯인지. */
+export const empty = (id) => !views[id]();
 
 function place(layout) {
   for (const side of ['left', 'right']) {

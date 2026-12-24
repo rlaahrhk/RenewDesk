@@ -1,31 +1,23 @@
-// 위젯 편집 화면. 끌어서 순서와 자리를 바꾸고, 빼거나 다시 넣는다. 바뀔 때마다 바로 저장한다.
+// 바 위에 작게 뜨는 위젯 편집 카드. 끌어서 순서와 자리를 바꾸고, 빼거나 다시 넣는다. 바뀔 때마다 바로 저장한다.
 import { icons } from './icons.js';
-import { LAYOUT, unused, nameOf, content } from './widgets.js';
+import { LAYOUT, unused, nameOf, empty } from './widgets.js';
 
-const { invoke } = window.__TAURI__.core;
 const root = document.querySelector('#editor');
 const $ = (s) => root.querySelector(s);
 let opened = false, hooks, drag = null, closing;
 
 export const setup = (h) => { hooks = h; };
 
+const ICONS = { memory: 'memory', cpu: 'cpu', ai: 'codex', github: 'github', world: 'clock' };
 const zone = (id, title, empty) => `<div class="zone ${id}"><h2>${title}</h2><div class="slots" data-zone="${id}" data-empty="${empty}"></div></div>`;
 
 function card(id) {
   const e = document.createElement('div');
   e.className = 'wcard';
   e.dataset.widget = id;
-  e.innerHTML = `<div class="widget"></div><span>${nameOf(id)}</span><button></button>`;
+  e.innerHTML = `${icons[ICONS[id]]}<span>${nameOf(id)}</span><button></button>`;
+  if (empty(id)) { e.classList.add('empty'); e.title = '표시할 자료가 없어 지금은 바에 보이지 않습니다.'; }
   return e;
-}
-
-/** 카드의 실시간 내용을 맞춘다. 자료가 없는 위젯은 바에서도 보이지 않으므로 알려 준다. */
-export function refresh() {
-  if (!opened) return;
-  for (const e of root.querySelectorAll('.wcard')) {
-    const html = content(e.dataset.widget) ?? '<span class="empty">표시할 자료 없음</span>', box = e.firstChild;
-    if (box.dataset.html !== html) box.innerHTML = box.dataset.html = html;
-  }
 }
 
 function label(e) {
@@ -54,21 +46,15 @@ function fill(layout) {
   for (const [side, ids] of Object.entries(lists)) $(`[data-zone=${side}]`).append(...ids.map((id) => $(`[data-widget=${id}]`) ?? card(id)));
 }
 
-export async function open() {
+export function open() {
   if (opened) return;
   opened = true;
   clearTimeout(closing);
-  root.innerHTML = `<h1>위젯 편집</h1><p>끌어서 순서와 자리를 바꾸세요. 바뀐 내용은 바로 저장됩니다.</p>
-    <div class="zones">${zone('left', '왼쪽', '여기로 끌어 놓으세요')}<div class="middle">날씨<br>시계<br>앱 목록</div>${zone('right', '오른쪽', '여기로 끌어 놓으세요')}
-    ${zone('shelf', '추가할 수 있는 위젯', '모든 위젯을 쓰고 있습니다')}</div>
-    <div class="done"><button data-do="default">기본 배치로</button><button class="primary" data-do="close">완료</button></div>`;
+  root.innerHTML = `<header><b>위젯 편집</b><button data-do="default">기본 배치로</button><button class="primary" data-do="close">완료</button></header>
+    ${zone('left', '왼쪽', '여기로 끌어 놓으세요')}${zone('right', '오른쪽', '여기로 끌어 놓으세요')}${zone('shelf', '추가할 수 있는 위젯', '모든 위젯을 쓰고 있습니다')}`;
   fill(hooks.layout());
   root.querySelectorAll('.wcard').forEach(label);
-  refresh();
-  await invoke('set_editing', { on: true });
-  if (!opened) return;
   root.hidden = false;
-  document.documentElement.classList.add('editing');
   root.offsetWidth;
   root.classList.add('open');
   hooks.changed();
@@ -80,12 +66,7 @@ export function close() {
   drop();
   root.classList.remove('open');
   hooks.changed();
-  closing = setTimeout(() => {
-    root.hidden = true;
-    document.documentElement.classList.remove('editing');
-    hooks.changed();
-    invoke('set_editing', { on: false });
-  }, 230);
+  closing = setTimeout(() => { root.hidden = true; hooks.changed(); }, 200);
 }
 
 /* ---------- 누르기 ---------- */
@@ -131,8 +112,8 @@ root.addEventListener('pointermove', (e) => {
   if (!over) return;
   const slots = over.querySelector('.slots'), others = [...slots.children].filter((c) => c !== item);
   // 미끄러지는 중인 위치가 아니라 놓일 자리(offset)로 견줘야 앞뒤로 흔들리지 않는다.
-  const box = slots.getBoundingClientRect(), x = e.clientX - box.x + slots.offsetLeft, y = e.clientY - box.y + slots.offsetTop;
-  const next = others.find((c) => y < c.offsetTop || (y < c.offsetTop + c.offsetHeight + 14 && x < c.offsetLeft + c.offsetWidth / 2)) ?? null;
+  const box = root.getBoundingClientRect(), x = e.clientX - box.x, y = e.clientY - box.y;
+  const next = others.find((c) => y < c.offsetTop || (y < c.offsetTop + c.offsetHeight + 6 && x < c.offsetLeft + c.offsetWidth / 2)) ?? null;
   const now = item.parentElement === slots ? others.find((c) => item.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) ?? null : undefined;
   if (next !== now) shift(() => slots.insertBefore(item, next));
 });
