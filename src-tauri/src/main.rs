@@ -2,6 +2,7 @@
 #![windows_subsystem = "windows"]
 mod apps;
 mod avatar;
+mod buds;
 mod image;
 mod overlay;
 mod settings;
@@ -25,7 +26,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(),
-        "tray": tray::list(), "timer": timer::get() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current() })
 }
 
 #[tauri::command(async)]
@@ -207,6 +208,7 @@ fn main() {
             timer::load();
             switcher::start(app.handle().clone());
             tray::start(app.handle().clone());
+            buds::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

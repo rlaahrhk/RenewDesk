@@ -76,7 +76,8 @@ img.face { border-radius: 50%; object-fit: cover; }
 .tile { position: relative; height: 92px; border-radius: 20px; background: var(--tile); transition: background .25s, color .25s; }
 .tile .main { position: absolute; inset: 0; width: 100%; padding: 10px 12px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; }
 .tile .main > i { width: 32px; height: 32px; border-radius: 50%; background: #000; color: var(--dim); display: grid; place-items: center; }
-.tile b { display: block; font-size: 14px; }
+.tile b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .main > span { min-width: 0; }
 .tile .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .go { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; display: grid; place-items: center; opacity: .55; }
 .tile .go svg { width: 13px; height: 13px; }
@@ -209,3 +210,20 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .tray button:hover { background: #3a392f; }
 .tray button:active { scale: .9; }
 .tray img { width: 20px; height: 20px; }
+
+/* 이어버드 연결 카드 */
+#island[data-view=buds] { border-radius: 28px; background: linear-gradient(color-mix(in srgb, rgb(var(--tint, 40 34 14)) 24%, #000), #000 75%); box-shadow: 0 10px 34px rgb(0 0 0 / .42); }
+#buds { display: flex; align-items: center; width: 400px; height: 146px; text-align: left; }
+#buds canvas { width: 168px; height: 136px; flex: none; }
+#buds-text { flex: 1; min-width: 0; padding-right: 18px; }
+#buds .state { display: block; color: var(--accent-light); font-size: 12px; font-weight: 600; }
+#buds .device { display: block; margin: 2px 0 9px; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cells { display: flex; gap: 16px; }
+.cells + .cells { margin-top: 5px; }
+.cell { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.cell .battery { width: 22px; height: 11px; padding: 1.5px; border-width: 1.2px; border-radius: 4px; }
+
+/* 내용이 준비되기 전의 빈 알약을 감춘다. */
+#bar { opacity: 0; translate: 0 12px; transition: opacity .3s, translate .45s var(--spring); }
+.top #bar { translate: 0 -12px; }
+.ready #bar, .top .ready #bar { opacity: 1; translate: 0; }

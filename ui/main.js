@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ZONE = 'Asia/Seoul';
 const PANEL_WIDTH = 320;
 
-let settings, autostart, apps = [], tint = [], status = {}, tray = [], info = null, view = 'main', open = false, notice = '';
+let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, info = null, view = 'main', open = false, notice = '';
 
 /* ---------- 클릭 영역과 배경 색 ---------- */
 let lastHits = '';
@@ -146,7 +146,7 @@ const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="
 const avatar = () => (info.avatar ? `<img class="face" src="${info.avatar}" alt="" draggable="false">` : face);
 
 const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
-  <button class="main" data-act="${act}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
+  <button class="main" data-act="${act}" title="${title}${sub ? `&#10;${esc(sub)}` : ''}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
   <button class="go" data-act="${go}" title="${title} 설정">${icons.chevron}</button></div>`;
 
 const slider = (id, icon, value, label) => `<div class="slider">
@@ -168,8 +168,9 @@ function mainView() {
   const net = wifi
     ? tile('wifi', 'open-network', icons.wifi, 'Wi-Fi', status.wifi ? status.network : info.wifi_on ? '연결 안 됨' : '꺼짐', info.wifi_on)
     : tile('open-network', 'open-network', networkIcon(), '이더넷', status.network === '이더넷' ? '연결됨' : status.network ?? '연결 안 됨', !!status.network);
-  const bt = tile('bluetooth', 'open-bluetooth', icons.bluetooth, 'Bluetooth',
-    info.bluetooth_on == null ? '사용할 수 없음' : info.bluetooth_on ? info.bluetooth_device : '꺼짐', info.bluetooth_on);
+  const levels = buds && [['L', buds.left], ['R', buds.right], ['케이스', buds.case], ['잔량', buds.single]].filter(([, v]) => v != null).map(([n, v]) => `${n} ${v}`).join(' · ');
+  const bt = tile('bluetooth', 'open-bluetooth', icons.bluetooth, esc(info.bluetooth_on && buds ? buds.name : 'Bluetooth'),
+    info.bluetooth_on == null ? '사용할 수 없음' : !info.bluetooth_on ? '꺼짐' : buds ? levels || '연결됨' : info.bluetooth_device, info.bluetooth_on);
   const b = status.battery;
   return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
@@ -397,7 +398,7 @@ document.addEventListener('click', (e) => {
 /* ---------- 시작 ---------- */
 const repaint = () => { syncHits(); paintTint(); };
 switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: repaint });
-island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); repaint(); }, menu: showMenu });
+island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); repaint(); }, menu: showMenu, glow: () => accent.light });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
@@ -407,16 +408,22 @@ await Promise.all([
   listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
   listen('search', () => island.openSearch()),
   listen('timer', (e) => island.setTimer(e.payload)),
+  listen('buds', (e) => {
+    buds = e.payload.device;
+    if (!buds) island.hideBuds(); else if (e.payload.fresh) island.showBuds(buds);
+    if (open && !dragging && view === 'main') drawPanel();
+  }),
   listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
 const first = await invoke('ready');
-({ settings, autostart, apps, tray } = first);
+({ settings, autostart, apps, tray, buds } = first);
 island.setTimer(first.timer);
 paintAccent(first.accent);
 applyPosition();
 drawApps();
 drawClock();
+document.body.classList.add('ready');
 loadStatus();
 loadWeather();
 invoke('panel').then((p) => { info ??= p; }); // 첫 열기가 모니터 응답을 기다리지 않게 미리 읽는다.

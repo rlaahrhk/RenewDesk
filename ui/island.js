@@ -1,5 +1,6 @@
 // 가운데 알약. 시계 ↔ 검색창 ↔ 타이머로 크기와 내용이 바뀐다.
 import { icons } from './icons.js';
+import { spin } from './buds3d.js';
 import { toKeys, toHangul } from './hangul.js';
 import { parseTimer, duration, clock, score } from './query.js';
 
@@ -9,22 +10,23 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const box = $('#island'), input = $('#query'), results = $('#results');
 const WIDTH = 480, ROW = 46, MAX_ROWS = 5;
 
-let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, hooks = {}, round = 0;
+let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, buds = null, stopSpin = null, hooks = {}, round = 0;
 const appIcons = new Map();
 
-const view = () => (searching ? 'search' : timer ? 'timer' : 'clock');
+const view = () => (searching ? 'search' : buds ? 'buds' : timer ? 'timer' : 'clock');
 /** 시계가 가운데에 보이는지. 아니면 왼쪽 알약이 대신 보여준다. */
 export const clockVisible = () => view() === 'clock';
 
 export function layout() {
   const now = view();
-  for (const v of ['clock', 'timer', 'search']) $(`#${v}`).classList.toggle('on', v === now);
+  for (const v of ['clock', 'timer', 'buds', 'search']) $(`#${v}`).classList.toggle('on', v === now);
   box.dataset.view = now;
   let width, height = 36;
   if (now === 'search') {
     width = WIDTH;
     height = 48 + (items.length ? items.length * ROW + 34 : 0);
-  } else width = now === 'timer' ? 210 : $('#clock').offsetWidth;
+  } else if (now === 'buds') { width = 400; height = 146; }
+  else width = now === 'timer' ? 210 : $('#clock').offsetWidth;
   box.style.width = `${width}px`;
   box.style.height = `${height}px`;
   hooks.changed?.();
@@ -136,5 +138,34 @@ $('#timer').addEventListener('click', (e) => {
     timer.paused != null ? ['계속', timerAct('resume')] : ['일시정지', timerAct('pause')],
     ['1분 추가', timerAct('add', 60000)], ['타이머 취소', timerAct('cancel')], ['검색 열기', openSearch]]);
 });
+
+/* ---------- 이어버드 연결 카드 ---------- */
+const CARD_MS = 4500;
+const battery = (name, v) => (v == null ? '' : `<span class="cell"><span class="sub">${name}</span><span class="battery"><i style="width:${v}%"></i></span><b class="num">${v}%</b></span>`);
+
+export function showBuds(device) {
+  const cells = [battery('L', device.left), battery('R', device.right), battery('잔량', device.single)].join('');
+  $('#buds-text').innerHTML = `<span class="state">연결됨</span><b class="device">${esc(device.name)}</b><span class="cells">${cells}</span><span class="cells">${battery('케이스', device.case)}</span>`;
+  if (!buds) {
+    try { stopSpin = spin($('#buds canvas'), hooks.glow(), matchMedia('(prefers-reduced-motion: reduce)').matches); }
+    catch (e) { console.error(e); }
+  }
+  buds = device;
+  clearTimeout(showBuds.id);
+  // 잔량이 늦게 도착하면 그때부터 다시 센다.
+  showBuds.id = setTimeout(hideBuds, CARD_MS);
+  layout();
+}
+
+export function hideBuds() {
+  if (!buds) return;
+  clearTimeout(showBuds.id);
+  buds = null;
+  // 접히는 동안에도 계속 돌게 두었다가 멈춘다.
+  const stop = stopSpin;
+  setTimeout(() => stop?.(), 400);
+  layout();
+}
+$('#buds').addEventListener('click', hideBuds);
 
 export const setup = (h) => { hooks = h; };
