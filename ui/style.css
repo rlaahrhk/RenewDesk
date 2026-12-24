@@ -235,6 +235,9 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .side:not(:has(> :not([hidden]))) { display: none; }
 .widget { gap: 7px; font-size: 13px; }
 .widget > svg:not(.ring, .spark) { width: 16px; height: 16px; color: var(--accent-light); }
+/* 로고는 강조색 대신 제 색을 쓴다. */
+.widget > .logo.claude, .wcard > .logo.claude { color: #d97757; }
+.widget > .logo.codex { color: #fff; }
 .widget > b + svg:not(.spark) { margin-left: 5px; }
 .dim { color: var(--dim); }
 .widget .meter { width: 36px; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }

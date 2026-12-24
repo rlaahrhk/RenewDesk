@@ -9,7 +9,7 @@ let opened = false, hooks, drag = null, closing;
 
 export const setup = (h) => { hooks = h; };
 
-const ICONS = { memory: 'memory', cpu: 'cpu', ai: 'codex', github: 'github', world: 'clock' };
+const ICONS = { memory: 'memory', cpu: 'cpu', ai: 'claude', github: 'github', world: 'clock' };
 const zone = (id, title, empty) => `<div class="zone ${id}"><h2>${title}</h2><div class="slots" data-zone="${id}" data-empty="${empty}"></div></div>`;
 
 function card(id) {
