@@ -163,8 +163,9 @@ pub fn start(app: AppHandle, hwnd: isize) {
                     taskbar::restore();
                 }
                 if now_tray != tray {
-                    // 탐색기가 다시 시작되면 숨김 상태와 자리 확보가 모두 사라진다.
-                    if tray.is_some() && replace && now_tray.is_some() {
+                    // 탐색기가 다시 시작되면 숨김 상태와 자리 확보가 모두 사라진다. 처음 켤 때도 지난번에
+                    // 강제로 끝나 상태 파일만 남았을 수 있으므로 자동 숨김을 다시 건다.
+                    if replace && now_tray.is_some() {
                         taskbar::rehide();
                     }
                     tray = now_tray;
