@@ -559,7 +559,7 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
+const POPS = { 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
 const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
@@ -636,7 +636,7 @@ start.setup({
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
-call.setup({ changed: moved, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
+call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];

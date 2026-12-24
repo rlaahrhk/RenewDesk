@@ -45,7 +45,7 @@ export const PAGES = {
     ['앱 목록', [sw('show_apps', '앱 목록 표시'), sw('show_start', '시작 단추 표시'), sw('show_dots', '실행 중 표시'), seg('app_icon', '아이콘 크기', [[20, '작게'], [24, '보통'], [28, '크게']])]],
   ] },
   call: { icon: 'phone', title: '통화', sub: '통화 중 왼쪽 구석 알약', groups: [
-    ['', [sw('show_call', '통화 알약 표시', 'Discord, Zoom, Teams 등에서 통화하는 동안 나옵니다. 단추는 각 앱의 음소거를 그대로 씁니다.')]],
+    ['', [sw('show_call', '통화 알약 표시', 'Discord, Zoom, Teams 등에서 통화하는 동안 나옵니다. 누르면 참가자와 장치를 볼 수 있고, 단추는 각 앱의 음소거를 그대로 씁니다.')]],
   ] },
   start: { icon: 'windows', title: '시작 화면', sub: 'Windows 키, 고정한 앱, 최근 파일', groups: [
     ['', [sw('own_start', 'RenewDesk 시작 화면 사용', '끄면 Windows 시작 메뉴를 엽니다.'), sw('win_key', 'Windows 키로 열기', '꺼도 시작 단추로 열 수 있습니다.')]],

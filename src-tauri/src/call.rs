@@ -34,6 +34,22 @@ pub struct Call {
     leave: bool,
     #[serde(skip)]
     exe: String,
+    /// 소리를 맡은 프로그램. 본체와 다를 수 있다.
+    #[serde(skip)]
+    voice: String,
+}
+
+/// 통화 카드를 열었을 때만 읽는 자세한 정보
+#[derive(Serialize)]
+pub struct Details {
+    #[serde(flatten)]
+    room: controls::Room,
+    /// 통화 앱이 쓰고 있는 장치 이름
+    inputs: Vec<String>,
+    outputs: Vec<String>,
+    /// 통화 앱의 음량과, 음량을 바꿀 때 쓰는 이름
+    volume: Option<u32>,
+    voice: String,
 }
 
 struct Live {
@@ -68,27 +84,43 @@ fn main_exe(exe: &str) -> String {
     main.filter(|p| p.exists()).map_or_else(|| exe.to_owned(), |p| p.to_string_lossy().into_owned())
 }
 
-/// 소리가 흐르고 있는 세션: 실행 파일, 크기 재는 도구.
-pub fn active(flow: EDataFlow) -> Result<Vec<(String, IAudioMeterInformation)>> {
+/// 장치에서 소리가 흐르고 있는 세션: 실행 파일, 크기 재는 도구
+fn flowing(device: &IMMDevice) -> Result<Vec<(String, IAudioMeterInformation)>> {
     let mut found = Vec::new();
     unsafe {
-        let devices = sound::enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
-        for d in 0..devices.GetCount()? {
-            let device = devices.Item(d)?;
-            // 장치 하나가 막 빠졌더라도 나머지는 계속 본다.
-            let Ok(list) = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).and_then(|m| m.GetSessionEnumerator()) else { continue };
-            for i in 0..list.GetCount()? {
-                let Ok(s) = list.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-                if s.GetState() != Ok(AudioSessionStateActive) {
-                    continue;
-                }
-                if let (Some(exe), Ok(meter)) = (s.GetProcessId().ok().and_then(sound::exe_of), s.cast()) {
-                    found.push((exe, meter));
-                }
+        let list = device.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None)?.GetSessionEnumerator()?;
+        for i in 0..list.GetCount()? {
+            let Ok(s) = list.GetSession(i).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
+            if s.GetState() != Ok(AudioSessionStateActive) {
+                continue;
+            }
+            if let (Some(exe), Ok(meter)) = (s.GetProcessId().ok().and_then(sound::exe_of), s.cast()) {
+                found.push((exe, meter));
             }
         }
     }
     Ok(found)
+}
+fn plugged(flow: EDataFlow) -> Result<Vec<IMMDevice>> {
+    unsafe {
+        let list = sound::enumerator()?.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+        (0..list.GetCount()?).map(|i| list.Item(i)).collect()
+    }
+}
+/// 모든 장치에서 소리가 흐르는 세션. 장치 하나가 막 빠졌더라도 나머지는 계속 본다.
+pub fn active(flow: EDataFlow) -> Result<Vec<(String, IAudioMeterInformation)>> {
+    Ok(plugged(flow)?.iter().filter_map(|d| flowing(d).ok()).flatten().collect())
+}
+
+pub fn details() -> Option<Details> {
+    let Call { exe, voice, .. } = current()?;
+    let used = |flow| -> Vec<String> {
+        let uses = |d: &IMMDevice| flowing(d).is_ok_and(|l| l.iter().any(|(e, _)| *e == voice));
+        plugged(flow).unwrap_or_default().iter().filter(|d| uses(d)).filter_map(|d| sound::name_of(d).ok()).collect()
+    };
+    let (inputs, outputs, volume) = (used(eCapture), used(eRender), sound::app_level(&voice));
+    let room = if is_discord(&exe) { controls::room(&exe).unwrap_or_default() } else { Default::default() };
+    Some(Details { room, inputs, outputs, volume, voice })
 }
 
 /// 통화가 여럿이면 보여 주던 앱을 계속 보여 준다.
@@ -153,7 +185,7 @@ pub fn watch(app: AppHandle) {
             if let Some((l, (_, since))) = shown {
                 let exe = main_exe(&l.exe);
                 let ((name, icon), now) = (apps::describe_exe(&exe), controls::state());
-                publish(&app, Some(Call { app: name, icon, since, muted: now.mic, deaf: now.deaf, leave: now.leave, exe }));
+                publish(&app, Some(Call { app: name, icon, since, muted: now.mic, deaf: now.deaf, leave: now.leave, exe, voice: l.exe.clone() }));
                 // 앱에서 마이크를 꺼도 소리는 앱까지 들어오므로 꺼진 동안에는 움직이지 않게 한다.
                 let silent = now.mic == Some(true) || now.deaf == Some(true);
                 let levels = [level(&l.theirs), if silent { 0.0 } else { level(&l.mine) }];

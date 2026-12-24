@@ -53,6 +53,10 @@ fn percent(v: f32) -> u32 {
     (v * 100.0).round() as u32
 }
 
+pub fn name_of(device: &IMMDevice) -> Result<String> {
+    unsafe { Ok(device.OpenPropertyStore(STGM_READ)?.GetValue(&NAME)?.to_string()) }
+}
+
 fn devices(flow: EDataFlow) -> Result<Vec<Device>> {
     unsafe {
         let all = enumerator()?;
@@ -62,7 +66,7 @@ fn devices(flow: EDataFlow) -> Result<Vec<Device>> {
             .map(|i| {
                 let d = list.Item(i)?;
                 let id = take(d.GetId()?);
-                let name = d.OpenPropertyStore(STGM_READ)?.GetValue(&NAME)?.to_string();
+                let name = name_of(&d)?;
                 Ok(Device { current: id == current, id, name })
             })
             .collect()
@@ -112,6 +116,12 @@ fn app_volumes() -> Result<Vec<AppVolume>> {
     }
     list.sort_by_key(|a| (a.id == SYSTEM, a.name.to_lowercase()));
     Ok(list)
+}
+
+/// 한 앱의 음량. 음소거면 0, 지금 출력 장치에서 소리를 내지 않으면 None.
+pub fn app_level(app: &str) -> Option<u32> {
+    let (_, v) = sessions().ok()?.into_iter().find(|(id, _)| id == app)?;
+    unsafe { Some(if v.GetMute().ok()?.as_bool() { 0 } else { percent(v.GetMasterVolume().ok()?) }) }
 }
 
 pub fn get() -> Sound {

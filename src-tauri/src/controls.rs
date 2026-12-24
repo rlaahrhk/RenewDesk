@@ -1,5 +1,6 @@
 //! 통화 앱 창에 있는 단추(마이크·헤드셋·나가기)를 Windows 접근성 기능으로 읽고 대신 누른다. Windows 마이크 설정은 건드리지 않는다.
 use crate::{call, sound, system};
+use serde::Serialize;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -88,6 +89,72 @@ fn windows_of(exe: &str) -> Vec<HWND> {
         *names.entry(pid).or_insert_with(|| sound::exe_of(pid).is_some_and(|e| e.eq_ignore_ascii_case(exe)))
     });
     all
+}
+
+/// Discord 통화방 정보. 보이지 않는 것은 비워 둔다.
+#[derive(Serialize, Default, PartialEq, Debug)]
+pub struct Room {
+    channel: String,
+    server: String,
+    connected: bool,
+    /// Discord에 통화방이 있는 서버가 열려 있어야 보인다.
+    people: Vec<String>,
+}
+
+struct Part {
+    kind: UIA_CONTROLTYPE_ID,
+    name: String,
+    class: String,
+}
+
+/// 화면 순서대로 늘어놓은 요소에서 통화방 정보를 읽는다. 나가기 단추 바로 앞에 연결 상태와 "채널 / 서버" 링크가 있다.
+fn read_room(parts: &[Part]) -> Option<Room> {
+    let kinds: Vec<_> = parts.iter().map(|p| if p.kind == UIA_ButtonControlTypeId { kind(&p.name, "") } else { None }).collect();
+    let leave = pick(&kinds, true)[2]?;
+    let near = leave.saturating_sub(10);
+    let link = (near..leave).rev().find(|i| parts[*i].kind == UIA_HyperlinkControlTypeId && !parts[*i].name.is_empty())?;
+    let connected = parts[near..leave].iter().any(|p| p.name.contains("연결됨") || p.name.to_lowercase().contains("connected"));
+    let (channel, server) = parts[link].name.rsplit_once(" / ").unwrap_or((&parts[link].name, ""));
+    // 왼쪽 채널 목록에서 "채널 (음성 채널), …" 다음부터 다음 채널 전까지가 참가자다.
+    let title = format!("{channel} (");
+    let row = parts[..link].iter().rposition(|p| p.class.starts_with("link_") && p.name.contains(&title));
+    let mut people = Vec::new();
+    if let Some(row) = row {
+        let list = &parts[row + 1..link];
+        let end = list.iter().position(|p| p.class.starts_with("link_") || p.class.starts_with("containerDefault_")).unwrap_or(list.len());
+        for (i, p) in list[..end].iter().enumerate() {
+            if p.class.starts_with("voiceUser_") {
+                people.extend(list[i + 1..end].iter().find(|b| b.kind == UIA_ButtonControlTypeId).map(|b| b.name.clone()).filter(|n| !n.is_empty()));
+            }
+        }
+    }
+    Some(Room { channel: channel.trim().into(), server: server.trim().into(), connected, people })
+}
+
+/// 요소가 많은 창은 0.5초쯤 걸리므로 단추를 맡은 스레드와 따로 부른다.
+pub fn room(exe: &str) -> Option<Room> {
+    let ui = client().ok()?;
+    let types = [UIA_ButtonControlTypeId, UIA_HyperlinkControlTypeId, UIA_GroupControlTypeId, UIA_ListItemControlTypeId];
+    unsafe {
+        let mut wanted: Option<IUIAutomationCondition> = None;
+        for t in types {
+            let one = ui.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(t.0)).ok()?;
+            wanted = Some(match wanted {
+                Some(w) => windows::core::Interface::cast(&ui.CreateOrCondition(&w, &one).ok()?).ok()?,
+                None => one,
+            });
+        }
+        let cache = ui.CreateCacheRequest().ok()?;
+        for p in [UIA_NamePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId] {
+            cache.AddProperty(p).ok()?;
+        }
+        windows_of(exe).into_iter().find_map(|w| {
+            let list = ui.ElementFromHandle(w).ok()?.FindAllBuildCache(TreeScope_Descendants, wanted.as_ref()?, &cache).ok()?;
+            let text = |s: Result<BSTR>| s.map(|s| s.to_string()).unwrap_or_default();
+            let parts: Vec<Part> = (0..list.Length().ok()?).filter_map(|i| list.GetElement(i).ok()).map(|e| Part { kind: e.CachedControlType().unwrap_or_default(), name: text(e.CachedName()), class: text(e.CachedClassName()) }).collect();
+            read_room(&parts)
+        })
+    }
 }
 
 type Found = [Option<IUIAutomationElement>; 3];
@@ -219,6 +286,24 @@ mod tests {
         assert_eq!(pick(&[m, l], true), [None; 3]);
         assert_eq!(pick(&[None, m, d, l], false), [Some(1), None, None]);
     }
+    #[test]
+    fn room_lists_only_its_own_people() {
+        let (b, a, g) = (UIA_ButtonControlTypeId, UIA_HyperlinkControlTypeId, UIA_GroupControlTypeId);
+        let p = |kind, name: &str, class: &str| Part { kind, name: name.into(), class: class.into() };
+        let mut parts = vec![
+            p(b, "잡담2 (음성 채널), 사용자 1명", "link_x"), p(g, "", "voiceUser_x"), p(b, "다른 사람", "focusTarget_x"),
+            p(a, "잡담 (음성 채널), 사용자 2명", "link_x"), p(b, "채널 상태 설정", "statusDiv_x"), p(g, "", "voiceUser_x"), p(b, "가", "focusTarget_x"), p(g, "", "voiceUser_x"), p(b, "나", "focusTarget_x"),
+            p(UIA_ListItemControlTypeId, "", "containerDefault_x"), p(b, "공지 (채팅 채널)", "link_x"),
+            p(b, "음성 연결됨", ""), p(a, "잡담 / 서버", ""), p(b, "연결 끊기", ""), p(b, "음소거", ""), p(b, "헤드셋 음소거", ""),
+        ];
+        let room = read_room(&parts).unwrap();
+        assert_eq!((room.channel.as_str(), room.server.as_str(), room.connected), ("잡담", "서버", true));
+        assert_eq!(room.people, ["가", "나"]);
+        // 다른 서버를 보고 있으면 참가자만 빠진다.
+        parts.drain(..11);
+        assert!(read_room(&parts).is_some_and(|r| r.channel == "잡담" && r.people.is_empty()));
+        assert_eq!(read_room(&parts[..2]), None);
+    }
     /// 읽기만 하고 누르지 않는다.
     #[test]
     #[ignore = "켜져 있는 Discord 창을 읽는다"]
@@ -234,5 +319,14 @@ mod tests {
             println!("찾기 {looked:?} 상태 {:?} 읽기 {:?}", read(&found), at.elapsed());
             std::thread::sleep(Duration::from_secs(1));
         }
+    }
+    /// 이름은 적지 않고 개수만 적는다.
+    #[test]
+    #[ignore = "켜져 있는 Discord 통화방을 읽는다"]
+    fn real_room() {
+        system::com();
+        let at = Instant::now();
+        let room = room(&std::env::var("CALL_EXE").unwrap());
+        println!("방 {:?} {:?}", room.map(|r| (r.channel.chars().count(), r.server.chars().count(), r.connected, r.people.len())), at.elapsed());
     }
 }

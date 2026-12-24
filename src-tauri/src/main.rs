@@ -242,6 +242,12 @@ fn device_action(app: AppHandle, name: String, id: String, value: String) -> Res
 }
 
 #[tauri::command(async)]
+fn call_details() -> Option<call::Details> {
+    system::com();
+    call::details()
+}
+
+#[tauri::command(async)]
 fn act(app: AppHandle, name: String) -> Result<(), String> {
     system::com();
     match name.as_str() {
@@ -327,7 +333,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

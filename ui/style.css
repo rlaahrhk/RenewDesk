@@ -714,6 +714,44 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 #city.flat .city-globe { visibility: hidden; }
 .calm .city-pin::before { opacity: 0; }
 
+/* 통화 카드 */
+#call-card { width: 340px; }
+.c-top { display: flex; align-items: center; gap: 12px; }
+.c-top .call-icon :is(img, svg) { display: block; width: 38px; height: 38px; }
+.c-room { flex: 1; min-width: 0; }
+.c-room > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-room b { font-size: 15px; }
+.c-open { flex: none; height: 28px; padding: 0 12px; border-radius: 14px; background: var(--tile-hi); font-size: 12px; }
+.c-time { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; }
+.c-time b { font-size: 28px; line-height: 1.1; }
+.c-people { margin-top: 12px; }
+.c-people h2 { margin-bottom: 7px; color: var(--dim); font-size: 12px; font-weight: 600; }
+.c-people > div { display: flex; flex-wrap: wrap; gap: 6px; max-height: 128px; overflow: hidden auto; }
+.c-people > div::-webkit-scrollbar { width: 4px; }
+.c-people > div::-webkit-scrollbar-thumb { border-radius: 2px; background: rgb(255 255 255 / .25); }
+.c-person { display: flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 11px 0 4px; border-radius: 14px; background: var(--tile); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-person i { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: hsl(var(--hue) 55% 42%); font-size: 11px; font-weight: 600; font-style: normal; }
+.c-voice, .c-rows { display: grid; gap: 9px; margin-top: 12px; padding: 11px 13px; border-radius: 16px; background: var(--tile); }
+.c-rows:empty { display: none; }
+.c-voice > div, .c-rows > * { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.c-voice .sub, .c-rows .sub { flex: none; width: 74px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-rows > div > span:last-child { min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-meter { flex: 1; height: 6px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.c-meter i { display: block; height: 100%; border-radius: 3px; background: #4be066; transform-origin: left; scale: 0 1; transition: scale .08s linear; }
+.c-meter.mine i { background: var(--accent-light); }
+.c-rows input { --at: 0%; flex: 1; min-width: 0; appearance: none; height: 14px; margin: 0; background: linear-gradient(90deg, var(--slider) var(--at), rgb(255 255 255 / .2) var(--at)) center / 100% 5px no-repeat; }
+.c-rows input::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+.c-rows label b { width: 34px; text-align: right; font-size: 12px; }
+.c-keys { display: flex; gap: 8px; margin-top: 12px; }
+.c-key { flex: 1; height: 56px; border-radius: 16px; background: var(--tile); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 11px; transition: background .2s, color .2s, scale .22s var(--spring); }
+.c-key i { display: block; }
+.c-key svg { display: block; width: 18px; height: 18px; }
+.c-key:hover { background: var(--tile-hi); }
+.c-key:active { scale: .95; }
+.c-key.off { background: rgb(255 69 58 / .26); color: #ff8078; }
+.c-key.leave { background: #e5383b; color: #fff; }
+.c-key.leave:hover { background: #ff5a55; }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }
