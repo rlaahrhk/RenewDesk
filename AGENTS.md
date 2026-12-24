@@ -25,6 +25,7 @@ ui/
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
+├─ motion.js     # 움직임 도구: 바뀐 부분만 갱신, 등장·이동·숫자 굴림
 ├─ query.js, hangul.js  # 타이머 명령 해석, 검색 순위, 한영 변환
 └─ style.css     # 모양과 모핑 애니메이션
 ```
@@ -52,6 +53,8 @@ ui/
 - 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
 - 마우스를 받는 요소에는 `hit` 클래스 필수
 - 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
+- 반복해 그리는 화면은 `innerHTML` 대신 motion.js `morph`로 갱신(전환 유지)
+- 움직임은 motion.js를 거쳐 "애니메이션 줄이기"를 따름
 - 강조 표시는 `--accent` 계열 변수만 사용
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
