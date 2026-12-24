@@ -4,7 +4,7 @@ import { LAYOUT, ZONES, CITIES } from './widgets.js';
 
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
-  blur: true, glass: 64, accent: 'windows', calm: false,
+  blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
@@ -31,7 +31,8 @@ export const PAGES = {
   look: { icon: 'display', title: '화면', sub: '블러, 강조색, 애니메이션', groups: [
     ['배경', [sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
     ['색', [colors('accent', '강조색', [['windows', 'Windows 강조색'], ['#4c8dff', '파랑'], ['#2fb67c', '초록'], ['#ef7d32', '주황'], ['#e5487d', '분홍'], ['#8b6cf0', '보라']])]],
-    ['움직임', [sw('calm', '애니메이션 줄이기')]],
+    ['알약에 커서를 올렸을 때', [range('hover_size', '커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '튀는 정도', 0, 100, 5, '%')]],
+    ['움직임', [sw('calm', '애니메이션 줄이기', '켜면 알약도 움직이지 않습니다.')]],
     ['Windows', [{ type: 'state', act: 'dark', state: 'dark', title: '다크 모드' }, { type: 'state', act: 'night', state: 'night', title: '야간 모드' }, go('open-background', '배경화면 바꾸기')]],
   ] },
   bar: { icon: 'bar', title: '바와 앱 목록', sub: '위치, 작업 표시줄, 아이콘 크기', groups: [

@@ -110,6 +110,20 @@ function paintAccent(a) {
   s.setProperty('--on-slider', textOn(slider));
 }
 const paintGlass = (percent) => document.documentElement.style.setProperty('--glass', `${percent}%`);
+// 튀는 정도 0%는 넘치지 않고 멈추고, 100%는 커진 만큼의 두 배 가까이 넘쳤다가 돌아온다.
+function paintHover(size, bounce) {
+  const s = document.documentElement.style;
+  s.setProperty('--grow', size / 100);
+  s.setProperty('--kick', 1 + bounce * .028);
+}
+/** 설정을 바꾸면 가운데 알약이 한 번 커졌다 돌아와 느낌을 바로 보여 준다. */
+function tryHover() {
+  const pill = $('#island');
+  clearTimeout(tryHover.timer);
+  pill.classList.add('try');
+  followGlass(1000);
+  tryHover.timer = setTimeout(() => pill.classList.remove('try'), 520);
+}
 
 /* ---------- 바 ---------- */
 function drawClock() {
@@ -500,6 +514,7 @@ function apply(old) {
   root.style.setProperty('--app-icon', `${settings.app_icon}px`);
   paintAccent();
   paintGlass(settings.glass);
+  paintHover(settings.hover_size, settings.hover_bounce);
   setGlass();
   $('#apps').hidden = !settings.show_apps;
   drawApps();
@@ -540,6 +555,7 @@ document.addEventListener('input', (e) => {
   if (!key) return;
   e.target.parentElement.querySelector('b').textContent = e.target.value + e.target.dataset.unit;
   if (key === 'glass') paintGlass(e.target.value);
+  if (key.startsWith('hover_')) { const now = { ...settings, [key]: e.target.value }; paintHover(now.hover_size, now.hover_bounce); tryHover(); }
 });
 document.addEventListener('change', (e) => { if (e.target.dataset?.range) save(e.target.dataset.range, Number(e.target.value)); });
 

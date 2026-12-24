@@ -341,12 +341,12 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .digit .gone { position: absolute; left: 0; top: -70%; }
 
 /* 알약에 커서를 올리면 살짝 커졌다가 되튄다. 커지기만 해야 가장자리에서 커서가 들락거리지 않는다. */
-.pill { --bounce: cubic-bezier(.3, 2.4, .5, 1); transition: background .6s, scale .42s var(--bounce); }
-.pill:hover { scale: 1.035; }
+.pill { --bounce: cubic-bezier(.3, var(--kick, 2.4), .5, 1); transition: background .6s, scale .42s var(--bounce); }
+.pill:hover, .pill.try { scale: calc(1 + var(--grow, .035)); }
 /* 넓은 알약은 옆 알약에 닿지 않게 덜 키우고, 펼쳐진 카드는 그대로 둔다. */
-#apps:hover { scale: 1.015; }
+#apps:hover { scale: calc(1 + var(--grow, .035) * .43); }
 #island:is([data-view=search], [data-view=buds]):hover { scale: 1; }
-.calm .pill:hover { scale: 1; }
+.calm .pill:is(:hover, .try) { scale: 1; }
 
 /* 누르면 눌리고, 올리면 반응한다. */
 .tile, .row, .round, .result, .avatar, .buttons button, .power button, .segment button, .tile .go, #menu button, #voice, #search-close,
@@ -498,7 +498,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .calm #island.ringing { background: var(--accent) !important; }
 @media (prefers-reduced-motion: reduce) {
   :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
-  .pill:hover { scale: 1 !important; }
+  .pill:is(:hover, .try) { scale: 1 !important; }
   #island.ringing, #timer-icon { animation: none !important; }
   #island.ringing { background: var(--accent) !important; }
 }
