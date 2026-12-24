@@ -9,6 +9,7 @@ src-tauri/src/
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ switcher.rs   # Alt+Tab·Alt+Space 키 후크, 창 미리보기 생성
 ├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
+├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
@@ -16,7 +17,8 @@ src-tauri/src/
 └─ settings.rs   # 설정 파일, 자동 실행
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
-├─ island.js     # 가운데 알약: 시계·검색·타이머
+├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
+├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ query.js      # 타이머 명령 해석, 검색 순위
 ├─ switcher.js   # 창 전환기 선택·검색·배치
 ├─ hangul.js     # 영문 자판 글쇠 ↔ 한글 변환
@@ -30,6 +32,7 @@ ui/
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - ui 클릭 영역 → `set_hits` → overlay.rs 클릭 통과 전환
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
+- 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
 
@@ -50,4 +53,5 @@ ui/
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - AppBar 요청은 taskbar.rs `request`로만 호출(트레이 창이 가로채지 않게)
 - 원래 작업 표시줄은 `main_taskbar`로만 찾기
+- 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)
 - 날짜·시간은 `Asia/Seoul` 고정
