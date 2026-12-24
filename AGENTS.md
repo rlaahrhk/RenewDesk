@@ -18,6 +18,7 @@ src-tauri/src/
 ├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
 ├─ network.rs   # 네트워크 상태, Wi-Fi 목록·연결
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
+├─ call.rs       # Discord 통화방 접속 감지, 소리 크기, 마이크 끄기
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
@@ -36,6 +37,7 @@ ui/
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
+├─ call.js       # 왼쪽 구석 통화 알약(위젯 배치와 별개)
 ├─ popover.js    # 위젯 카드 공통: 열고 닫기, 자리(새 카드는 main.js `POPS`에도 등록)
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
@@ -53,6 +55,7 @@ ui/
 - 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
 - Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
+- Discord 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-mic·call-open)
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
