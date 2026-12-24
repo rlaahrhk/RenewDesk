@@ -1,5 +1,6 @@
 // 바 양쪽의 작은 위젯. 자료가 없거나 숨긴 위젯은 자리도 차지하지 않는다.
 import { icons } from './icons.js';
+import { fit, glide, morph, roll } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 const HISTORY = 24;
@@ -8,6 +9,9 @@ let usage = null, data = {}, cpu = [], settings, last = {};
 export const WIDGETS = [['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['world', '세계 시각']];
 export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
 export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
+
+/** 바에 놓인 알약 모두. */
+export const pills = () => document.querySelectorAll('#bar .pill');
 
 const meter = (v) => `<span class="meter"><i style="width:${v}%"></i></span>`;
 
@@ -43,7 +47,7 @@ const views = {
   world: () => {
     const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
     const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: settings.clock_24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: settings.clock_24 ? 'h23' : 'h12' }).format(new Date());
-    return [`<b class="num">${time}</b>`, `${name} 시각, 눌러서 다른 도시 고르기`];
+    return [time, `${name} 시각, 눌러서 다른 도시 고르기`];
   },
 };
 
@@ -58,6 +62,8 @@ export function clean(layout) {
 export const nameOf = (id) => WIDGETS.find(([w]) => w === id)[1];
 /** 자료가 없어 바에 보이지 않는 위젯인지. */
 export const empty = (id) => !views[id]();
+
+const placed = (layout) => ['left', 'right'].every((side) => [...$(`.side.${side}`).children].map((e) => e.id).join() === layout[side].map((id) => `w-${id}`).join());
 
 function place(layout) {
   for (const side of ['left', 'right']) {
@@ -75,15 +81,19 @@ function place(layout) {
 export function draw(next = settings) {
   settings = next;
   if (!settings) return false;
-  place(settings.widget_layout);
-  let moved = false;
-  for (const id of [...settings.widget_layout.left, ...settings.widget_layout.right]) {
-    const e = $(`#w-${id}`), view = views[id]();
-    if (e.hidden !== !view) { e.hidden = !view; moved = true; }
-    if (!view || last[id] === view.join()) continue;
-    last[id] = view.join();
-    [e.innerHTML, e.title] = view;
-  }
+  const layout = settings.widget_layout, list = [...layout.left, ...layout.right].map((id) => [id, views[id]()]);
+  const moved = !placed(layout) || list.some(([id, view]) => $(`#w-${id}`).hidden !== !view);
+  const paint = () => {
+    for (const [id, view] of list) {
+      const e = $(`#w-${id}`);
+      e.hidden = !view;
+      if (!view || last[id] === view.join()) continue;
+      last[id] = view.join();
+      e.title = view[1];
+      fit(e, () => (id === 'world' ? roll(e.firstElementChild ?? e.appendChild(Object.assign(document.createElement('b'), { className: 'num' })), view[0]) : morph(e, view[0])));
+    }
+  };
+  if (moved) glide(pills, () => { place(layout); paint(); }); else paint();
   return moved;
 }
 

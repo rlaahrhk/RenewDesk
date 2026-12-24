@@ -4,6 +4,7 @@ import * as island from './island.js';
 import * as widgets from './widgets.js';
 import * as config from './settings.js';
 import * as editor from './editor.js';
+import * as motion from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -31,7 +32,7 @@ setInterval(syncHits, 150);
 // 알약 뒤 블러는 Windows가 그리므로 자리와 모양을 알려 준다. 움직이는 동안에는 프레임마다 따라간다.
 // 웹 화면은 블러보다 한두 프레임 늦게 나타나므로, 최근 세 프레임이 겹치는 자리에만 두어 밖으로 새지 않게 한다.
 const recent = new WeakMap();
-let lastGlass = '[]', still = 0, following = false;
+let lastGlass = '[]', still = 0, following = false, followUntil = 0;
 function glassShape(e) {
   const k = devicePixelRatio, now = e.getBoundingClientRect();
   if (!now.width) { recent.delete(e); return null; }
@@ -52,18 +53,19 @@ function sendGlass() {
   invoke('set_glass', { shapes });
   return true;
 }
-function followGlass() {
+function followGlass(ms = 0) {
   still = 0;
+  followUntil = Math.max(followUntil, performance.now() + ms);
   if (following) return;
   following = true;
   const step = () => {
     still = sendGlass() ? 0 : still + 1;
-    if (still < 5) requestAnimationFrame(step); else following = false;
+    if (still < 5 || performance.now() < followUntil) requestAnimationFrame(step); else following = false;
   };
   step();
 }
-for (const type of ['pointerdown', 'pointerup']) addEventListener(type, () => requestAnimationFrame(followGlass));
-const moved = () => { syncHits(); requestAnimationFrame(followGlass); };
+for (const type of ['pointerdown', 'pointerup']) addEventListener(type, () => requestAnimationFrame(() => followGlass()));
+const moved = () => { syncHits(); requestAnimationFrame(() => followGlass()); };
 const setGlass = (on = glassReady) => { glassReady = on; document.body.classList.toggle('glass', on && !!settings?.blur); followGlass(); };
 
 // 알약마다 배경색이 달라 보이지 않도록 배경화면 가장자리의 평균색 하나를 함께 쓴다.
@@ -111,7 +113,7 @@ function drawClock() {
   drawClock.last = `${date}|${time}`;
   $('#clock .date').textContent = date;
   $('#clock .date').hidden = !date;
-  $('#clock .time').textContent = time;
+  motion.roll($('#clock .time'), time);
   drawClock.html = `${date ? `<span class="date">${date}</span>` : ''}<b class="num">${time}</b>`;
   widgets.draw();
   island.layout();
@@ -150,8 +152,9 @@ function drawWeather() {
   if (weather) parts.push(weatherIcon(weather.weather_code, weather.is_day), `<b class="num">${Math.round(settings.temp_unit === 'F' ? weather.temperature_2m * 1.8 + 32 : weather.temperature_2m)}°</b>`);
   if (status.battery) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
   const html = parts.join('');
-  if (html !== drawWeather.last) $('#weather').innerHTML = drawWeather.last = html;
-  $('#weather').hidden = !parts.length;
+  const pill = $('#weather');
+  if (html !== drawWeather.last && parts.length) motion.fit(pill, () => motion.morph(pill, drawWeather.last = html));
+  if (pill.hidden === !!parts.length) motion.glide(widgets.pills, () => { pill.hidden = !parts.length; });
   $('#weather').title = `${settings.city} 날씨 · 눌러서 지역 바꾸기`;
 }
 
@@ -159,6 +162,10 @@ function drawWeather() {
 function drawApps() {
   const box = $('#apps');
   if (!box.firstChild) box.innerHTML = `<button class="app" data-act="start" title="시작">${icons.start}</button>`;
+  motion.fit(box, () => motion.glide(() => box.querySelectorAll('[data-app]'), () => placeApps(box), box));
+  requestAnimationFrame(syncHits);
+}
+function placeApps(box) {
   const old = new Map([...box.querySelectorAll('[data-app]')].map((b) => [b.dataset.app, b]));
   apps.forEach((a, i) => {
     let b = old.get(a.id);
@@ -172,8 +179,7 @@ function drawApps() {
     b.className = `app ${a.windows.length ? 'running' : ''} ${a.active ? 'active' : ''}`;
     if (box.children[i + 1] !== b) box.insertBefore(b, box.children[i + 1] ?? null);
   });
-  old.forEach((b) => b.remove());
-  requestAnimationFrame(syncHits);
+  old.forEach(motion.leave);
 }
 
 const networkIcon = () => (!status.network ? icons.offline : status.wifi ? icons.wifi : icons.ethernet);
@@ -185,7 +191,7 @@ async function loadStatus() {
     if (dragging === 'volume') next.volume = status.volume;
     if (JSON.stringify(next) !== JSON.stringify(status)) {
       status = next;
-      $('#status').innerHTML = networkIcon() + volumeIcon();
+      motion.fit($('#status'), () => motion.morph($('#status'), networkIcon() + volumeIcon()));
       drawWeather();
       if (open && !dragging && view === 'main') drawPanel();
     }
@@ -249,7 +255,7 @@ const setView = () => (view === 'main' ? mainView() : config.render(view, { sett
 const isTop = () => settings.position === 'top';
 
 function placePanel(expanded) {
-  requestAnimationFrame(followGlass);
+  requestAnimationFrame(() => followGlass());
   const p = $('#panel').style, from = $('#status').getBoundingClientRect();
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
@@ -267,15 +273,26 @@ function drawPanel() {
   if (old) scrolls.set(before, old.scrollTop);
   // 안쪽으로 들어갈 때는 맨 위에서, 뒤로 나올 때는 보던 자리에서 시작한다.
   if (depth(view) > depth(before)) scrolls.delete(view);
+  if (open && view === before) { redraw(body); placePanel(true); return; }
   body.innerHTML = setView();
   const scroll = $('.scroll', body);
   if (scroll) scroll.scrollTop = scrolls.get(view) ?? 0;
-  if (open && before && view !== before && !calmNow()) {
-    const from = depth(view) > depth(before) ? 26 : -26;
-    (scroll ?? body.lastElementChild).animate([{ opacity: 0, translate: `${from}px` }, { opacity: 1, translate: '0px' }], { duration: 260, easing: 'cubic-bezier(.2, .9, .3, 1)' });
+  if (open) {
+    // 처음 열 때는 아래에서, 화면을 옮길 때는 옆에서 차례로 들어온다.
+    const from = !before ? 0 : depth(view) > depth(before) ? 26 : -26;
+    const parts = [...body.children].flatMap((e) => (e === scroll ? [...e.children] : [e]));
+    motion.stagger(parts, (e, delay) => motion.rise(e, delay, before ? 0 : 14, from));
+    for (const bar of body.querySelectorAll('.track > i, .meter > i')) motion.grow(bar, 120);
   }
   drawPanel.view = view;
   if (open) placePanel(true);
+}
+/** 같은 화면은 달라진 곳만 고쳐 스위치와 막대가 이어서 움직이게 한다. */
+function redraw(body) {
+  const picked = () => new Map([...body.querySelectorAll('.segment [aria-checked=true]')].map((b) => [b.dataset.pick, b]));
+  const old = picked();
+  motion.morph(body, setView());
+  for (const [key, b] of picked()) motion.slide(old.get(key), b);
 }
 const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' ? 1 : v.includes('/') ? 3 : 2);
 
@@ -331,7 +348,8 @@ $('#panel').addEventListener('pointerdown', (e) => {
   let x = parseFloat(fill.style.width), v = 0, target = x, held = true, last = performance.now();
   dragging = kind;
   track.setPointerCapture(e.pointerId);
-  track.classList.add('grab');
+  track.classList.add('grab', 'live');
+  fill.getAnimations().forEach((a) => a.cancel());
 
   const move = (ev) => {
     const at = (ev.clientX - rect.x) / rect.width;
@@ -358,7 +376,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
     fill.style.width = `${Math.max(0, x)}%`;
     track.classList.toggle('low', x < 12);
     if (held || !(still || stiff())) requestAnimationFrame(step);
-    else if (dragging === kind) dragging = null;
+    else { track.classList.remove('live'); if (dragging === kind) dragging = null; }
   };
   const end = () => {
     held = false;
@@ -379,13 +397,22 @@ function showMenu(anchor, items) {
   const m = $('#menu');
   m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
   m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
+  clearTimeout(hideMenu.timer);
+  m.classList.remove('closing');
   m.hidden = false;
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
   m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
   m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
+  motion.stagger(m.children, (e, delay) => motion.rise(e, delay, isTop() ? -8 : 8), 16);
   moved();
 }
-function hideMenu() { $('#menu').hidden = true; moved(); }
+function hideMenu() {
+  const m = $('#menu');
+  if (m.hidden || m.classList.contains('closing')) return;
+  m.classList.add('closing');
+  hideMenu.timer = setTimeout(() => { m.hidden = true; m.classList.remove('closing'); moved(); }, calmNow() ? 0 : 130);
+  moved();
+}
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
@@ -468,6 +495,13 @@ function apply(old) {
     loadWeather();
   }
   drawWeather();
+  if (old && old.position !== settings.position) enterBar();
+}
+
+/** 알약이 가운데부터 바깥으로 차례로 올라온다. */
+function enterBar() {
+  const pills = [...widgets.pills()].filter((e) => e.offsetWidth), middle = pills.indexOf($('#island'));
+  pills.forEach((e, i) => motion.rise(e, Math.abs(i - middle) * 45, isTop() ? -30 : 30));
 }
 
 function openEditor() {
@@ -476,7 +510,6 @@ function openEditor() {
 }
 
 async function reset() {
-
   if (!resetting) { resetting = true; drawPanel(); return; }
   resetting = false; notice = '';
   await store({ ...config.DEFAULTS, ...defaults });
@@ -499,9 +532,9 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
   const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world');
   if (!t) return;
-  if (t.dataset.app) { closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
+  if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
-  else if (t.dataset.act) act(t.dataset.act);
+  else if (t.dataset.act) { if (t.dataset.act === 'start') motion.bounce(t.firstElementChild); act(t.dataset.act); }
   else if (t.dataset.view) { view = t.dataset.view; notice = ''; resetting = false; drawPanel(); }
   else if (t.dataset.set) save(t.dataset.set);
   else if (t.dataset.pick) save(t.dataset.pick, config.optionValue(t.dataset.pick, t.dataset.at));
@@ -513,6 +546,7 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
+motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 switcher.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
@@ -556,6 +590,7 @@ island.setTimer(first.timer);
 apply();
 runClock();
 document.body.classList.add('ready');
+enterBar();
 loadStatus();
 invoke('panel').then((p) => { info ??= p; }); // 첫 열기가 모니터 응답을 기다리지 않게 미리 읽는다.
 addEventListener('resize', () => { syncHits(); if (open) placePanel(true); });

@@ -27,7 +27,7 @@ button.pill:active { scale: .96; }
 button.pill:hover { background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) 34%, #0c0c0c 66%); }
 .num { font-variant-numeric: tabular-nums; font-weight: 600; }
 
-#apps { padding: 0 8px; gap: 2px; }
+#apps { position: relative; padding: 0 8px; gap: 2px; }
 .app { position: relative; width: calc(var(--app-icon, 24px) + 10px); height: 36px; display: grid; place-items: center; }
 .app > * { transition: scale .25s var(--spring); }
 .app img, .app svg { width: var(--app-icon, 24px); height: var(--app-icon, 24px); }
@@ -127,7 +127,6 @@ button.row:hover { background: var(--tile-hi); }
 @keyframes pop { from { opacity: 0; scale: .92; } }
 
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { *, *::after { transition-duration: .01s !important; animation-duration: .01s !important; } }
 
 /* 창 전환기. 카드 크기는 switcher.js의 CARD와 맞춘다. */
 #switcher {
@@ -302,7 +301,6 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .row .line { display: flex; justify-content: space-between; }
 .row input[type=range] { display: block; width: 100%; height: 20px; margin: 4px 0 0; accent-color: var(--accent); }
 #panel :focus-visible { outline-offset: -2px; }
-.calm *, .calm *::after { transition-duration: .01s !important; animation-duration: .01s !important; }
 
 /* 위젯 편집 카드 */
 #editor {
@@ -330,3 +328,95 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .shelf .wcard > button { background: var(--accent); color: var(--on-accent); }
 .wcard.lifted { opacity: .3; }
 .wcard.ghost { position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; scale: 1.06; box-shadow: 0 8px 22px rgb(0 0 0 / .5); }
+
+/* ---------- 움직임 ---------- 나타나고 옮겨 가는 움직임은 motion.js가 맡고, 여기에는 상태가 바뀔 때의 전환을 둔다. */
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #0078d4; }
+@property --accent-light { syntax: "<color>"; inherits: true; initial-value: #60cdff; }
+@property --p { syntax: "<number>"; inherits: true; initial-value: 1; }
+:root { transition: --accent .4s, --accent-light .4s; }
+.pill > * { flex: none; }
+.digit { position: relative; display: inline-block; white-space: pre; }
+.digit .gone { position: absolute; left: 0; top: -70%; }
+
+/* 누르면 눌리고, 올리면 반응한다. */
+.tile, .row, .round, .result, .avatar, .buttons button, .power button, .segment button, .tile .go, #menu button, #voice, #search-close,
+#editor header button, .wcard, .wcard > button, .shot .x { transition: scale .22s var(--spring), translate .22s var(--spring), background .2s, color .2s, opacity .2s; }
+.tile:has(.main:active) { scale: .96; }
+:is(button.row, .result, #menu button):active { scale: .98; }
+:is(.round, .avatar, .buttons button, .power button, .segment button, #voice, #search-close, #editor header button, .wcard > button, .shot .x):active { scale: .88; }
+.avatar:hover, .wcard:hover { scale: 1.05; }
+.round svg, .tile .main > i svg, .entry > i, .quick svg, .tray img, .group .row > svg, .tile .go svg, .value svg { transition: scale .3s var(--spring), rotate .5s var(--spring), translate .3s var(--spring); }
+.round[title="설정"]:hover svg { rotate: 90deg; }
+.round[title="뒤로"]:hover svg { translate: -2px; }
+.round[data-act=dark]:hover svg { rotate: -22deg; }
+.tile .main:hover > i svg, .entry:hover > i, .quick button:hover svg, .tray button:hover img { scale: 1.14; }
+.entry:hover > svg, .tile .go:hover svg, .row:hover > .value svg { translate: 3px; }
+.tile .main > i { transition: background .25s, color .25s; }
+
+/* 값이 바뀌면 이어서 움직인다. */
+.track i { transition: width .5s var(--spring), background .3s; }
+.meter i, .battery i { transition: width .6s cubic-bezier(.2, .9, .3, 1); }
+.track.live i { transition: none; }
+.track button { transition: color .2s; }
+.ring .used { transition: stroke-dasharray .6s; }
+.days i { transition: opacity .4s; }
+.swatches button { outline: 2px solid transparent; outline-offset: 5px; transition: scale .25s var(--spring), outline-color .2s, outline-offset .3s var(--spring); }
+.swatches button:active { scale: .85; }
+.segment button { position: relative; z-index: 0; }
+.segment [aria-checked=true], .segment [aria-checked=true]:hover { background: none; }
+.segment [aria-checked=true]::before { content: ""; position: absolute; left: 0; top: 0; z-index: -1; width: 100%; height: 100%; border-radius: 9px; background: var(--accent); }
+.switch:active i { scale: 1.12; }
+
+/* 메뉴 */
+#menu { transform-origin: bottom; transition: opacity .13s, scale .13s; }
+.top #menu { transform-origin: top; }
+#menu.closing { opacity: 0; scale: .94; pointer-events: none; }
+
+/* 검색 결과의 고른 줄 */
+#results { position: relative; }
+#results::before {
+  content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: 46px; border-radius: 14px; background: #1e1d18; opacity: 0;
+  translate: 0 calc(var(--at, 0) * 46px); transition: translate .24s cubic-bezier(.2, 1.15, .4, 1), opacity .2s;
+}
+#results.some::before { opacity: 1; }
+.glass #results::before { background: rgb(255 255 255 / .1); }
+.result { position: relative; }
+.result.on, .glass .result.on { background: none; }
+.result > i { transition: scale .3s var(--spring); }
+.result.on > i { scale: 1.08; }
+.verb { translate: 8px; transition: opacity .2s, translate .25s var(--spring); }
+.result.on .verb { translate: 0; }
+
+/* 타이머와 이어버드 카드 */
+#island { transition: width .46s var(--spring), height .46s var(--spring), border-radius .3s, background .3s, box-shadow .3s, --p .25s linear; }
+#island::after { transition: opacity .3s; }
+#island.paused::after { opacity: .45; }
+#island.ringing #timer-icon { animation: shake .5s ease-in-out infinite; }
+@keyframes shake { 25% { rotate: -16deg; } 75% { rotate: 16deg; } }
+#island[data-view=buds] #buds-text > * { animation: rise .42s var(--spring) backwards; }
+#island[data-view=buds] #buds-text > :nth-child(1) { animation-delay: .12s; }
+#island[data-view=buds] #buds-text > :nth-child(2) { animation-delay: .18s; }
+#island[data-view=buds] #buds-text > :nth-child(3) { animation-delay: .24s; }
+#island[data-view=buds] #buds-text > :nth-child(4) { animation-delay: .3s; }
+#island[data-view=buds] .battery i { animation: fill .8s .34s var(--spring) backwards; }
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes fill { from { width: 0; } }
+
+/* 창 전환기와 위젯 편집 */
+.win { transition: translate .26s cubic-bezier(.2, 1.15, .4, 1), scale .26s var(--spring), opacity .18s; scale: .95; }
+.win.on { scale: 1; }
+.win.gone { scale: .7; }
+#switch-query { transition: color .2s; }
+.wcard { transition: scale .22s var(--spring), opacity .2s, background .2s; }
+.wcard.ghost { animation: lift .22s var(--spring); }
+@keyframes lift { from { scale: 1; box-shadow: 0 0 0 transparent; } }
+
+/* 움직임을 줄이면 기다리는 시간도 없앤다. */
+.calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
+.calm #island.ringing, .calm #timer-icon { animation: none !important; }
+.calm #island.ringing { background: var(--accent) !important; }
+@media (prefers-reduced-motion: reduce) {
+  :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
+  #island.ringing, #timer-icon { animation: none !important; }
+  #island.ringing { background: var(--accent) !important; }
+}

@@ -1,5 +1,6 @@
 // Alt+Tab 창 전환기. 키 입력은 Rust 후크가 보내고, 고르는 일은 여기서 한다.
 import { find, toHangul } from './hangul.js';
+import { fade, rise, stagger, swap } from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
 const CARD = { w: 214, h: 172, gap: 6 }, PAD = 12, FOOT = 38;
@@ -26,8 +27,10 @@ function paintThumb(hwnd) {
   const e = cards.get(hwnd), src = thumbs.get(hwnd);
   if (!e || !src) return;
   const img = e.querySelector('.thumb');
+  const first = img.hidden;
   img.src = src;
   img.hidden = false;
+  if (first && open) fade(img);
   e.querySelector('.big')?.remove();
 }
 
@@ -59,7 +62,8 @@ function draw() {
   });
   frame.hidden = !shown.length;
   place(frame, at);
-  document.querySelector('#switch-empty').hidden = shown.length > 0;
+  const none = document.querySelector('#switch-empty');
+  if (none.hidden === !shown.length) { none.hidden = shown.length > 0; if (!none.hidden) swap(none); }
 
   const width = cols * (CARD.w + CARD.gap) - CARD.gap + PAD * 2, listH = seen * (CARD.h + CARD.gap) - CARD.gap;
   list.style.height = `${listH}px`;
@@ -72,6 +76,8 @@ function show() {
   root.hidden = false;
   root.offsetWidth;
   root.classList.add('open');
+  // 카드 자리는 translate가 정하므로 안쪽만 움직인다.
+  stagger(shown.map((w) => cards.get(w.hwnd).firstElementChild), (e, delay) => rise(e, delay, 16), 18);
   hooks.changed();
 }
 

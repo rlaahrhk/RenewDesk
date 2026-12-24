@@ -1,5 +1,6 @@
 // 바 위에 작게 뜨는 위젯 편집 카드. 끌어서 순서와 자리를 바꾸고, 빼거나 다시 넣는다. 바뀔 때마다 바로 저장한다.
 import { icons } from './icons.js';
+import { pop, rise, stagger } from './motion.js';
 import { LAYOUT, unused, nameOf, empty } from './widgets.js';
 
 const root = document.querySelector('#editor');
@@ -22,18 +23,22 @@ function card(id) {
 
 function label(e) {
   const spare = !!e.closest('.shelf'), button = e.querySelector('button');
-  button.innerHTML = spare ? icons.plus : icons.close;
+  if (button.dataset.spare !== `${spare}`) { button.innerHTML = spare ? icons.plus : icons.close; button.dataset.spare = spare; pop(button.firstElementChild); }
   button.title = `${nameOf(e.dataset.widget)} ${spare ? '추가' : '삭제'}`;
 }
 
 /** 자리를 바꾸는 동안 나머지 카드가 미끄러지듯 따라오게 한다. */
 function shift(change) {
-  const cards = [...root.querySelectorAll('.wcard')], before = cards.map((e) => e.getBoundingClientRect());
+  // 카드 높이도 함께 변하므로 카드의 왼쪽 위를 기준으로 잰다.
+  const spot = (e) => { const r = e.getBoundingClientRect(), o = root.getBoundingClientRect(); return { x: r.x - o.x, y: r.y - o.y }; };
+  const cards = [...root.querySelectorAll('.wcard')], before = cards.map(spot), tall = root.offsetHeight;
   change();
   cards.forEach(label);
   if (hooks.calm()) return;
+  for (const e of [root, ...cards]) e.getAnimations().filter((a) => !(a instanceof CSSTransition)).forEach((a) => a.cancel());
+  if (root.offsetHeight !== tall) { root.animate([{ height: `${tall}px` }, { height: `${root.offsetHeight}px` }], { duration: 240, easing: 'cubic-bezier(.2, .9, .3, 1)' }); hooks.changed(); }
   cards.forEach((e, i) => {
-    const now = e.getBoundingClientRect(), x = before[i].x - now.x, y = before[i].y - now.y;
+    const now = spot(e), x = before[i].x - now.x, y = before[i].y - now.y;
     if (x || y) e.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], { duration: 240, easing: 'cubic-bezier(.2, .9, .3, 1)' });
   });
 }
@@ -57,6 +62,8 @@ export function open() {
   root.hidden = false;
   root.offsetWidth;
   root.classList.add('open');
+  stagger(root.querySelectorAll('header, .zone'), rise, 40);
+  stagger(root.querySelectorAll('.wcard'), (e, delay) => pop(e, 80 + delay));
   hooks.changed();
 }
 
@@ -120,9 +127,13 @@ root.addEventListener('pointermove', (e) => {
 
 function drop() {
   if (!drag) return;
-  const moved = !!drag.ghost;
-  drag.ghost?.remove();
-  drag.item.classList.remove('lifted');
+  const moved = !!drag.ghost, { ghost, item } = drag;
+  // 손을 놓으면 놓일 자리로 날아가 앉는다.
+  const land = () => { ghost?.remove(); item.classList.remove('lifted'); };
+  if (moved && opened && !hooks.calm()) {
+    const o = root.getBoundingClientRect();
+    ghost.animate({ translate: `${o.x + item.offsetLeft}px ${o.y + item.offsetTop}px`, scale: 1 }, { duration: 200, easing: 'cubic-bezier(.2, .9, .3, 1)', fill: 'forwards' }).onfinish = land;
+  } else land();
   root.querySelectorAll('.over').forEach((z) => z.classList.remove('over'));
   drag = null;
   if (moved) commit();

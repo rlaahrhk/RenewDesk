@@ -2,6 +2,7 @@
 import { icons } from './icons.js';
 import { spin } from './buds3d.js';
 import { toKeys, toHangul } from './hangul.js';
+import { morph, pop, rise, roll, say, stagger } from './motion.js';
 import { parseTimer, duration, clock, score } from './query.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -49,12 +50,19 @@ function find(text) {
   return list;
 }
 
+let names = [];
 function drawResults() {
-  results.innerHTML = items.map((r, i) => {
+  morph(results, items.map((r, i) => {
     const icon = r.app ? (appIcons.get(r.app) ? `<img src="${appIcons.get(r.app)}" alt="">` : '') : r.icon;
     return `<button class="result ${i === at ? 'on' : ''}" data-result="${i}" role="option" aria-selected="${i === at}"><i class="${r.tint ? 'tint' : ''} ${r.app ? 'app-icon' : ''}">${icon}</i>
       <span><b>${esc(r.title)}</b><span class="sub">${esc(r.sub)}</span></span><span class="verb">${r.verb} ↵</span></button>`;
-  }).join('');
+  }).join(''));
+  // 고른 줄의 바탕은 하나를 두고 옮긴다. 새로 나온 줄만 차례로 올라온다.
+  results.style.setProperty('--at', at);
+  results.classList.toggle('some', items.length > 0);
+  const now = items.map((r) => r.app ?? r.verb);
+  stagger([...results.children].filter((_, i) => !names.includes(now[i])));
+  names = now;
 }
 
 function update() {
@@ -74,6 +82,8 @@ export async function openSearch() {
   hooks.opened();
   searching = true; voice = false;
   input.value = '';
+  pop($('#search-icon'), 90);
+  rise($('#query'), 60, 0, -14);
   update();
   await invoke('typing', { on: true, restore: false });
   input.focus();
@@ -116,6 +126,7 @@ addEventListener('blur', () => setTimeout(() => { if (searching && !voice && !do
 export function setTimer(next) {
   timer = next;
   box.classList.toggle('ringing', !!timer?.ringing);
+  box.classList.toggle('paused', timer?.paused != null);
   tick();
   layout();
 }
@@ -124,8 +135,8 @@ function tick() {
   clearTimeout(tick.id);
   if (!timer) return;
   const left = timer.ringing ? 0 : timer.paused ?? Math.max(0, timer.end - Date.now());
-  $('#timer-name').textContent = timer.ringing ? '타이머 끝' : timer.paused != null ? '일시정지' : '타이머';
-  $('#timer-left').textContent = timer.ringing ? '끄기' : clock(left);
+  say($('#timer-name'), timer.ringing ? '타이머 끝' : timer.paused != null ? '일시정지' : '타이머');
+  roll($('#timer-left'), timer.ringing ? '끄기' : clock(left));
   box.style.setProperty('--p', timer.ringing ? 1 : left / timer.total);
   if (!timer.ringing && timer.paused == null) tick.id = setTimeout(tick, 200);
 }
@@ -144,7 +155,7 @@ const battery = (name, v) => (v == null ? '' : `<span class="cell"><span class="
 
 export function showBuds(device) {
   const cells = [battery('L', device.left), battery('R', device.right), battery('잔량', device.single)].join('');
-  $('#buds-text').innerHTML = `<span class="state">연결됨</span><b class="device">${esc(device.name)}</b><span class="cells">${cells}</span><span class="cells">${battery('케이스', device.case)}</span>`;
+  morph($('#buds-text'), `<span class="state">연결됨</span><b class="device">${esc(device.name)}</b><span class="cells">${cells}</span><span class="cells">${battery('케이스', device.case)}</span>`);
   if (!buds) {
     try { stopSpin = spin($('#buds canvas'), hooks.glow(), hooks.calm()); }
     catch (e) { console.error(e); }

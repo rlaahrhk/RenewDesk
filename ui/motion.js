@@ -1,0 +1,156 @@
+// 움직임 도구. 바뀐 부분만 고쳐 CSS 전환이 살아 있게 하고, 나타나고 옮겨 가는 모습을 그린다.
+const SPRING = 'cubic-bezier(.3, 1.28, .45, 1)', SMOOTH = 'cubic-bezier(.2, .9, .3, 1)';
+let hooks = { calm: () => true, follow() {} };
+/** calm: 움직임을 줄일지, follow(ms): 알약이 움직이는 동안 블러가 따라오게 한다. */
+export const setup = (h) => { hooks = h; };
+
+const still = () => hooks.calm() || document.hidden || !document.body.classList.contains('ready');
+function play(e, frames, duration, easing = SMOOTH, more) {
+  if (still() || !e?.animate) return null;
+  if (e.matches('.pill, .card')) hooks.follow(duration + (more?.delay ?? 0));
+  return e.animate(frames, { duration, easing, fill: 'backwards', ...more });
+}
+
+export const pop = (e, delay = 0) => play(e, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1 }], 340, SPRING, { delay });
+export const rise = (e, delay = 0, y = 10, x = 0) => play(e, [{ opacity: 0, translate: `${x}px ${y}px` }, { opacity: 1, translate: '0px 0px' }], 320, SMOOTH, { delay });
+/** 차례로 나타난다. 뒤쪽이 늦지 않게 간격은 여덟 번째에서 멈춘다. */
+export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i) => show(e, Math.min(i, 8) * gap));
+export const bounce = (e) => play(e, [{ translate: '0 0', easing: 'ease-out' }, { translate: '0 -9px', offset: .3, easing: 'ease-in' }, { translate: '0 0', offset: .6, easing: 'ease-out' }, { translate: '0 -3px', offset: .78, easing: 'ease-in' }, { translate: '0 0' }], 620, 'linear');
+export const fade = (e) => play(e, [{ opacity: 0 }, { opacity: 1 }], 220);
+export const grow = (e, delay = 0) => play(e, [{ width: 0 }, {}], 620, SPRING, { delay });
+/** 바뀐 글자를 아래에서 밀어 올린다. */
+export const swap = (e) => play(e, [{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], 240);
+export function say(e, text) {
+  if (e.textContent === text) return;
+  e.textContent = text;
+  swap(e);
+}
+
+/** 시계 숫자처럼 바뀐 글자만 굴린다. */
+export function roll(e, text) {
+  if (e.dataset.text === text) return;
+  const old = e.dataset.text;
+  e.dataset.text = text;
+  if (still() || old?.length !== text.length) {
+    e.replaceChildren(...[...text].map(digit));
+    if (old) swap(e);
+    return;
+  }
+  [...text].forEach((c, i) => {
+    if (c === old[i]) return;
+    const next = digit(c), gone = digit(old[i]);
+    e.children[i].replaceWith(next);
+    gone.className = 'gone';
+    next.append(gone);
+    next.animate([{ translate: '0 70%' }, { translate: '0 0' }], { duration: 360, easing: SPRING });
+    gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => gone.remove();
+  });
+}
+function digit(c) {
+  const e = document.createElement('span');
+  e.className = 'digit';
+  e.textContent = c;
+  return e;
+}
+
+/* ---------- 바뀐 부분만 고치기 ---------- */
+const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range'];
+function keyOf(n) {
+  if (n.nodeType !== 1) return '#';
+  const kind = [...n.classList].find((c) => c !== 'on' && c !== 'now') ?? '';
+  return [n.tagName, kind, ...NAMES.map((k) => n.dataset[k] ?? '')].join('|');
+}
+
+function patch(old, next) {
+  if (old.nodeType !== 1) {
+    if (old.data === next.data) return;
+    old.data = next.data;
+    // 자주 바뀌는 숫자는 깜박이지 않게 그대로 바꾼다.
+    if (next.data.trim() && !old.parentElement.closest('.num')) swap(old.parentElement);
+    return;
+  }
+  if (old.matches('svg:not(.ring, .spark)')) {
+    if (old.outerHTML !== next.outerHTML) { old.replaceWith(next); pop(next); }
+    return;
+  }
+  if (old.tagName === 'IMG' && old.getAttribute('src') !== next.getAttribute('src')) pop(old);
+  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of next.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  if (old.tagName === 'INPUT') { if (old !== document.activeElement) old.value = next.value; return; }
+  merge(old, next);
+}
+
+function merge(old, next) {
+  let at = old.firstChild;
+  for (const n of [...next.childNodes]) {
+    let hit = at;
+    while (hit && keyOf(hit) !== keyOf(n)) hit = hit.nextSibling;
+    if (!hit) {
+      old.insertBefore(n, at);
+      if (n.nodeType === 1) (n.matches('svg, img') ? pop : rise)(n);
+      continue;
+    }
+    while (at !== hit) { const skip = at; at = at.nextSibling; skip.remove(); }
+    at = hit.nextSibling;
+    patch(hit, n);
+  }
+  while (at) { const rest = at; at = at.nextSibling; rest.remove(); }
+}
+
+/** innerHTML을 바꾸는 대신, 있던 요소를 살려 두고 달라진 곳만 고친다. */
+export function morph(e, html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  merge(e, t.content);
+}
+
+/* ---------- 자리와 크기 ---------- */
+const running = new WeakMap();
+function replay(e, frames, duration) {
+  const a = play(e, frames, duration);
+  if (a) running.set(e, a);
+}
+const settle = (e) => { running.get(e)?.cancel(); running.delete(e); };
+
+/** 내용이 바뀌어 너비가 달라지면 부드럽게 늘리고 줄인다. */
+export function fit(e, change) {
+  if (still() || !e.offsetWidth) { change(); return; }
+  const before = e.getBoundingClientRect().width;
+  change();
+  settle(e);
+  const now = e.getBoundingClientRect().width;
+  if (now && Math.abs(now - before) > 1) replay(e, [{ width: `${before}px`, overflow: 'clip' }, { width: `${now}px`, overflow: 'clip' }], 320);
+}
+
+/** 요소를 넣고 빼거나 순서를 바꿀 때, 남은 것은 미끄러지고 새것은 톡 나타나게 한다. */
+export function glide(list, change, base) {
+  if (still()) { change(); return; }
+  // base가 있으면 그 왼쪽 위를 기준으로 재서, 바깥이 함께 움직여도 두 번 더해지지 않는다.
+  const spot = (e) => { const r = e.getBoundingClientRect(), o = base?.getBoundingClientRect(); return { x: r.x - (o?.x ?? 0), y: r.y - (o?.y ?? 0) }; };
+  const before = new Map([...list()].filter((e) => e.offsetWidth).map((e) => [e, spot(e)]));
+  change();
+  const now = [...list()].filter((e) => e.offsetWidth);
+  now.forEach(settle);
+  const rects = now.map(spot);
+  now.forEach((e, i) => {
+    const from = before.get(e);
+    if (!from) { pop(e); return; }
+    const x = from.x - rects[i].x, y = from.y - rects[i].y;
+    if (Math.abs(x) > .5 || Math.abs(y) > .5) replay(e, [{ translate: `${x}px ${y}px` }, { translate: '0px 0px' }], 340);
+  });
+}
+
+/** 앱 아이콘이 제자리에서 줄어들며 사라진다. */
+export function leave(e) {
+  if (still() || !e.offsetWidth) { e.remove(); return; }
+  Object.assign(e.style, { left: `${e.offsetLeft}px`, position: 'absolute', pointerEvents: 'none' });
+  delete e.dataset.app;
+  e.parentElement.append(e);
+  e.animate([{ opacity: 1, scale: 1 }, { opacity: 0, scale: .3 }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).onfinish = () => e.remove();
+}
+
+/** 묶음 단추에서 고른 자리 표시가 예전 자리에서 미끄러져 온다. */
+export function slide(from, to) {
+  if (still() || !from || !to || from === to) return;
+  to.animate([{ translate: `${from.offsetLeft - to.offsetLeft}px`, width: `${from.offsetWidth}px` }, { translate: '0px', width: `${to.offsetWidth}px` }], { duration: 340, easing: SPRING, pseudoElement: '::before' });
+}
