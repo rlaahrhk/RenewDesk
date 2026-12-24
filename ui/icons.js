@@ -52,6 +52,7 @@ export const icons = {
   ruler: line('<path d="M3.500 15.500l12-12 5 5-12 12zM8 11l2 2M11 8l2 2M14 5l2 2"/>'),
   coin: line('<circle cx="12" cy="12" r="8.500"/><path d="M8 9.500l2 6 2-5 2 5 2-6M7.500 12h9"/>'),
   text: line('<path d="M5 7V5h14v2M12 5v14M9.500 19h5"/>'),
+  pin: line('<path d="M12 21c-4-4.300-6.500-7.600-6.500-11a6.500 6.500 0 0 1 13 0c0 3.400-2.500 6.700-6.500 11z"/><circle cx="12" cy="10" r="2.300"/>'),
   globe: line('<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>'),
   trash: line('<path d="M5 7h14M9.500 7V4.500h5V7M7 7l1 13h8l1-13"/>'),
   folder: line('<path d="M3.500 18V6.500h6l2 2.500h9v9a1.500 1.500 0 0 1-1.500 1.500H5A1.500 1.500 0 0 1 3.500 18z"/>'),

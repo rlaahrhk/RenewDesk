@@ -3,6 +3,7 @@ import { icons } from './icons.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
 import * as media from './media.js';
+import { chosen } from './places.js';
 import { fit, glide, morph, roll } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
@@ -10,8 +11,6 @@ const HISTORY = 24;
 let usage = null, data = {}, cpu = [], settings, last = {};
 
 export const WIDGETS = [['media', '음악 재생'], ['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각']];
-export const ZONES = [['Asia/Seoul', '서울'], ['Asia/Tokyo', '도쿄'], ['Asia/Shanghai', '베이징'], ['Asia/Singapore', '싱가포르'], ['Asia/Dubai', '두바이'], ['Europe/Paris', '파리'], ['Europe/London', '런던'], ['America/New_York', '뉴욕'], ['America/Los_Angeles', '로스앤젤레스'], ['Australia/Sydney', '시드니']];
-export const CITIES = [['서울', 37.5665, 126.978], ['부산', 35.1796, 129.0756], ['인천', 37.4563, 126.7052], ['대구', 35.8714, 128.6014], ['대전', 36.3504, 127.3845], ['광주', 35.1595, 126.8526], ['울산', 35.5384, 129.3114], ['수원', 37.2636, 127.0286], ['강릉', 37.7519, 128.8761], ['제주', 33.4996, 126.5312]];
 
 /** 바에 놓인 알약 모두. */
 export const pills = () => document.querySelectorAll('#bar .pill');
@@ -32,7 +31,7 @@ const views = {
   github: () => github.activityPill(settings.github_days),
   pulls: () => github.pullsPill(),
   world: () => {
-    const [zone, name] = ZONES.find(([z]) => z === settings.world_zone) ?? ZONES[0];
+    const { zone, name } = chosen('world', settings);
     const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: settings.clock_24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: settings.clock_24 ? 'h23' : 'h12' }).format(new Date());
     return [time, `${name} 시각, 눌러서 다른 도시 고르기`];
   },

@@ -682,6 +682,38 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .m-keys button:disabled { opacity: .3; }
 .m-keys .m-toggle, .m-keys .m-toggle:hover:enabled { width: 46px; height: 46px; background: #fff; color: #000; }
 
+
+/* 도시 고르기 */
+#city { width: 380px; height: 560px; padding: 12px 12px 14px; flex-direction: column; }
+#city:not([hidden]) { display: flex; }
+#city .start-find { margin: 0 0 8px; }
+#city .start-find i { display: grid; }
+#city .results { flex: none; padding: 0; overflow: hidden auto; transition: height .35s var(--spring); }
+#city .results::-webkit-scrollbar { width: 4px; }
+#city .results::-webkit-scrollbar-thumb { border-radius: 2px; background: rgb(255 255 255 / .25); }
+#city .result.on { background: var(--tile-hi); }
+#city .result > i { background: var(--tile); }
+#city .result > i.tint { background: var(--accent); }
+#city .result svg { width: 16px; height: 16px; }
+.city-state { padding: 12px; text-align: center; }
+.city-globe { position: relative; flex: 1; min-height: 0; margin: 6px -12px 0; overflow: hidden; -webkit-mask: linear-gradient(transparent, #000 7% 90%, transparent); }
+.city-globe canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.city-globe canvas:active { cursor: grabbing; }
+.city-pin { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.city-pin.seen { opacity: 1; }
+.city-pin i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 0 0 1.5px #fff, 0 2px 8px rgb(0 0 0 / .5); transition: scale .4s var(--spring); }
+.city-pin::before { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; animation: ping 1.8s ease-out infinite; }
+.picked .city-pin i { scale: 1.35; }
+.picked .city-pin::before { animation-duration: .75s; }
+@keyframes ping { from { opacity: .9; scale: .3; } to { opacity: 0; scale: 1.25; } }
+.city-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 0 6px; }
+.city-now > span { min-width: 0; }
+.city-name, .city-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.city-name { font-size: 17px; line-height: 1.25; }
+.city-time { flex: none; font-size: 22px; }
+#city.flat .city-globe { visibility: hidden; }
+.calm .city-pin::before { opacity: 0; }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }

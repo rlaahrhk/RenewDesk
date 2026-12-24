@@ -1,6 +1,7 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
-import { LAYOUT, ZONES, CITIES } from './widgets.js';
+import { LAYOUT } from './widgets.js';
+import { chosen } from './places.js';
 
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
@@ -8,6 +9,7 @@ export const DEFAULTS = {
   start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
+  world_city: null, city_region: '', city_zone: null,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
   widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,
@@ -21,6 +23,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const sw = (key, title, sub = '') => ({ type: 'switch', key, title, sub });
 const seg = (key, title, options, sub = '') => ({ type: 'segment', key, title, options, sub });
 const pick = (key, title, options, sub = '') => ({ type: 'pick', key, title, options, sub });
+const city = (key, title, kind) => ({ type: 'city', key, title, kind });
 const colors = (key, title, options) => ({ type: 'colors', key, title, options });
 const range = (key, title, min, max, step, unit) => ({ type: 'range', key, title, min, max, step, unit });
 const go = (act, title, sub = '') => ({ type: 'act', act, title, sub });
@@ -54,11 +57,11 @@ export const PAGES = {
     ['날짜', [sw('clock_date', '날짜 표시'), sw('clock_month', '월도 함께 표시', '날짜를 표시할 때만 보입니다.'), sw('clock_weekday', '요일 표시')]],
   ] },
   weather: { icon: 'cloud', title: '날씨', sub: '지역, 온도 단위', groups: [
-    ['', [sw('show_weather', '날씨 표시'), pick('city', '지역', CITIES.map((c) => [c[0], c[0]])), seg('temp_unit', '온도 단위', [['C', '°C'], ['F', '°F']]), seg('weather_minutes', '새로 고침', [[15, '15분'], [30, '30분'], [60, '1시간']])]],
+    ['', [sw('show_weather', '날씨 표시'), city('city', '지역', 'weather'), seg('temp_unit', '온도 단위', [['C', '°C'], ['F', '°F']]), seg('weather_minutes', '새로 고침', [[15, '15분'], [30, '30분'], [60, '1시간']])]],
   ] },
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
-    ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), pick('world_zone', '세계 시각 도시', ZONES)]],
+    ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
     ['연결', [sw('claude', 'Claude 사용률 연결', 'Clau 앱을 쓰면 켜지 않아도 됩니다. 켜면 Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
@@ -115,12 +118,13 @@ function row(r, c, page) {
     case 'state': return toggleRow(`data-act="${r.act}"`, r.title, '', c.info[r.state]);
     case 'segment': return `<div class="row">${label(r.title, r.sub)}<span class="segment" role="radiogroup" aria-label="${r.title}">${r.options.map(([v, n], i) => `<button role="radio" aria-checked="${v === now}" data-pick="${r.key}" data-at="${i}">${n}</button>`).join('')}</span></div>`;
     case 'pick': return `<button class="row" data-view="${page}/${r.key}">${label(r.title, r.sub)}<span class="value">${optionName(r.key, now)}${icons.chevron}</span></button>`;
+    case 'city': return `<button class="row" data-city="${r.kind}">${label(r.title)}<span class="value">${esc(chosen(r.kind, c.settings).name)}${icons.chevron}</span></button>`;
     case 'colors': return `<div class="row">${label(r.title)}<span class="swatches">${r.options.map(([v, n], i) => `<button data-pick="${r.key}" data-at="${i}" title="${n}" aria-pressed="${v === now}" style="background:rgb(${c.rgb(v)})"></button>`).join('')}</span></div>`;
     case 'range': return `<label class="row stack"><span class="line">${r.title}<b class="num">${now}${r.unit}</b></span><input type="range" data-range="${r.key}" data-unit="${r.unit}" min="${r.min}" max="${r.max}" step="${r.step}" value="${now}"></label>`;
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
-    case 'version': return `<div class="row">${label('RenewDesk')}<span class="value">${c.version}</span></div>`;
+    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료 Open-Meteo, GeoNames')}<span class="value">${c.version}</span></div>`;
   }
 }
 

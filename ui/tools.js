@@ -3,7 +3,7 @@ import { icons } from './icons.js';
 import { calculate, show, reading, convert, money, dates, alarm, color } from './calc.js';
 import { score } from './query.js';
 import { toHangul, toKeys } from './hangul.js';
-import { ZONES, CITIES } from './widgets.js';
+import { named } from './places.js';
 
 const { invoke } = window.__TAURI__.core;
 let hooks;
@@ -70,20 +70,19 @@ function exchange({ value, from, to }, ctx) {
   });
 }
 
-const PLACES = [...ZONES, ['Asia/Hong_Kong', '홍콩'], ['Asia/Bangkok', '방콕'], ['Asia/Ho_Chi_Minh', '하노이'], ['Asia/Kolkata', '인도'], ['Asia/Taipei', '타이베이'], ['Europe/Berlin', '베를린'], ['Europe/Rome', '로마'], ['Europe/Madrid', '마드리드'], ['Europe/Moscow', '모스크바'], ['America/Chicago', '시카고'], ['America/Vancouver', '밴쿠버'], ['America/Sao_Paulo', '상파울루'], ['Pacific/Honolulu', '하와이'], ['Pacific/Auckland', '뉴질랜드'], ['Asia/Shanghai', '중국'], ['Asia/Tokyo', '일본'], ['Europe/London', '영국'], ['Europe/Paris', '프랑스']];
 const WEATHER = [[0, '맑음'], [1, '대체로 맑음'], [2, '구름 조금'], [3, '흐림'], [48, '안개'], [57, '이슬비'], [67, '비'], [77, '눈'], [82, '소나기'], [86, '눈'], [99, '천둥 번개']];
 
 function world(q, ctx) {
-  const place = q.match(/^(\S+)\s*(?:시간|시각|몇\s*시)$/)?.[1], zone = PLACES.find(([, n]) => n === place);
-  if (zone) {
-    const text = new Intl.DateTimeFormat('ko-KR', { timeZone: zone[0], month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date());
-    return [answer(ctx, icons.clock, text, `${zone[1]} 현재 시각`)];
+  const place = q.match(/^(\S+)\s*(?:시간|시각|몇\s*시)$/)?.[1], spot = place && named(place);
+  if (spot) {
+    const text = new Intl.DateTimeFormat('ko-KR', { timeZone: spot.zone, month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date());
+    return [answer(ctx, icons.clock, text, `${spot.name} 현재 시각`)];
   }
   const w = q.match(/^(?:(\S+)\s+)?날씨$/);
   if (!w) return [];
-  const [name, lat, lon] = CITIES.find(([n]) => n === (w[1] ?? hooks.option('city'))) ?? [];
+  const { name, lat, lon } = (w[1] ? named(w[1]) : { name: hooks.option('city'), lat: hooks.option('latitude'), lon: hooks.option('longitude') }) ?? {};
   if (!name) return [];
-  const data = later(`weather ${name}`, 10, () => json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=Asia%2FSeoul`), ctx.refresh);
+  const data = later(`weather ${lat},${lon}`, 10, () => json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=Asia%2FSeoul`), ctx.refresh);
   if (data === undefined) return [note(icons.cloud, '날씨를 불러오는 중', name)];
   if (!data) return [note(icons.cloud, '날씨를 불러오지 못했습니다', '인터넷 연결을 확인해 주세요.')];
   const sky = (code) => WEATHER.find(([max]) => code <= max)?.[1] ?? '', f = hooks.option('temp_unit') === 'F', deg = (v) => `${Math.round(f ? v * 1.8 + 32 : v)}°`, d = data.daily, now = data.current;

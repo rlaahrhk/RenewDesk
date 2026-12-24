@@ -8,6 +8,7 @@ import * as motion from './motion.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
 import * as media from './media.js';
+import * as picker from './picker.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
@@ -508,7 +509,6 @@ async function save(key, value) {
   }
   if (key === 'autostart') auto = !auto;
   else if (id) next[list] = settings[list].includes(id) ? settings[list].filter((x) => x !== id) : [...settings[list], id];
-  else if (key === 'city') [next.city, next.latitude, next.longitude] = widgets.CITIES.find(([name]) => name === value);
   else next[key] = value ?? !next[key];
   await store(next, auto);
   if (key === 'timer_sound' && !notice) invoke('timer_action', { action: 'preview', ms: 0 });
@@ -560,13 +560,20 @@ function enterBar() {
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
 const POPS = { 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
-const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); start.close(); };
+const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
   closeCards();
   closePanel(); hideMenu(); island.close(false);
   editor.open();
 }
+
+/** 도시 고르기. page는 고른 뒤 돌아갈 설정 화면. */
+function pickCity(kind, anchor, page) {
+  closePanel(); hideMenu(); island.close(false); editor.close(); start.close();
+  picker.open(kind, anchor, page && (() => openPanel(page)));
+}
+const saveCity = (kind, { name, region, lat, lon, zone }) => store({ ...settings, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon }) });
 
 async function reset() {
   if (!resetting) { resetting = true; drawPanel(); return; }
@@ -593,7 +600,8 @@ document.addEventListener('click', (e) => {
   for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
+  if (!e.composedPath().some((n) => n.matches?.('#city, #weather, #w-world, [data-city]'))) picker.close();
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -605,9 +613,10 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.reset != null) reset();
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
-  else if (t.id === 'weather') showMenu(t, widgets.CITIES.map((c) => [c[0], () => save('city', c[0]), c[0] === settings.city]));
+  else if (t.id === 'weather') pickCity('weather', t);
   else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
-  else if (t.id === 'w-world') showMenu(t, widgets.ZONES.map(([zone, name]) => [name, () => save('world_zone', zone), zone === settings.world_zone]));
+  else if (t.id === 'w-world') pickCity('world', t);
+  else if (t.dataset.city) pickCity(t.dataset.city, $('#status'), view);
 });
 
 /* ---------- 시작 ---------- */
@@ -616,6 +625,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 github.setup({ changed: moved, top: isTop });
 media.setup({ changed: moved, top: isTop });
+picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
 start.setup({
@@ -631,6 +641,7 @@ tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: conf
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
+$('#city .start-find i').innerHTML = icons.search;
 await Promise.all([
   listen('apps', (e) => { apps = e.payload; drawApps(); }),
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
