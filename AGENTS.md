@@ -23,7 +23,7 @@ ui/
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
-├─ editor.js     # 위젯 편집 화면: 끌기, 빼기, 넣기
+├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
 ├─ query.js, hangul.js  # 타이머 명령 해석, 검색 순위, 한영 변환
 └─ style.css     # 모양과 모핑 애니메이션
