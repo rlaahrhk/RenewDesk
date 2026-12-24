@@ -7,13 +7,17 @@ src-tauri/src/
 ├─ overlay.rs    # 창 배치, 클릭 통과, 전체 화면·앱·색 감시
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
-├─ switcher.rs   # Alt+Tab 키 후크, 창 미리보기 생성
+├─ switcher.rs   # Alt+Tab·Alt+Space 키 후크, 창 미리보기 생성
+├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
+├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
 └─ settings.rs   # 설정 파일, 자동 실행
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
+├─ island.js     # 가운데 알약: 시계·검색·타이머
+├─ query.js      # 타이머 명령 해석, 검색 순위
 ├─ switcher.js   # 창 전환기 선택·검색·배치
 ├─ hangul.js     # 영문 자판 글쇠 ↔ 한글 변환
 ├─ icons.js      # 직접 그린 SVG 아이콘
@@ -25,6 +29,8 @@ ui/
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - ui 클릭 영역 → `set_hits` → overlay.rs 클릭 통과 전환
+- Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
+- 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
 
 ### Dependencies
@@ -32,6 +38,7 @@ ui/
 - windows: Win32·WinRT 호출
 - windows-registry: 테마·강조색·자동 실행
 - Open-Meteo: 날씨
+- Google: 웹 검색(기본 브라우저로 열기)
 
 ### Decisions & Constraints
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
@@ -41,4 +48,6 @@ ui/
 - 강조 표시는 `--accent` 계열 변수만 사용
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
+- AppBar 요청은 taskbar.rs `request`로만 호출(트레이 창이 가로채지 않게)
+- 원래 작업 표시줄은 `main_taskbar`로만 찾기
 - 날짜·시간은 `Asia/Seoul` 고정
