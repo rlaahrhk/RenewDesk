@@ -3,7 +3,7 @@ import { icons } from './icons.js';
 import { typing } from './island.js';
 import { globe } from './globe.js';
 import { morph, say } from './motion.js';
-import { chosen, far, join, near, popular } from './places.js';
+import { chosen, far, join, loadDongs, near, popular } from './places.js';
 import { popover } from './popover.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -20,7 +20,7 @@ const timeAt = (zone) => { const h24 = hooks.settings().clock_24; return new Int
 const dayAt = (zone) => new Intl.DateTimeFormat('ko-KR', { timeZone: zone, month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
 
 function drawList() {
-  const now = chosen(kind, hooks.settings()), on = (p) => p.name === now.name && Math.abs(p.lat - now.lat) < .15;
+  const now = chosen(kind, hooks.settings()), on = (p) => p.name === now.name && Math.abs(p.lat - now.lat) < .02;
   morph(list, items.map((p, i) => `<button class="result ${i === at ? 'on' : ''}" data-id="${i}" role="option" aria-selected="${i === at}"><i class="${on(p) ? 'tint' : ''}">${on(p) ? icons.check : icons.pin}</i>
     <span><b>${esc(p.name)}</b><span class="sub">${esc(p.region)}</span></span>${kind === 'world' ? `<span class="dim num">${timeAt(p.zone)}</span>` : ''}</button>`).join('')
     + (state ? `<p class="sub city-state" role="status">${state}</p>` : ''));
@@ -59,9 +59,9 @@ function update() {
       if (mine !== round || !card.opened()) return;
       const had = items.length;
       items = join(close, more);
-      state = failed ? '인터넷에 연결할 수 없어 저장된 도시만 보여 줍니다.' : items.length ? '' : '찾는 도시가 없습니다. 영어 이름으로도 찾아보세요.';
+      state = failed ? '인터넷에 연결할 수 없어 저장된 곳만 보여 줍니다.' : items.length ? '' : '찾는 곳이 없습니다. 다른 이름으로도 찾아보세요.';
       drawList(); if (!had) show(items[0]);
-    }, 250);
+    }, 350);
   }
   if (!q) at = Math.max(0, items.findIndex((p) => p.name === chosen(kind, hooks.settings()).name));
   else at = 0;
@@ -100,9 +100,10 @@ export async function open(next, anchor, then = null) {
   if (card.opened()) { const again = kind === next; close(again); if (again) return; }
   kind = next; back = then;
   input.value = '';
-  input.placeholder = kind === 'world' ? '세계 시각 도시 검색' : '날씨 지역 검색';
+  input.placeholder = kind === 'world' ? '세계 시각 도시 검색' : '도시나 동네 검색 (예: 역삼동)';
   root.setAttribute('aria-label', kind === 'world' ? '세계 시각 도시' : '날씨 지역');
   update();
+  loadDongs().then(() => { if (card.opened() && input.value) update(); });
   card.toggle(anchor);
   start();
   const now = chosen(kind, hooks.settings());

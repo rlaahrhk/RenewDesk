@@ -124,7 +124,7 @@ function row(r, c, page) {
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
-    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료 Open-Meteo, GeoNames')}<span class="value">${c.version}</span></div>`;
+    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0)')}<span class="value">${c.version}</span></div>`;
   }
 }
 

@@ -1,4 +1,5 @@
-// 도시 자료와 도시 찾기. 자주 찾는 곳은 여기서 바로 찾고, 나머지는 Open-Meteo 지역 검색에 묻는다.
+// 도시·동네 자료와 찾기. 도시는 여기서, 전국 행정동은 dong.js에서 바로 찾고, 나머지는 온라인 지역 검색(Open-Meteo, OpenStreetMap)에 묻는다.
+import { toHangul } from './hangul.js';
 import { score } from './query.js';
 
 // 시간대|나라|이름(=별명),위도,경도;… 같은 시간대에서는 맨 앞이 대표 도시다.
@@ -104,13 +105,54 @@ export function chosen(kind, s) {
   return s.world_city ?? PLACES.find((p) => p.zone === s.world_zone) ?? PLACES[0];
 }
 
-export function near(query) {
+/* ---------- 동네 ---------- */
+const SHORT = [[/^(서울|부산|대구|인천|대전|울산)광역시|^서울특별시/, (m) => m.slice(0, 2)], [/^세종특별자치시 세종시/, () => '세종'], [/^전남광주통합특별시/, () => '전남광주'], [/^(강원|전북|제주)특별자치도/, (m) => m.slice(0, 2)], [/^(경상|전라|충청)([남북])도/, (m) => m[0] + m[2]], [/^경기도/, () => '경기'], [/시(?=[가-힣]+구$)/, () => '시 ']];
+const shorten = (region) => SHORT.reduce((s, [re, to]) => s.replace(re, to), region);
+let dongs = [];
+/** 동네 자료는 도시를 고를 때 한 번만 읽는다. 시·군·구는 속한 동네의 가운데로 둔다. */
+export const loadDongs = () => (loadDongs.once ??= import('./dong.js').then(({ default: text }) => {
+  dongs = text.split('\n').flatMap((line) => {
+    const [full, list] = line.split('|'), region = shorten(full);
+    const all = list.split(';').map((d) => { const [name, lat, lon] = d.split(','); return { name, region, full, plain: plain(name), lat: +lat, lon: +lon, zone: 'Asia/Seoul' }; });
+    const cut = region.lastIndexOf(' '), own = region.slice(cut + 1), mean = (k) => +(all.reduce((s, d) => s + d[k], 0) / all.length).toFixed(3);
+    return cut < 0 ? all : [{ name: own, region: region.slice(0, cut), full, plain: own, lat: mean('lat'), lon: mean('lon'), zone: 'Asia/Seoul' }, ...all];
+  });
+}));
+/** '역삼1동'은 '역삼동'으로도, '종로1.2.3.4가동'은 '종로가동'으로도 찾는다. */
+const plain = (name) => name.replace(/제?[\d.·,]+(?=[동가])/g, '');
+
+/** '강남 역삼동'처럼 지역을 앞에 붙여도 된다. 가장 뒤 낱말이 동네 이름이다. */
+export function hood(query) {
+  const typed = /[가-힣]/.test(query) ? query : toHangul(query);
+  // 조합 중인 마지막 낱자는 아직 없는 글자로 본다.
+  const words = typed.replace(/[ㄱ-ㅎㅏ-ㅣ]+$/, '').trim().split(/\s+/), name = words.pop();
+  if (!name || !/^[가-힣]/.test(name)) return [];
+  const rank = (d) => (d.name === name || d.plain === name ? 0 : d.name.startsWith(name) || d.plain.startsWith(name) ? 1 : name.length > 1 && d.name.includes(name) ? 3 : -1);
+  return dongs.map((d) => [rank(d), d]).filter(([r, d]) => r >= 0 && words.every((w) => d.region.includes(w) || d.full.includes(w)))
+    .sort((a, b) => a[0] - b[0] || a[1].name.length - b[1].name.length).map(([, d]) => d);
+}
+
+function cities(query) {
   const q = query.trim().replace(/(특별시|광역시|시)$/, (end, _, at) => (at > 1 ? '' : end));
   const best = (p) => Math.min(...[p.name, ...p.also].map((n) => score(n, q)).filter((s) => s >= 0), score(p.region, q) >= 0 ? 5000 : Infinity);
-  return PLACES.map((p) => [best(p), p]).filter(([s]) => s < Infinity).sort((a, b) => a[0] - b[0]).map(([, p]) => p);
+  return PLACES.map((p) => [best(p), p]).filter(([s]) => s < Infinity).sort((a, b) => a[0] - b[0]);
+}
+/** 앞이 맞는 도시, 동네, 가운데가 맞는 도시 차례로 보인다. */
+export function near(query) {
+  const found = cities(query), of = (test) => found.filter(([s]) => test(s)).map(([, p]) => p);
+  return [...of((s) => s < 1000), ...hood(query), ...of((s) => s >= 1000)].slice(0, 40);
 }
 
 const asked = new Map();
+/** 법정동(익선동, 백현동 등)과 리는 OpenStreetMap에서 찾는다. */
+async function askHood(q) {
+  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&bbox=124,33,132,39&osm_tag=place&osm_tag=boundary`);
+  if (!res.ok) throw new Error(res.status);
+  const last = q.split(/\s+/).pop();
+  return ((await res.json()).features ?? []).filter(({ properties: p }) => p.countrycode === 'KR' && p.name?.includes(last)).map(({ properties: p, geometry }) => ({
+    name: p.name, region: shorten([...new Set([p.state, p.city ?? p.county, p.district])].filter((v) => v && v !== p.name).join(' ')), lat: geometry.coordinates[1], lon: geometry.coordinates[0], zone: 'Asia/Seoul',
+  }));
+}
 async function ask(name) {
   const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=10&language=ko`);
   if (!res.ok) throw new Error(res.status);
@@ -121,16 +163,25 @@ export function far(query) {
   const q = query.trim();
   if (!asked.has(q)) {
     // 국내 도시는 '수원시'처럼 행정 이름이라야 나오는 곳이 많다.
+    // 동·읍·면·리로 끝나면 우리나라 동네로 보고, 이름이 같은 북한 지명은 뺀다.
+    const local = /[가-힣][동읍면리구]$/.test(q);
     const names = /[가-힣]$/.test(q) && !/[시군구읍면동]$/.test(q) ? [q, `${q}시`, `${q}군`] : [q];
-    const found = Promise.all(names.map(ask)).then((lists) => lists.flat()
-      .filter((r) => /^(PPL|ADM)/.test(r.feature_code) && r.timezone)
+    const world = Promise.all(names.map(ask)).then((lists) => lists.flat()
+      .filter((r) => /^(PPL|ADM)/.test(r.feature_code) && r.timezone && (!local || r.country_code === 'KR'))
       .sort((a, b) => (b.population ?? 0) - (a.population ?? 0))
       .map((r) => ({ name: r.name, region: [r.admin1 === r.name ? '' : r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude, zone: r.timezone })));
+    // 한쪽 서비스가 멈춰도 다른 쪽 결과는 보여 준다.
+    const found = Promise.allSettled([/[가-힣]/.test(q) ? askHood(q) : Promise.resolve([]), world]).then((both) => {
+      if (both.some((r) => r.status === 'rejected')) asked.delete(q);
+      if (both.every((r) => r.status === 'rejected')) throw both[0].reason;
+      return both.flatMap((r) => r.value ?? []);
+    });
     asked.set(q, found);
     found.catch(() => asked.delete(q));
   }
   return asked.get(q);
 }
-const same = (a, b) => Math.abs(a.lat - b.lat) < .15 && Math.abs(a.lon - b.lon) < .15;
+const base = (p) => plain(p.name).replace(/[시군]$/, '');
+const same = (a, b) => { const far = Math.max(Math.abs(a.lat - b.lat), Math.abs(a.lon - b.lon)); return far < .005 || (far < (/[동읍면리가]$/.test(a.name) ? .03 : .15) && base(a) === base(b)); };
 /** 이미 있는 도시와 겹치는 온라인 결과는 뺀다. */
 export const join = (close, more) => more.reduce((out, p) => (out.some((o) => same(o, p)) ? out : [...out, p]), close);
