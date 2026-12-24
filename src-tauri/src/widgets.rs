@@ -16,15 +16,23 @@ use windows::Win32::System::Threading::{GetSystemTimes, CREATE_NO_WINDOW};
 #[derive(Clone, Serialize, PartialEq, Debug)]
 pub struct Limit {
     percent: f64,
+    /// 한도의 기간(분). 5시간은 300, 주간은 10080
+    minutes: u64,
     /// 다시 채워지는 때(초 단위 UNIX 시각)
     resets_at: u64,
 }
 
+#[derive(Clone, Serialize, PartialEq, Default, Debug)]
+pub struct Ai {
+    plan: Option<String>,
+    /// 기간이 짧은 한도부터
+    limits: Vec<Limit>,
+}
+
 #[derive(Clone, Serialize, PartialEq, Default)]
 pub struct Widgets {
-    claude: Option<Limit>,
-    claude_week: Option<Limit>,
-    codex: Option<Limit>,
+    claude: Ai,
+    codex: Ai,
     /// 오래된 날부터 오늘까지 7일
     github: Option<Vec<u32>>,
 }
@@ -67,8 +75,8 @@ fn memory() -> (u32, f64) {
 /* ---------- Claude·Codex ---------- */
 
 /// 이미 다시 채워진 기록은 지금 값이 아니므로 버린다.
-fn limit(v: &Value, percent: &str, now: u64) -> Option<Limit> {
-    let l = Limit { percent: v.get(percent)?.as_f64()?, resets_at: v.get("resets_at")?.as_f64()? as u64 };
+fn limit(v: &Value, percent: &str, minutes: u64, now: u64) -> Option<Limit> {
+    let l = Limit { percent: v.get(percent)?.as_f64()?, minutes, resets_at: v.get("resets_at")?.as_f64()? as u64 };
     (l.resets_at > now).then_some(l)
 }
 
@@ -88,8 +96,18 @@ fn read_tail(path: &Path, max: u64) -> Option<String> {
     Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
+fn codex_limits(found: &Value, now: u64) -> Ai {
+    let one = |name: &str, usual: u64| {
+        let v = found.get(name)?;
+        limit(v, "used_percent", v.get("window_minutes").and_then(Value::as_u64).unwrap_or(usual), now)
+    };
+    let mut limits: Vec<Limit> = [one("primary", 300), one("secondary", 10080)].into_iter().flatten().collect();
+    limits.sort_by_key(|l| l.minutes);
+    Ai { plan: found.get("plan_type").and_then(Value::as_str).map(str::to_string), limits }
+}
+
 /// 최근 Codex 세션 기록에서 마지막 사용률을 찾는다. 대화 내용은 쓰지 않는다.
-fn codex(now: u64) -> Option<Limit> {
+fn codex(now: u64) -> Ai {
     let mut files = Vec::new();
     let mut folders = vec![home(r".codex\sessions")];
     while let Some(dir) = folders.pop() {
@@ -103,8 +121,8 @@ fn codex(now: u64) -> Option<Limit> {
         }
     }
     files.sort();
-    let found = files.iter().rev().take(5).find_map(|(_, p)| last_rate_limits(&read_tail(p, 1 << 20)?))?;
-    limit(found.get("primary")?, "used_percent", now)
+    let found = files.iter().rev().take(5).find_map(|(_, p)| last_rate_limits(&read_tail(p, 1 << 20)?));
+    found.map(|f| codex_limits(&f, now)).unwrap_or_default()
 }
 
 fn claude_file() -> PathBuf {
@@ -122,24 +140,25 @@ fn utc_seconds(s: &str) -> Option<u64> {
 }
 
 /// Clau 앱이 남기는 사용률 기록에서 한도 하나를 찾는다.
-fn clau_limit(saved: &Value, kind: &str, now: u64) -> Option<Limit> {
+fn clau_limit(saved: &Value, kind: &str, minutes: u64, now: u64) -> Option<Limit> {
     let l = saved.get("limits")?.as_array()?.iter().find(|l| l.get("kind").is_some_and(|k| k == kind))?;
-    let found = Limit { percent: l.get("percentUsed")?.as_f64()?, resets_at: utc_seconds(l.get("resetsAt")?.as_str()?)? };
+    let found = Limit { percent: l.get("percentUsed")?.as_f64()?, minutes, resets_at: utc_seconds(l.get("resetsAt")?.as_str()?)? };
     (found.resets_at > now).then_some(found)
 }
 
 /// Clau 기록을 먼저 쓰고, 없으면 상태 표시줄에서 받은 값을 쓴다.
-fn claude(now: u64) -> (Option<Limit>, Option<Limit>) {
+fn claude(now: u64) -> Ai {
+    const KINDS: [(&str, u64); 2] = [("five_hour", 300), ("seven_day", 10080)];
     let clau = fs::read_to_string(home(r".claude\clau\usage.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
     if let Some(v) = clau {
-        let found = (clau_limit(&v, "five_hour", now), clau_limit(&v, "seven_day", now));
-        if found.0.is_some() || found.1.is_some() {
-            return found;
+        let limits: Vec<Limit> = KINDS.iter().filter_map(|(kind, minutes)| clau_limit(&v, kind, *minutes, now)).collect();
+        if !limits.is_empty() {
+            return Ai { plan: None, limits };
         }
     }
     let saved = fs::read_to_string(claude_file()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
-    let get = |name: &str| limit(saved.as_ref()?.get(name)?, "used_percentage", now);
-    (get("five_hour"), get("seven_day"))
+    let limits = KINDS.iter().filter_map(|(kind, minutes)| limit(saved.as_ref()?.get(kind)?, "used_percentage", *minutes, now)).collect();
+    Ai { plan: None, limits }
 }
 
 /// Claude Code가 상태 표시줄 명령으로 부를 때 실행된다. 사용률만 저장하고 나머지는 버린다.
@@ -268,8 +287,8 @@ pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut asked: Option<Instant> = None;
         loop {
-            let ((five, week), codex) = (claude(now()), codex(now()));
-            update(&app, |w| (w.claude, w.claude_week, w.codex) = (five, week, codex));
+            let (claude, codex) = (claude(now()), codex(now()));
+            update(&app, |w| (w.claude, w.codex) = (claude, codex));
             if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(600)) {
                 asked = Some(Instant::now());
                 // 잠깐 끊긴 경우에는 마지막 값을 유지한다.
@@ -295,8 +314,16 @@ mod tests {
         let line = |p: u32| format!(r#"{{"payload":{{"rate_limits":{{"primary":{{"used_percent":{p}.0,"resets_at":500}}}}}}}}"#);
         let text = format!("잘린 앞부분\n{}\n{}\n{{\"payload\":{{}}}}", line(3), line(7));
         let found = last_rate_limits(&text).unwrap();
-        assert_eq!(limit(&found["primary"], "used_percent", 499), Some(Limit { percent: 7.0, resets_at: 500 }));
-        assert_eq!(limit(&found["primary"], "used_percent", 500), None);
+        assert_eq!(limit(&found["primary"], "used_percent", 300, 499), Some(Limit { percent: 7.0, minutes: 300, resets_at: 500 }));
+        assert_eq!(limit(&found["primary"], "used_percent", 300, 500), None);
+    }
+    #[test]
+    fn codex_limits_follow_the_plan() {
+        let free = json!({ "primary": { "used_percent": 3.0, "window_minutes": 43200, "resets_at": 500 }, "secondary": null, "plan_type": "free" });
+        let found = codex_limits(&free, 0);
+        assert_eq!((found.plan.as_deref(), found.limits.len(), found.limits[0].minutes), (Some("free"), 1, 43200));
+        let plus = json!({ "primary": { "used_percent": 1, "window_minutes": 10080, "resets_at": 500 }, "secondary": { "used_percent": 2, "window_minutes": 300, "resets_at": 500 } });
+        assert_eq!(codex_limits(&plus, 0).limits.iter().map(|l| l.minutes).collect::<Vec<_>>(), [300, 10080]);
     }
     #[test]
     fn clau_record_is_read_until_reset() {
@@ -305,14 +332,14 @@ mod tests {
         assert_eq!(utc_seconds("내일"), None);
         let v = json!({ "at": 1, "limits": [{ "kind": "five_hour", "percentUsed": 44, "resetsAt": "2026-12-24T13:30:00.000Z" }] });
         let reset = 1_798_119_000;
-        assert_eq!(clau_limit(&v, "five_hour", reset - 1), Some(Limit { percent: 44.0, resets_at: reset }));
-        assert_eq!(clau_limit(&v, "five_hour", reset), None);
-        assert_eq!(clau_limit(&v, "seven_day", 0), None);
+        assert_eq!(clau_limit(&v, "five_hour", 300, reset - 1), Some(Limit { percent: 44.0, minutes: 300, resets_at: reset }));
+        assert_eq!(clau_limit(&v, "five_hour", 300, reset), None);
+        assert_eq!(clau_limit(&v, "seven_day", 10080, 0), None);
     }
     #[test]
     #[ignore = "이 컴퓨터의 실제 기록을 읽는다"]
     fn real_claude_usage() {
-        println!("{:?}", claude(now()));
+        println!("{:?} {:?}", claude(now()), codex(now()));
     }
     #[test]
     fn claude_settings_keep_everything_else() {

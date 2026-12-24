@@ -1,5 +1,6 @@
 // 바 양쪽의 작은 위젯. 자료가 없거나 숨긴 위젯은 자리도 차지하지 않는다.
 import { icons } from './icons.js';
+import * as ai from './ai.js';
 import { fit, glide, morph, roll } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
@@ -21,24 +22,10 @@ function line(values) {
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${points}"/></svg>`;
 }
 
-function ring(icon, limit) {
-  const p = Math.round(limit.percent), r = 6.5, around = 2 * Math.PI * r;
-  return `${icon}<svg class="ring" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${r}"/><circle class="used" cx="9" cy="9" r="${r}" stroke-dasharray="${(around * Math.min(100, p)) / 100} ${around}"/></svg><b class="num">${p}%</b>`;
-}
-
-const when = (s) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(s * 1000));
-
 const views = {
   memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리'],
   cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
-  ai: () => {
-    const { claude, claude_week: week, codex } = data;
-    // 5시간 한도가 막 초기화돼 새 기록이 없으면 주간 한도를 보여 준다.
-    const shown = claude ?? week;
-    if (!shown && !codex) return null;
-    const tips = [claude && `Claude 5시간 한도 ${Math.round(claude.percent)}% 사용, ${when(claude.resets_at)}에 초기화`, week && `Claude 주간 한도 ${Math.round(week.percent)}% 사용`, codex && `Codex 한도 ${Math.round(codex.percent)}% 사용, ${when(codex.resets_at)}에 초기화`];
-    return [(shown ? ring(icons.claude, shown) : '') + (codex ? ring(icons.codex, codex) : ''), tips.filter(Boolean).join('\n')];
-  },
+  ai: () => ai.pill(data),
   github: () => {
     const days = data.github;
     if (!days) return null;
@@ -72,7 +59,7 @@ function place(layout) {
     const box = $(`.side.${side}`), now = layout[side].map((id) => `w-${id}`);
     if ([...box.children].map((e) => e.id).join() === now.join()) continue;
     box.replaceChildren(...now.map((id) => {
-      const e = document.getElementById(id) ?? document.createElement(id === 'w-world' ? 'button' : 'div');
+      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai'].includes(id) ? 'button' : 'div');
       if (!e.id) { Object.assign(e, { id, className: 'pill hit widget', hidden: true }); delete last[id.slice(2)]; }
       return e;
     }));

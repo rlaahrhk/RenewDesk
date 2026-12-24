@@ -5,6 +5,7 @@ import * as widgets from './widgets.js';
 import * as config from './settings.js';
 import * as editor from './editor.js';
 import * as motion from './motion.js';
+import * as ai from './ai.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -297,7 +298,7 @@ function redraw(body) {
 const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' ? 1 : v.includes('/') ? 3 : 2);
 
 async function openPanel(next = 'main') {
-  editor.close();
+  closeCards();
   island.close(false);
   hideMenu();
   view = next; notice = ''; resetting = false; drawPanel.view = null;
@@ -393,7 +394,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
 
 /* ---------- 메뉴 ---------- */
 function showMenu(anchor, items) {
-  editor.close();
+  closeCards();
   const m = $('#menu');
   m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
   m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
@@ -504,7 +505,10 @@ function enterBar() {
   pills.forEach((e, i) => motion.rise(e, Math.abs(i - middle) * 45, isTop() ? -30 : 30));
 }
 
+const closeCards = () => { editor.close(); ai.close(); };
+
 function openEditor() {
+  ai.close();
   closePanel(); hideMenu(); island.close(false);
   editor.open();
 }
@@ -530,7 +534,8 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
-  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world');
+  if (!e.target.closest('#ai, #w-ai')) ai.close();
+  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -542,14 +547,16 @@ document.addEventListener('click', (e) => {
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
   else if (t.id === 'weather') showMenu(t, widgets.CITIES.map((c) => [c[0], () => save('city', c[0]), c[0] === settings.city]));
+  else if (t.id === 'w-ai') { closePanel(); editor.close(); ai.toggle(t); }
   else if (t.id === 'w-world') showMenu(t, widgets.ZONES.map(([zone, name]) => [name, () => save('world_zone', zone), zone === settings.world_zone]));
 });
 
 /* ---------- 시작 ---------- */
 motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
+ai.setup({ changed: moved, top: isTop });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
-switcher.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
-island.setup({ opened: () => { editor.close(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
+switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
+island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
@@ -557,7 +564,7 @@ await Promise.all([
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('glass', (e) => setGlass(e.payload)),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); editor.close(); }),
+  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); closeCards(); }),
   listen('search', () => island.openSearch()),
   listen('timer', (e) => island.setTimer(e.payload)),
   listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
