@@ -7,7 +7,7 @@ import { chosen } from './places.js';
 export const DEFAULTS = {
   blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
   start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
-  show_start: true, show_apps: true, show_dots: true, app_icon: 24,
+  show_start: true, show_apps: true, show_dots: true, app_icon: 24, app_preview: true, preview_peek: true,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   world_city: null, city_region: '', city_zone: null,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
@@ -43,6 +43,7 @@ export const PAGES = {
     ['바', [seg('position', '위치', [['bottom', '아래'], ['top', '위']]), sw('hide_on_fullscreen', '전체 화면에서 숨기기', '게임이나 영상을 볼 때 가립니다.')]],
     ['작업 표시줄', [sw('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.'), go('peek', '10초 동안 원래 작업 표시줄 보기')]],
     ['앱 목록', [sw('show_apps', '앱 목록 표시'), sw('show_start', '시작 단추 표시'), sw('show_dots', '실행 중 표시'), seg('app_icon', '아이콘 크기', [[20, '작게'], [24, '보통'], [28, '크게']])]],
+    ['창 미리보기', [sw('app_preview', '아이콘에 커서를 올리면 표시', '열려 있는 창을 보고 고르거나 닫습니다.'), sw('preview_peek', '고른 창 비춰 보기', '미리보기에 커서를 두면 다른 창을 잠깐 투명하게 합니다.')]],
   ] },
   call: { icon: 'phone', title: '통화', sub: '통화 중 왼쪽 구석 알약', groups: [
     ['', [sw('show_call', '통화 알약 표시', 'Discord, Zoom, Teams 등에서 통화하는 동안 나옵니다. 누르면 참가자와 장치를 볼 수 있고, 단추는 각 앱의 음소거를 그대로 씁니다.')]],

@@ -14,6 +14,7 @@ import * as start from './start.js';
 import * as notices from './notices.js';
 import * as tools from './tools.js';
 import * as call from './call.js';
+import * as preview from './preview.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -205,7 +206,9 @@ function placeApps(box) {
       b.dataset.app = a.id;
       b.innerHTML = a.icon ? `<img src="${a.icon}" alt="" draggable="false">` : `<b>${esc(a.name[0])}</b>`;
     }
-    b.title = a.name;
+    // 미리보기가 뜨는 앱에는 이름표가 겹치지 않게 한다.
+    b.title = a.windows.length && settings?.app_preview ? '' : a.name;
+    b.setAttribute('aria-label', a.name);
     b.className = `app ${a.windows.length ? 'running' : ''} ${a.active ? 'active' : ''}`;
     if (box.children[i + 1] !== b) box.insertBefore(b, box.children[i + 1] ?? null);
   });
@@ -330,6 +333,7 @@ function redraw(body) {
 const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || v === 'alerts' || devices.has(v) ? 1 : v.includes('/') ? 3 : 2);
 
 async function openPanel(next = 'main') {
+  preview.close();
   closeCards();
   island.close(false);
   hideMenu();
@@ -432,6 +436,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
 
 /* ---------- 메뉴 ---------- */
 function showMenu(anchor, items, keep) {
+  preview.close();
   if (!keep) closeCards();
   const m = $('#menu');
   // 블러는 창 뒤만 흐리므로, 시작 화면 위에 겹치는 메뉴는 비치지 않게 한다.
@@ -561,7 +566,7 @@ function enterBar() {
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
 const POPS = { 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
-const closeCards = () => { editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
+const closeCards = () => { preview.close(); editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
   closeCards();
@@ -604,7 +609,7 @@ document.addEventListener('click', (e) => {
   if (!e.composedPath().some((n) => n.matches?.('#city, #weather, #w-world, [data-city]'))) picker.close();
   const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
   if (!t) return;
-  if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
+  if (t.dataset.app) { preview.close(); motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
   else if (t.dataset.act) { if (t.dataset.act === 'start') motion.bounce(t.firstElementChild); act(t.dataset.act); }
   else if (t.dataset.dev) devices.click(t);
@@ -638,6 +643,7 @@ switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
 call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
+preview.setup({ apps: () => apps, ready: () => !open && $('#menu').hidden && $('#switcher').hidden && $('#start').hidden && $('#editor').hidden, option: (key) => settings?.[key], changed: moved, calm: calmNow });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
@@ -647,7 +653,7 @@ $('#city .start-find i').innerHTML = icons.search;
 const heard = new Set();
 const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); });
 await Promise.all([
-  on('apps', (e) => { apps = e.payload; drawApps(); }),
+  on('apps', (e) => { apps = e.payload; preview.remember(apps); drawApps(); }),
   on('tint', (e) => { tint = e.payload; paintTint(); }),
   on('glass', (e) => setGlass(e.payload)),
   on('accent', (e) => paintAccent(e.payload)),
@@ -679,6 +685,7 @@ await Promise.all([
 const first = await invoke('ready');
 ({ autostart, defaults, version } = first);
 if (!heard.has('apps')) apps = first.apps;
+preview.remember(apps);
 if (!heard.has('tray')) tray = first.tray;
 if (!heard.has('buds')) buds = first.buds;
 settings = { ...config.DEFAULTS, ...first.settings };

@@ -764,3 +764,21 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
   #island.ringing, #timer-icon { animation: none !important; }
   #island.ringing { background: var(--accent) !important; }
 }
+
+/* 앱 창 미리보기. 카드 크기는 preview.js의 CARD와 맞춘다. */
+#preview {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-radius: 20px; max-height: calc(100vh - 70px); overflow: hidden auto;
+  transition: opacity .16s, translate .3s var(--spring), scale .3s var(--spring), left .28s cubic-bezier(.2, .9, .3, 1), width .28s cubic-bezier(.2, .9, .3, 1);
+}
+#preview:not(.open) { pointer-events: none; }
+.peek { width: 212px; height: 158px; padding: 6px; border-radius: 14px; transition: background .2s; }
+.peek:hover { background: var(--tile-hi); }
+.peek-head { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 0 4px 3px; }
+.peek-head img { width: 16px; height: 16px; flex: none; }
+.peek-head b { flex: 1; min-width: 0; font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.peek-head .x { width: 22px; height: 22px; flex: none; border-radius: 7px; font-size: 10px; opacity: 0; transition: opacity .15s, background .15s; }
+.peek:hover .x { opacity: 1; }
+.peek-head .x:hover { background: #c42b1c; color: #fff; }
+.peek .shot { width: 200px; height: 120px; grid-template: 100% / 100%; }
+.peek .thumb { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 8px; }
+.peek.min .thumb { opacity: .55; }

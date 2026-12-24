@@ -13,6 +13,7 @@ mod media;
 mod network;
 mod notify;
 mod overlay;
+mod preview;
 mod settings;
 mod sound;
 mod start;
@@ -156,6 +157,25 @@ fn open_windows() -> Vec<apps::OpenWindow> {
 }
 
 #[tauri::command(async)]
+fn app_windows(id: String) -> Vec<apps::OpenWindow> {
+    system::com();
+    apps::windows_of(&id)
+}
+
+#[tauri::command(async)]
+fn window_shot(hwnd: isize) -> Option<String> {
+    preview::shot(hwnd)
+}
+
+/// 0이면 비추기를 끝낸다.
+#[tauri::command(async)]
+fn peek_window(app: AppHandle, hwnd: isize) {
+    if let Some(bar) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+        preview::peek(hwnd, windows::Win32::Foundation::HWND(bar.0));
+    }
+}
+
+#[tauri::command(async)]
 fn start_pins() -> Result<Vec<String>, String> {
     system::com();
     start::pins()
@@ -292,6 +312,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
 
 /// 끝내기 전에 Windows를 원래대로 되돌린다.
 fn cleanup(app: &AppHandle) {
+    preview::end();
     overlay::stop();
     std::thread::sleep(std::time::Duration::from_millis(50));
     if let Some(h) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
@@ -352,7 +373,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

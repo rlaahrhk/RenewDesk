@@ -367,18 +367,28 @@ pub fn open_windows() -> Vec<OpenWindow> {
     all.into_iter()
         .filter_map(|h| {
             let hwnd = h.0 as isize;
-            let app = apps.iter().find(|a| a.windows.contains(&hwnd))?;
-            let mut buf = [0u16; 512];
-            let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
-            Some(OpenWindow {
-                hwnd,
-                title: String::from_utf16_lossy(&buf[..n]),
-                app: app.name.clone(),
-                icon: app.icon.clone(),
-                minimized: unsafe { IsIconic(h) }.as_bool(),
-            })
+            apps.iter().find(|a| a.windows.contains(&hwnd)).map(|a| describe_open(a, hwnd))
         })
         .collect()
+}
+
+fn describe_open(app: &App, hwnd: isize) -> OpenWindow {
+    let h = HWND(hwnd as *mut _);
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(h, &mut buf) } as usize;
+    OpenWindow {
+        hwnd,
+        title: String::from_utf16_lossy(&buf[..n]),
+        app: app.name.clone(),
+        icon: app.icon.clone(),
+        minimized: unsafe { IsIconic(h) }.as_bool(),
+    }
+}
+
+/// 바에 있는 앱 하나의 창. 방금 닫힌 창은 뺀다.
+pub fn windows_of(id: &str) -> Vec<OpenWindow> {
+    let Some(app) = find(id) else { return Vec::new() };
+    app.windows.iter().filter(|h| unsafe { IsWindow(Some(HWND(**h as *mut _))) }.as_bool()).map(|h| describe_open(&app, *h)).collect()
 }
 
 #[derive(Clone, Serialize)]
