@@ -5,6 +5,7 @@
 src-tauri/src/
 ├─ main.rs       # 진입점, 화면에서 부르는 명령, 복구 프로세스
 ├─ overlay.rs    # 창 배치, 클릭 통과, 전체 화면·앱·색 감시
+├─ glass.rs      # 알약 뒤 배경 블러(Windows 합성)
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub 자료, Claude Code 연결
@@ -38,6 +39,7 @@ ui/
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Claude Code 상태 표시줄 → `--claude-status(-pass)` → claude.json → 위젯
 - Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
+- 알약 자리·모양 → `set_glass` → glass.rs → 웹 화면 아래 블러
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
 
 ### Dependencies
@@ -56,6 +58,7 @@ ui/
 - 강조 표시는 `--accent` 계열 변수만 사용
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
+- 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
 - AppBar 요청은 taskbar.rs `request`로만 호출(트레이 창이 가로채지 않게)
 - 원래 작업 표시줄은 `main_taskbar`로만 찾기
 - 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)
