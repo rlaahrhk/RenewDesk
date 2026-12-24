@@ -54,6 +54,10 @@ pub fn current() -> Option<Media> {
     CURRENT.lock().unwrap().clone()
 }
 
+pub fn playing() -> bool {
+    CURRENT.lock().unwrap().as_ref().is_some_and(|m| m.playing)
+}
+
 fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64
 }

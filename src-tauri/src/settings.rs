@@ -36,6 +36,8 @@ pub struct Settings {
     /// Windows Media 폴더의 소리 이름. "none"이면 무음
     pub timer_sound: String,
     pub timer_ring_seconds: u64,
+    /// 새 버전을 스스로 받아 설치한다.
+    pub auto_update: bool,
     /// 화면에서만 쓰는 나머지 설정. 이름과 기본값은 ui/settings.js에 있다.
     #[serde(flatten)]
     pub ui: serde_json::Map<String, serde_json::Value>,
@@ -60,6 +62,7 @@ impl Default for Settings {
             hide_on_fullscreen: true,
             timer_sound: "Alarm01".into(),
             timer_ring_seconds: 60,
+            auto_update: true,
             ui: Default::default(),
         }
     }

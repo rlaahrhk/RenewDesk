@@ -239,6 +239,16 @@ pub fn link_claude(on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// 프로그램을 지울 때 부른다. 다른 폴더의 RenewDesk가 연결한 것은 건드리지 않는다.
+pub fn forget_claude() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let exe = exe.to_string_lossy().replace('\\', "/");
+    let ours = read_claude_settings().is_ok_and(|c| c.pointer("/statusLine/command").and_then(Value::as_str).is_some_and(|s| s.contains(&exe)));
+    if ours {
+        let _ = link_claude(false);
+    }
+}
+
 /* ---------- GitHub ---------- */
 
 #[derive(Clone, Serialize, PartialEq, Debug)]

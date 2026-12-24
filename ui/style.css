@@ -116,6 +116,8 @@ img.face { border-radius: 50%; object-fit: cover; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; padding: 8px 14px; margin-top: 6px; border-radius: 16px; background: var(--tile); width: 100%; text-align: left; }
 .row .sub { display: block; }
 button.row:hover { background: var(--tile-hi); }
+button.row.update { background: var(--accent); color: var(--on-accent); }
+.row.update .sub { color: inherit; }
 .switch { width: 36px; height: 21px; padding: 3px; border-radius: 11px; background: #48463b; flex: none; transition: background .2s; }
 .switch i { display: block; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: translate .25s var(--spring); }
 [aria-checked=true] .switch { background: var(--accent); }

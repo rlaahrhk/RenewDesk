@@ -21,11 +21,11 @@ mod system;
 mod taskbar;
 mod timer;
 mod tray;
+mod update;
 mod widgets;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use windows::core::w;
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::Threading::*;
@@ -37,7 +37,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked(), "update": update::current() })
 }
 
 #[tauri::command(async)]
@@ -282,14 +282,30 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "avatar-pick" => avatar::pick()?,
         "avatar-reset" => avatar::reset()?,
         "peek" => overlay::peek(),
+        "update-check" => update::ask(false)?,
+        "update-install" => update::ask(true)?,
         "quit" => app.exit(0),
         _ => return Err(format!("알 수 없는 동작: {name}")),
     }
     Ok(())
 }
 
+/// 끝내기 전에 Windows를 원래대로 되돌린다.
+fn cleanup(app: &AppHandle) {
+    overlay::stop();
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    if let Some(h) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+        taskbar::release(windows::Win32::Foundation::HWND(h.0));
+    }
+    taskbar::restore();
+    notify::restore();
+    system::night_off();
+}
+
 /// 본체가 어떤 이유로 끝나든 작업 표시줄과 화면 색을 되돌리는 보조 프로세스.
 fn watchdog(pid: u32) {
+    // 설치 프로그램이 이 프로세스까지 끝났는지 알 수 있게 한다.
+    let _mutex = unsafe { CreateMutexW(None, true, update::WATCHDOG_MUTEX) };
     let original = system::gamma();
     unsafe {
         if let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
@@ -312,12 +328,14 @@ fn main() {
             taskbar::restore();
             return notify::restore();
         }
+        Some("--stop") => return update::stop(),
+        Some("--uninstall") => return update::uninstall(),
         Some("--watchdog") => return watchdog(args.get(2).and_then(|p| p.parse().ok()).unwrap_or(0)),
         _ => {}
     }
     unsafe {
         // 핸들은 프로세스가 끝날 때까지 유지해야 한다.
-        let _mutex = CreateMutexW(None, true, w!("Local\\RenewDesk"));
+        let _mutex = CreateMutexW(None, true, update::MAIN_MUTEX);
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
@@ -329,6 +347,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // 기본값이면 이 창이 앞에 있는 동안 원시 입력을 받느라 키보드 후크가 불리지 않는다.
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
@@ -351,20 +370,14 @@ fn main() {
             call::watch(app.handle().clone());
             controls::watch();
             media::watch(app.handle().clone());
+            update::watch(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())
         .expect("RenewDesk를 시작하지 못했습니다.")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                overlay::stop();
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                if let Some(h) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
-                    taskbar::release(windows::Win32::Foundation::HWND(h.0));
-                }
-                taskbar::restore();
-                notify::restore();
-                system::night_off();
+                cleanup(app);
             }
         });
 }

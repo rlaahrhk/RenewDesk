@@ -22,7 +22,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ZONE = 'Asia/Seoul';
 const PANEL_WIDTH = 320;
 
-let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, claudeLinked = false, defaults, version, resetting = false, glassReady = false, info = null, view = 'main', open = false, notice = '';
+let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, claudeLinked = false, update = { step: 'off' }, defaults, version, resetting = false, glassReady = false, info = null, view = 'main', open = false, notice = '';
 
 /* ---------- 클릭 영역과 배경 색 ---------- */
 let lastHits = '';
@@ -278,10 +278,11 @@ function mainView() {
       <div class="meter"><i style="width:${b.percent}%"></i></div><button data-view="power">${icons.leaf}전원 모드</button></div>` : ''}
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
     ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
+    ${['ready', 'installing'].includes(update.step) ? config.updateRow(update) : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -671,6 +672,7 @@ await Promise.all([
   on('media-level', (e) => media.level(e.payload)),
   on('call', (e) => call.receive(e.payload)),
   on('call-level', (e) => call.level(e.payload)),
+  on('update', (e) => { update = e.payload; if (open && !dragging && (view === 'main' || view === 'general')) drawPanel(); }),
   on('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   on('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
@@ -696,6 +698,7 @@ if (!first.settings.media_added) {
 }
 
 claudeLinked = first.claudeLinked;
+if (!heard.has('update')) update = first.update;
 if (!heard.has('accent')) accent = first.accent ?? accent;
 if (!heard.has('glass')) glassReady = first.glass;
 widgets.draw(settings);

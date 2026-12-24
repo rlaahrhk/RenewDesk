@@ -86,8 +86,9 @@ export const PAGES = {
   buds: { icon: 'output', title: '이어버드', sub: '연결 카드', groups: [
     ['', [{ type: 'buds' }, sw('buds_card', '연결할 때 카드 표시'), seg('buds_ms', '카드 표시 시간', [[3000, '짧게'], [4500, '보통'], [8000, '길게']]), go('open-bluetooth', 'Windows Bluetooth 설정')]],
   ] },
-  general: { icon: 'gear', title: '일반', sub: '자동 실행, 초기화, 종료', groups: [
+  general: { icon: 'gear', title: '일반', sub: '자동 실행, 업데이트, 초기화, 종료', groups: [
     ['', [sw('autostart', 'Windows 시작 시 실행'), go('open-settings', 'Windows 설정 열기')]],
+    ['업데이트', [sw('auto_update', '자동 업데이트', '새 버전을 미리 받아 두고, 컴퓨터를 5분 넘게 쓰지 않을 때 설치합니다.'), { type: 'update' }]],
     ['', [{ type: 'reset' }, go('quit', 'RenewDesk 종료')]],
     ['정보', [{ type: 'version' }]],
   ] },
@@ -107,6 +108,18 @@ export const optionName = (key, value) => byKey.get(key).options.find(([v]) => v
 export const label = (title, sub) => `<span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span>`;
 export const toggleRow = (attr, title, sub, on) => `<button class="row" role="switch" aria-checked="${!!on}" ${attr}>${label(title, sub)}<span class="switch"><i></i></span></button>`;
 
+/** 업데이트 진행 상태. 할 일이 있을 때만 누를 수 있다. */
+export function updateRow(u) {
+  const v = u.version ? ` ${esc(u.version)}` : '';
+  const waiting = {
+    off: ['업데이트', '설치 파일로 설치한 RenewDesk에서만 확인합니다.'], checking: ['새 버전을 확인하는 중…'],
+    downloading: ['새 버전을 받는 중…', esc(u.version)], installing: ['설치하는 중…', '잠시 뒤 다시 열립니다.'],
+  }[u.step];
+  if (waiting) return `<div class="row" role="status">${label(...waiting)}</div>`;
+  if (u.step === 'ready') return `<button class="row update" data-act="update-install">${label(`새 버전${v} 설치`, '누르면 바로 설치하고 다시 엽니다.')}${icons.chevron}</button>`;
+  return `<button class="row" data-act="update-check">${label('업데이트 확인', u.step === 'failed' ? u.error : u.step === 'latest' ? '최신 버전입니다.' : '')}</button>`;
+}
+
 function row(r, c, page) {
   const now = c.settings[r.key];
   switch (r.type) {
@@ -124,6 +137,7 @@ function row(r, c, page) {
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
+    case 'update': return updateRow(c.update);
     case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0)')}<span class="value">${c.version}</span></div>`;
   }
 }

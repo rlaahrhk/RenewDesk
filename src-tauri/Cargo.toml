@@ -1,6 +1,7 @@
 [package]
 name = "renewdesk"
 version = "0.1.0"
+description = "RenewDesk"
 edition = "2021"
 
 [features]
@@ -8,10 +9,10 @@ default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [build-dependencies]
-tauri-build = "2"
+tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = "2"
+tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 png = "0.17"
@@ -19,6 +20,10 @@ base64 = "0.22"
 windows-registry = "0.5"
 windows-collections = "0.2"
 windows-numerics = "0.2"
+tauri-plugin-updater = "2"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
 
 [dependencies.windows]
 version = "0.61"
