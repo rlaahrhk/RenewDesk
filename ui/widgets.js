@@ -40,8 +40,8 @@ const views = {
   },
 };
 
-/** 위젯이 놓인 자리. 어느 쪽에도 없으면 빠진 위젯이다. */
-export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['github', 'world'] };
+/** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각)은 편집에서 직접 추가한다. */
+export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['github'] };
 export const unused = (layout) => WIDGETS.map(([id]) => id).filter((id) => !layout.left.includes(id) && !layout.right.includes(id));
 /** 모르는 이름과 겹친 이름을 걷어 낸다. */
 export function clean(layout) {
