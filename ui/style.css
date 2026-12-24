@@ -4,6 +4,7 @@
 :root {
   --ink: #fff; --dim: #a09f98; --tile: #23221b; --tile-hi: #302f27;
   /* Windows 강조색. main.js가 실제 값으로 바꾼다. */
+  --text: .3s ease-in-out; --text-wait: .25s;
   --accent: #0078d4; --accent-light: #60cdff; --on-accent: #fff; --slider: #fff; --on-slider: #000;
   --spring: cubic-bezier(.3, 1.28, .45, 1);
 }
@@ -340,7 +341,7 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 :root { transition: --accent .4s, --accent-light .4s; }
 .pill > * { flex: none; }
 .digit { position: relative; display: inline-block; white-space: pre; }
-.digit .gone { position: absolute; left: 0; top: -70%; }
+.digit .gone { position: absolute; left: 0; top: 0; }
 
 /* 알약에 커서를 올리면 살짝 커졌다가 되튄다. 커지기만 해야 가장자리에서 커서가 들락거리지 않는다. */
 .pill { --bounce: cubic-bezier(.3, var(--kick, 2.4), .5, 1); transition: background .6s, scale .42s var(--bounce); }
@@ -427,9 +428,9 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .widget .ring { width: 20px; height: 20px; }
 .ring .inner { stroke: color-mix(in srgb, var(--accent-light) 40%, #fff); }
 .turn { display: grid; justify-items: center; }
-.turn > b { grid-area: 1 / 1; transition: opacity .4s ease-in-out .35s; }
-.turn > :last-child, .until .turn > :first-child { opacity: 0; transition-delay: 0s; }
-.until .turn > :last-child { opacity: 1; transition-delay: .35s; }
+.turn > b { grid-area: 1 / 1; transition: opacity var(--text) var(--text-wait); }
+.turn > :last-child, .flip .turn > :first-child { opacity: 0; transition-delay: 0s; }
+.flip .turn > :last-child { opacity: 1; transition-delay: var(--text-wait); }
 .turn + .logo { margin-left: 5px; }
 .card.pop {
   bottom: 50px; padding: 14px 16px 16px; border-radius: 24px; opacity: 0; translate: 0 14px; scale: .96; transform-origin: bottom;
@@ -586,11 +587,11 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 
 /* 시계 자리에 잠깐 나타나는 안내. 겹쳐 두어 알약 너비가 흔들리지 않는다. */
 #clock { min-width: 132px; justify-content: center; }
-#clock > * { transition: opacity .22s ease-in-out; }
-#clock .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; opacity: 0; }
+#clock > * { transition: opacity var(--text) var(--text-wait); }
+#clock .hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; opacity: 0; transition-delay: 0s; }
 #clock .hint svg { width: 14px; height: 14px; color: var(--accent-light); }
-#clock.hinting > :not(.hint) { opacity: 0; }
-#clock.hinting .hint { opacity: 1; }
+#clock.hinting > :not(.hint) { opacity: 0; transition-delay: 0s; }
+#clock.hinting .hint { opacity: 1; transition-delay: var(--text-wait); }
 
 /* 검색에서 바로 답하는 줄 */
 .result.big b { font-size: 16px; font-variant-numeric: tabular-nums; }

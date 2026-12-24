@@ -144,7 +144,7 @@ function drawClock() {
   drawClock.last = `${date}|${time}`;
   $('#clock .date').textContent = date;
   $('#clock .date').hidden = !date;
-  motion.roll($('#clock .time'), time);
+  motion.digits($('#clock .time'), time);
   drawClock.html = `${date ? `<span class="date">${date}</span>` : ''}<b class="num">${time}</b>`;
   widgets.draw();
   island.layout();

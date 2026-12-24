@@ -45,7 +45,6 @@ export function pill(next) {
   if (!list.length) { card.close(); return null; }
   return [list.map(([id, { limits }]) => `${logo(id, 'pill')}${rings(limits, 20, 2.4, 1.2)}<span class="turn"><b class="num">${Math.round(limits[0].percent)}%</b><b class="num">${span(limits[0].resets_at - seconds()).replace(/일 .*/, '일')}</b></span>`).join(''), '눌러서 AI 사용 한도 자세히 보기'];
 }
-setInterval(() => document.querySelector('#w-ai')?.classList.toggle('until'), 3000);
 
 /* ---------- 카드 ---------- */
 const date = (s, o) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', ...o }).format(new Date(s * 1000));

@@ -4,7 +4,7 @@ import * as ai from './ai.js';
 import * as github from './github.js';
 import * as media from './media.js';
 import { chosen } from './places.js';
-import { fit, glide, morph, roll } from './motion.js';
+import { fit, glide, morph, digits } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
 const HISTORY = 24;
@@ -76,7 +76,7 @@ export function draw(next = settings) {
       if (!view || last[id] === view.join()) continue;
       last[id] = view.join();
       e.title = view[1];
-      fit(e, () => (id === 'world' ? roll(e.firstElementChild ?? e.appendChild(Object.assign(document.createElement('b'), { className: 'num' })), view[0]) : morph(e, view[0])));
+      fit(e, () => (id === 'world' ? digits(e.firstElementChild ?? e.appendChild(Object.assign(document.createElement('b'), { className: 'num' })), view[0]) : morph(e, view[0])));
     }
   };
   if (moved) glide(pills, () => { place(layout); paint(); }); else paint();

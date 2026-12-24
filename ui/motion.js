@@ -1,5 +1,7 @@
 // 움직임 도구. 바뀐 부분만 고쳐 CSS 전환이 살아 있게 하고, 나타나고 옮겨 가는 모습을 그린다.
 const SPRING = 'cubic-bezier(.3, 1.28, .45, 1)', SMOOTH = 'cubic-bezier(.2, .9, .3, 1)';
+// style.css의 --text와 맞춘다. 옛 글자가 거의 사라졌을 때 새 글자가 나타나기 시작한다.
+const TEXT = 300, WAIT = 250, EASE = 'ease-in-out';
 let hooks = { calm: () => true, follow() {} };
 /** calm: 움직임을 줄일지, follow(ms): 알약이 움직이는 동안 블러가 따라오게 한다. */
 export const setup = (h) => { hooks = h; };
@@ -18,16 +20,16 @@ export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i)
 export const bounce = (e) => play(e, [{ translate: '0 0', easing: 'ease-out' }, { translate: '0 -9px', offset: .3, easing: 'ease-in' }, { translate: '0 0', offset: .6, easing: 'ease-out' }, { translate: '0 -3px', offset: .78, easing: 'ease-in' }, { translate: '0 0' }], 620, 'linear');
 export const fade = (e) => play(e, [{ opacity: 0 }, { opacity: 1 }], 220);
 export const grow = (e, delay = 0) => play(e, [{ width: 0 }, {}], 620, SPRING, { delay });
-/** 바뀐 글자를 아래에서 밀어 올린다. */
-export const swap = (e) => play(e, [{ opacity: 0, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], 240);
+/** 바뀐 글자를 흐린 상태에서 나타나게 한다. 글자가 바뀌는 곳은 모두 이 속도로 흐려졌다 나타난다. */
+export const swap = (e) => play(e, [{ opacity: 0 }, { opacity: 1 }], TEXT, EASE);
 export function say(e, text) {
   if (e.textContent === text) return;
   e.textContent = text;
   swap(e);
 }
 
-/** 시계 숫자처럼 바뀐 글자만 굴린다. */
-export function roll(e, text) {
+/** 시계 숫자처럼 바뀐 글자만 흐려졌다 나타나게 한다. */
+export function digits(e, text) {
   if (e.dataset.text === text) return;
   const old = e.dataset.text;
   e.dataset.text = text;
@@ -41,9 +43,11 @@ export function roll(e, text) {
     const next = digit(c), gone = digit(old[i]);
     e.children[i].replaceWith(next);
     gone.className = 'gone';
+    // 새 글자가 투명한 동안에도 옛 글자의 색은 남긴다.
+    gone.style.color = getComputedStyle(e).color;
     next.append(gone);
-    next.animate([{ translate: '0 70%' }, { translate: '0 0' }], { duration: 360, easing: SPRING });
-    gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).onfinish = () => gone.remove();
+    next.animate([{ color: 'transparent' }, {}], { duration: TEXT, delay: WAIT, easing: EASE, fill: 'backwards' });
+    gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: TEXT, easing: EASE, fill: 'forwards' }).onfinish = () => gone.remove();
   });
 }
 function digit(c) {

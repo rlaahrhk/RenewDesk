@@ -2,7 +2,7 @@
 import { icons } from './icons.js';
 import { spin } from './buds3d.js';
 import { toKeys, toHangul } from './hangul.js';
-import { morph, pop, rise, roll, say, stagger } from './motion.js';
+import { morph, pop, rise, digits, say, stagger } from './motion.js';
 import { parseTimer, duration, clock, score } from './query.js';
 import { answers } from './tools.js';
 
@@ -158,8 +158,9 @@ $('#voice').addEventListener('click', () => { voice = true; input.focus(); invok
 $('#search-close').addEventListener('click', () => close(true));
 addEventListener('blur', () => setTimeout(() => { if (searching && !voice && !document.hasFocus()) close(false); }, 150));
 
-/* ---------- 시계의 안내 글씨 ---------- 시계와 "클릭하여 검색"을 3초씩 번갈아 보여 준다. */
+/* ---------- 시계의 안내 글씨 ---------- 시계와 "클릭하여 검색"을 3초씩 번갈아 보여 준다. AI 사용률 알약의 글자도 함께 바뀐다. */
 (function hint(on) {
+  document.body.classList.toggle('flip', on);
   $('#clock').classList.toggle('hinting', on && !!hooks.option?.('clock_hint') && !hooks.calm());
   setTimeout(hint, 3000, !on);
 }(false));
@@ -178,7 +179,7 @@ function tick() {
   if (!timer) return;
   const left = timer.ringing ? 0 : timer.paused ?? Math.max(0, timer.end - Date.now());
   say($('#timer-name'), timer.ringing ? '타이머 끝' : timer.paused != null ? '일시정지' : '타이머');
-  roll($('#timer-left'), timer.ringing ? '끄기' : clock(left));
+  digits($('#timer-left'), timer.ringing ? '끄기' : clock(left));
   box.style.setProperty('--p', timer.ringing ? 1 : left / timer.total);
   if (!timer.ringing && timer.paused == null) tick.id = setTimeout(tick, 200);
 }
