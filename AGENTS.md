@@ -7,12 +7,15 @@ src-tauri/src/
 ├─ overlay.rs    # 창 배치, 클릭 통과, 전체 화면·앱·색 감시
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
+├─ switcher.rs   # Alt+Tab 키 후크, 창 미리보기 생성
 ├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
-├─ image.rs      # 셸 아이콘, 배경 색 추출
+├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
 └─ settings.rs   # 설정 파일, 자동 실행
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
+├─ switcher.js   # 창 전환기 선택·검색·배치
+├─ hangul.js     # 영문 자판 글쇠 ↔ 한글 변환
 ├─ icons.js      # 직접 그린 SVG 아이콘
 └─ style.css     # 모양과 모핑 애니메이션
 ```
@@ -20,6 +23,7 @@ ui/
 ### Flow
 - 감시 스레드 → `apps`·`tint`·`accent`·`dismiss` 이벤트 → ui/main.js
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
+- Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - ui 클릭 영역 → `set_hits` → overlay.rs 클릭 통과 전환
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
 
@@ -35,4 +39,6 @@ ui/
 - 마우스를 받는 요소에는 `hit` 클래스 필수
 - 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
 - 강조 표시는 `--accent` 계열 변수만 사용
+- 키보드 후크 안에서는 전달만 하고 즉시 반환
+- 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 날짜·시간은 `Asia/Seoul` 고정
