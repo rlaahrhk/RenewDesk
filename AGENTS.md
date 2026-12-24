@@ -18,7 +18,8 @@ src-tauri/src/
 ├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
 ├─ network.rs   # 네트워크 상태, Wi-Fi 목록·연결
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
-├─ call.rs       # Discord 통화방 접속 감지, 소리 크기, 마이크 끄기
+├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
+├─ controls.rs   # 통화 앱 창의 마이크·헤드셋·나가기 단추 읽기·누르기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
@@ -55,7 +56,7 @@ ui/
 - 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
 - Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
-- Discord 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-mic·call-open)
+- 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
@@ -75,6 +76,7 @@ ui/
 - 알림 배너는 원래 값을 `banners.json`에 저장한 뒤에만 끄고, 끄기·종료 때 복구
 - 알림 데이터베이스는 읽기 전용으로만 열기
 - 되돌릴 수 없는 빠른 명령은 두 번 눌러야 실행
+- 통화 음소거는 앱의 단추로만 하고 Windows 마이크는 끄지 않음
 - 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
 - 마우스를 받는 요소에는 `hit` 클래스 필수
 - 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
