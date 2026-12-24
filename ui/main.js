@@ -32,14 +32,23 @@ function paintTint() {
   }
 }
 
-// 강조색 위 글자는 흰색을 우선하고, 대비가 4.5보다 낮으면 검정을 쓴다.
+// 색 위 글자는 흰색을 우선하고, 대비가 4.5보다 낮으면 검정을 쓴다.
+function textOn(color) {
+  const [r, g, b] = color.map((v) => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+  return .2126 * r + .7152 * g + .0722 * b > 1.05 / 4.5 - .05 ? '#000' : '#fff';
+}
+let accent = { color: [0, 120, 212], light: [96, 205, 255] };
+const SLIDER_COLORS = [['white', '흰색'], ['accent', 'Windows 강조색'], ['#b5f56a', '연두'], ['#f4d94a', '노랑'], ['#ff9ecb', '분홍'], ['#c3b1ff', '보라']];
+const sliderRgb = (name) => (name === 'accent' ? accent.color : /^#[0-9a-f]{6}$/i.test(name) ? [1, 3, 5].map((i) => parseInt(name.slice(i, i + 2), 16)) : [255, 255, 255]);
 function paintAccent(a) {
-  if (!a) return;
-  const [r, g, b] = a.color.map((v) => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
+  accent = a ?? accent;
+  const slider = sliderRgb(settings?.slider_color);
   const s = document.documentElement.style;
-  s.setProperty('--accent', `rgb(${a.color})`);
-  s.setProperty('--accent-light', `rgb(${a.light})`);
-  s.setProperty('--on-accent', .2126 * r + .7152 * g + .0722 * b > 1.05 / 4.5 - .05 ? '#000' : '#fff');
+  s.setProperty('--accent', `rgb(${accent.color})`);
+  s.setProperty('--accent-light', `rgb(${accent.light})`);
+  s.setProperty('--on-accent', textOn(accent.color));
+  s.setProperty('--slider', `rgb(${slider})`);
+  s.setProperty('--on-slider', textOn(slider));
 }
 
 /* ---------- 바 ---------- */
@@ -173,6 +182,7 @@ function settingsView() {
       <span class="buttons">${info.avatar_custom ? '<button data-act="avatar-reset" title="Windows 계정 사진으로 되돌리기">되돌리기</button>' : ''}<button data-act="avatar-pick">선택</button></span></div>
     ${toggle('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.', settings.replace_taskbar)}
     ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
+    <div class="row"><span>밝기·소리 막대 색</span><span class="swatches">${SLIDER_COLORS.map(([c, n]) => `<button data-color="${c}" title="${n}" aria-pressed="${settings.slider_color === c}" style="background:rgb(${sliderRgb(c)})"></button>`).join('')}</span></div>
     ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
     <button class="row" data-act="peek"><span>작업 표시줄 10초 동안 보기<span class="sub">트레이 아이콘을 확인할 때 씁니다.</span></span></button>
     <button class="row" data-act="open-settings">Windows 설정 열기</button>
@@ -238,23 +248,52 @@ async function send(kind, percent) {
   pending[kind] = null;
   if (next !== undefined) send(kind, next);
 }
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 $('#panel').addEventListener('pointerdown', (e) => {
   const track = e.target.closest('.track');
   if (!track || e.target.closest('[data-act]')) return;
-  const kind = track.dataset.slider;
+  const kind = track.dataset.slider, fill = $('i', track), rect = track.getBoundingClientRect();
+  let x = parseFloat(fill.style.width), v = 0, target = x, held = true, last = performance.now();
   dragging = kind;
   track.setPointerCapture(e.pointerId);
+  track.classList.add('grab');
+
   const move = (ev) => {
-    const r = track.getBoundingClientRect();
-    const v = Math.round(Math.max(0, Math.min(1, (ev.clientX - r.x) / r.width)) * 100);
-    $('i', track).style.width = `${v}%`;
-    track.classList.toggle('low', v < 12);
-    track.nextElementSibling.textContent = v;
-    if (kind === 'volume') { status.volume = v; status.muted = v === 0; } else info.brightness = v;
-    send(kind, v);
+    const at = (ev.clientX - rect.x) / rect.width;
+    target = Math.round(Math.max(0, Math.min(1, at)) * 100);
+    // 끝을 넘겨 끌수록 점점 덜 늘어난다.
+    const over = at < 0 ? -at : Math.max(0, at - 1);
+    const stretch = calm.matches ? 0 : .045 * (1 - 1 / (1 + over * 2.5));
+    track.style.transformOrigin = at < 0 ? 'right' : 'left';
+    track.style.transform = `scale(${1 + stretch}, ${1 - stretch * 2.5})`;
+    track.nextElementSibling.textContent = target;
+    if (kind === 'volume') { status.volume = target; status.muted = target === 0; } else info.brightness = target;
+    send(kind, target);
   };
-  const end = () => { track.removeEventListener('pointermove', move); dragging = null; };
+  // 감쇠가 약한 스프링: 목표를 살짝 넘었다가 돌아온다. 실제 값은 바로 반영된다.
+  const step = (now) => {
+    for (let left = Math.min(.05, (now - last) / 1000); left > 0; left -= .004) {
+      const dt = Math.min(.004, left);
+      v += ((target - x) * 420 - v * 19) * dt;
+      x += v * dt;
+    }
+    last = now;
+    const still = Math.abs(target - x) < .1 && Math.abs(v) < 1;
+    if (still || calm.matches) { x = target; v = 0; }
+    fill.style.width = `${Math.max(0, x)}%`;
+    track.classList.toggle('low', x < 12);
+    if (held || !(still || calm.matches)) requestAnimationFrame(step);
+    else if (dragging === kind) dragging = null;
+  };
+  const end = () => {
+    held = false;
+    track.removeEventListener('pointermove', move);
+    track.classList.remove('grab');
+    track.style.transform = '';
+  };
   move(e);
+  requestAnimationFrame(step);
   track.addEventListener('pointermove', move);
   track.addEventListener('pointerup', end, { once: true });
   track.addEventListener('pointercancel', end, { once: true });
@@ -301,16 +340,17 @@ async function act(name) {
   drawPanel();
 }
 
-async function save(key) {
+async function save(key, value) {
   const next = { ...settings };
   let auto = autostart;
   if (key === 'autostart') auto = !auto;
   else if (key === 'position') next.position = isTop() ? 'bottom' : 'top';
-  else next[key] = !next[key];
+  else next[key] = value ?? !next[key];
   notice = '';
   try {
     await invoke('save_settings', { value: next, autostart: auto });
     settings = next; autostart = auto;
+    paintAccent();
     if (key === 'position') { closePanel(); applyPosition(); return; }
   } catch (e) { notice = String(e); }
   drawPanel();
@@ -320,12 +360,13 @@ const applyPosition = () => document.documentElement.classList.toggle('top', isT
 
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
-  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], #status, #clock, #weather');
+  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-color], #status, #clock, #weather');
   if (!t) return;
   if (t.dataset.app) { closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.act) act(t.dataset.act);
   else if (t.dataset.view) { view = t.dataset.view; notice = ''; drawPanel(); }
   else if (t.dataset.set) save(t.dataset.set);
+  else if (t.dataset.color) save('slider_color', t.dataset.color);
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') { closePanel(); act('notifications'); }
   else if (t.id === 'weather') loadWeather();

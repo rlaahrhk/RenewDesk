@@ -12,6 +12,8 @@ pub struct Settings {
     pub replace_taskbar: bool,
     /// "bottom" 또는 "top"
     pub position: String,
+    /// 밝기·소리 막대 색. "white", "accent" 또는 "#rrggbb"
+    pub slider_color: String,
     pub city: String,
     pub latitude: f64,
     pub longitude: f64,
@@ -22,6 +24,7 @@ impl Default for Settings {
         Self {
             replace_taskbar: true,
             position: "bottom".into(),
+            slider_color: "white".into(),
             city: "서울".into(),
             latitude: 37.5665,
             longitude: 126.978,
@@ -81,6 +84,7 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"position":"top"}"#).unwrap();
         assert_eq!(s.position, "top");
         assert!(s.replace_taskbar);
+        assert_eq!(s.slider_color, "white");
         assert_eq!(s.city, "서울");
     }
 }

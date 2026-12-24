@@ -4,7 +4,7 @@
 :root {
   --ink: #fff; --dim: #a09f98; --tile: #23221b; --tile-hi: #302f27;
   /* Windows 강조색. main.js가 실제 값으로 바꾼다. */
-  --accent: #0078d4; --accent-light: #60cdff; --on-accent: #fff;
+  --accent: #0078d4; --accent-light: #60cdff; --on-accent: #fff; --slider: #fff; --on-slider: #000;
   --spring: cubic-bezier(.3, 1.28, .45, 1);
 }
 * { box-sizing: border-box; margin: 0; }
@@ -64,6 +64,10 @@ img.face { border-radius: 50%; object-fit: cover; }
 .buttons { gap: 6px; }
 .buttons button { height: 26px; padding: 0 11px; border-radius: 13px; background: #34332b; font-size: 12px; }
 .buttons button:hover { background: #45443a; }
+.swatches { display: flex; gap: 8px; }
+.swatches button { width: 18px; height: 18px; border-radius: 50%; transition: scale .25s var(--spring); }
+.swatches button:hover { scale: 1.15; }
+.swatches [aria-pressed=true] { outline: 2px solid #fff; outline-offset: 2px; }
 .round { width: 30px; height: 30px; border-radius: 50%; background: #1b1a15; display: grid; place-items: center; transition: background .2s, color .2s; }
 .round svg { width: 16px; height: 16px; }
 .round:hover { background: var(--tile-hi); }
@@ -83,10 +87,11 @@ img.face { border-radius: 50%; object-fit: cover; }
 .tile.on .sub { opacity: .85; color: inherit; }
 
 .slider { display: flex; align-items: center; margin-top: 8px; }
-.track { position: relative; flex: 1; height: 36px; border-radius: 13px; background: var(--tile); overflow: hidden; touch-action: none; }
-.track i { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
-.track button { position: absolute; left: 10px; top: 9px; color: var(--on-accent); }
-.track.low button { color: var(--accent-light); }
+.track { position: relative; flex: 1; height: 36px; border-radius: 13px; background: var(--tile); overflow: hidden; touch-action: none; transition: transform .55s cubic-bezier(.2, 2.1, .4, 1); }
+.track.grab { transition: none; }
+.track i { position: absolute; inset: 0 auto 0 0; background: var(--slider); }
+.track button { position: absolute; left: 10px; top: 9px; color: var(--on-slider); }
+.track.low button { color: var(--slider); }
 .slider .num { width: 34px; text-align: right; color: var(--dim); font-size: 13px; }
 
 .power { display: flex; align-items: center; gap: 14px; height: 54px; margin-top: 8px; padding: 0 14px; border-radius: 18px; background: var(--tile); }
