@@ -11,9 +11,12 @@ src-tauri/src/
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space 키 후크, 창 미리보기 생성
 ├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
+├─ bluetooth.rs # 블루투스 기기 목록·연결·페어링
+├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
+├─ network.rs   # 네트워크 상태, Wi-Fi 목록·연결
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ timer.rs      # 타이머 시간·알림음·저장
-├─ system.rs     # 소리·밝기·무선·배터리·야간·테마·강조색
+├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
 └─ settings.rs   # 설정 파일, 자동 실행
@@ -23,6 +26,7 @@ ui/
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
+├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
 ├─ switcher.js   # 창 전환기 선택·검색·배치
@@ -37,6 +41,7 @@ ui/
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
+- 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
