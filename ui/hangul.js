@@ -6,7 +6,9 @@ const JAMO = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'];
 
 /** '디스' → 'eltm'. 한글이 아닌 글자는 그대로 둔다. */
 export function toKeys(text) {
-  return text.replace(/[가-힣]/g, (c) => {
+  // 조합 중인 낱자도 바꾼다. 모음 낱자는 ㅏ(U+314F)부터 JUNG과 같은 순서다.
+  const loose = text.replace(/[ㄱ-ㅎ]/g, (c) => CHO[JAMO.indexOf(c)] ?? c).replace(/[ㅏ-ㅣ]/g, (c) => JUNG[c.charCodeAt(0) - 0x314f]);
+  return loose.replace(/[가-힣]/g, (c) => {
     const n = c.charCodeAt(0) - 0xac00;
     return CHO[Math.floor(n / 588)] + JUNG[Math.floor((n % 588) / 28)] + JONG[n % 28];
   });

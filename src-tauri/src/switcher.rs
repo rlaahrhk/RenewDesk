@@ -1,4 +1,4 @@
-//! Alt+Tab 창 전환기: 키보드 후크, 창 목록, 미리보기.
+//! Alt+Tab·Alt+Space 키보드 후크, 창 목록, 미리보기.
 use crate::{apps, image, system};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -14,12 +14,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 const DUMMY: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
+static SEARCH: AtomicBool = AtomicBool::new(false);
 static OPEN: AtomicBool = AtomicBool::new(false);
 static ROUND: AtomicUsize = AtomicUsize::new(0);
 static KEYS: OnceLock<Sender<Input>> = OnceLock::new();
 
 #[derive(Debug, PartialEq)]
 enum Input {
+    Search,
     Open { reverse: bool },
     Key { key: String, shift: bool },
     Release,
@@ -36,8 +38,9 @@ enum Event {
     Thumb { hwnd: isize, image: Option<String> },
 }
 
-pub fn set_enabled(on: bool) {
-    ENABLED.store(on, SeqCst);
+pub fn set_enabled(alt_tab: bool, alt_space: bool) {
+    ENABLED.store(alt_tab, SeqCst);
+    SEARCH.store(alt_space, SeqCst);
 }
 pub fn is_open() -> bool {
     OPEN.load(SeqCst)
@@ -87,6 +90,10 @@ fn handle(vk: VIRTUAL_KEY, down: bool, alt: bool, ctrl: bool, shift: bool) -> bo
         if down && vk == VK_TAB && alt && !ctrl && ENABLED.load(SeqCst) {
             OPEN.store(true, SeqCst);
             send(Input::Open { reverse: shift });
+            return true;
+        }
+        if down && vk == VK_SPACE && alt && !ctrl && !shift && SEARCH.load(SeqCst) {
+            send(Input::Search);
             return true;
         }
         return false;
@@ -157,6 +164,11 @@ pub fn start(app: AppHandle) {
         system::com();
         for input in rx {
             let event = match input {
+                Input::Search => {
+                    apps::press(&[DUMMY]);
+                    let _ = app.emit("search", ());
+                    continue;
+                }
                 Input::Open { reverse } => {
                     apps::press(&[DUMMY]);
                     let windows = apps::open_windows();
@@ -191,7 +203,10 @@ mod tests {
         KEYS.set(tx).unwrap();
         let down = |vk, alt, ctrl, shift| handle(vk, true, alt, ctrl, shift);
         assert!(!down(VK_TAB, true, false, false), "꺼져 있으면 Windows에 맡긴다");
-        set_enabled(true);
+        set_enabled(true, true);
+        assert!(!down(VK_SPACE, false, false, false), "Alt 없는 스페이스는 그대로 둔다");
+        assert!(down(VK_SPACE, true, false, false));
+        assert_eq!(rx.try_recv().unwrap(), Input::Search);
         assert!(!down(VK_TAB, false, false, false));
         assert!(!down(VK_TAB, true, true, false), "Ctrl+Alt+Tab은 건드리지 않는다");
         assert!(down(VK_TAB, true, false, true));

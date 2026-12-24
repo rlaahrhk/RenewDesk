@@ -8,6 +8,8 @@ mod settings;
 mod switcher;
 mod system;
 mod taskbar;
+mod timer;
+mod tray;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
@@ -22,15 +24,16 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
-    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent() })
+    json!({ "settings": settings::get(), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(),
+        "tray": tray::list(), "timer": timer::get() })
 }
 
 #[tauri::command(async)]
 fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
     system::com();
-    let alt_tab = value.replace_alt_tab;
+    let (alt_tab, alt_space) = (value.replace_alt_tab, value.alt_space);
     settings::set(value)?;
-    switcher::set_enabled(alt_tab);
+    switcher::set_enabled(alt_tab, alt_space);
     settings::set_autostart(autostart)?;
     overlay::relayout();
     overlay::send_tint(&app);
@@ -67,6 +70,46 @@ fn window_action(hwnd: isize, action: String) {
 }
 
 #[tauri::command(async)]
+fn tray_click(id: String, button: String) {
+    tray::click(&id, &button);
+}
+
+#[tauri::command(async)]
+fn typing(app: AppHandle, on: bool, restore: bool) {
+    if on {
+        overlay::start_typing(&app);
+    } else {
+        overlay::stop_typing(&app, restore);
+    }
+}
+
+#[tauri::command(async)]
+fn installed_apps() -> Vec<apps::Installed> {
+    system::com();
+    apps::installed()
+}
+
+#[tauri::command(async)]
+fn app_icon(id: String) -> Option<String> {
+    system::com();
+    apps::app_icon(&id)
+}
+
+#[tauri::command(async)]
+fn open_result(kind: String, value: String) {
+    system::com();
+    match kind.as_str() {
+        "app" => apps::launch_installed(&value),
+        _ => apps::search_web(&value),
+    }
+}
+
+#[tauri::command(async)]
+fn timer_action(app: AppHandle, action: String, ms: u64) {
+    timer::act(&app, &action, ms);
+}
+
+#[tauri::command(async)]
 fn status() -> system::Status {
     system::status()
 }
@@ -91,6 +134,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
     system::com();
     match name.as_str() {
         "start" => apps::press(&[VK_LWIN]),
+        "voice" => apps::press(&[VK_LWIN, VK_H]),
         "notifications" => apps::press(&[VK_LWIN, VK_N]),
         "wifi" | "bluetooth" => system::toggle_radio(&name)?,
         "mute" => system::toggle_mute(false)?,
@@ -151,14 +195,18 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
-            ready, save_settings, set_hits, app_action, window_action, status, panel, set_volume, set_brightness, act
+            ready, save_settings, set_hits, app_action, window_action, tray_click, typing, installed_apps, app_icon,
+            open_result, timer_action, status, panel, set_volume, set_brightness, act
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
             overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
             overlay::watch_apps(app.handle().clone());
-            switcher::set_enabled(settings::get().replace_alt_tab);
+            let s = settings::get();
+            switcher::set_enabled(s.replace_alt_tab, s.alt_space);
+            timer::load();
             switcher::start(app.handle().clone());
+            tray::start(app.handle().clone());
             Ok(())
         })
         .build(tauri::generate_context!())

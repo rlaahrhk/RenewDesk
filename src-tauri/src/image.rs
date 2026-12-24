@@ -133,6 +133,39 @@ pub fn window(hwnd: HWND, max_w: i32, max_h: i32) -> Option<String> {
     }
 }
 
+/// 다른 앱의 아이콘 핸들을 PNG data URL로 바꾼다.
+pub fn from_icon(icon: HICON) -> Option<String> {
+    const SIZE: i32 = 32;
+    let render = |white: bool| unsafe {
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateCompatibleBitmap(screen, SIZE, SIZE);
+        let old = SelectObject(dc, bitmap.into());
+        let brush = GetStockObject(if white { WHITE_BRUSH } else { BLACK_BRUSH });
+        FillRect(dc, &RECT { left: 0, top: 0, right: SIZE, bottom: SIZE }, HBRUSH(brush.0));
+        let ok = DrawIconEx(dc, 0, 0, icon, SIZE, SIZE, 0, None, DI_NORMAL).is_ok();
+        SelectObject(dc, old);
+        let pixels = read(bitmap);
+        let _ = DeleteObject(bitmap.into());
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        ok.then_some(pixels)
+    };
+    let (mut black, white) = (render(false)?, render(true)?);
+    alpha_from_backgrounds(&mut black.bgra, &white.bgra);
+    if black.bgra.chunks_exact(4).all(|c| c[3] == 0) {
+        return None;
+    }
+    Some(data_url(&to_png(black)?))
+}
+
+/// 검은 바탕과 흰 바탕에 그린 결과의 차이로 투명도를 구한다. 투명도가 없는 옛 아이콘에도 통한다.
+fn alpha_from_backgrounds(black: &mut [u8], white: &[u8]) {
+    for (b, w) in black.chunks_exact_mut(4).zip(white.chunks_exact(4)) {
+        b[3] = 255 - w[1].saturating_sub(b[1]);
+    }
+}
+
 pub fn wallpaper_path() -> String {
     let mut buf = [0u16; 1024];
     unsafe {
@@ -171,6 +204,13 @@ pub fn edge_colors(p: &Pixels, count: usize, top: bool) -> Vec<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn alpha_comes_from_background_difference() {
+        // 불투명 회색, 완전 투명
+        let mut black = vec![90, 90, 90, 0, 0, 0, 0, 0];
+        alpha_from_backgrounds(&mut black, &[90, 90, 90, 0, 255, 255, 255, 0]);
+        assert_eq!((black[3], black[7]), (255, 0));
+    }
     #[test]
     fn edge_colors_split_left_to_right_and_pick_edge() {
         // 2x8: 윗줄은 검정, 마지막 줄만 왼쪽 빨강·오른쪽 파랑

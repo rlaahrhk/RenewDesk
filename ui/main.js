@@ -1,5 +1,6 @@
 import { icons } from './icons.js';
 import * as switcher from './switcher.js';
+import * as island from './island.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -8,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const ZONE = 'Asia/Seoul';
 const PANEL_WIDTH = 320;
 
-let settings, autostart, apps = [], tint = [], status = {}, info = null, view = 'main', open = false, notice = '';
+let settings, autostart, apps = [], tint = [], status = {}, tray = [], info = null, view = 'main', open = false, notice = '';
 
 /* ---------- 클릭 영역과 배경 색 ---------- */
 let lastHits = '';
@@ -56,8 +57,14 @@ function paintAccent(a) {
 function drawClock() {
   const now = new Date();
   const f = (o) => new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, ...o }).format(now);
-  $('#date').textContent = f({ day: 'numeric', weekday: 'short' }).replace(/[()]/g, '');
-  $('#time').textContent = f({ hour: 'numeric', minute: '2-digit' });
+  const date = f({ day: 'numeric', weekday: 'short' }).replace(/[()]/g, ''), time = f({ hour: 'numeric', minute: '2-digit' });
+  if (date + time !== drawClock.last) {
+    drawClock.last = date + time;
+    $('#clock .date').textContent = date;
+    $('#clock .time').textContent = time;
+    drawClock.html = `<span class="date">${date}</span><b class="num">${time}</b>`;
+    island.layout();
+  }
   setTimeout(drawClock, 1000 - (Date.now() % 1000));
 }
 
@@ -83,10 +90,12 @@ async function loadWeather() {
 }
 
 function drawWeather() {
-  const parts = [];
+  // 가운데가 검색이나 타이머로 바뀌면 시계가 이쪽으로 옮겨온다.
+  const parts = island.clockVisible() ? [] : [drawClock.html];
   if (weather) parts.push(weatherIcon(weather.weather_code, weather.is_day), `<b class="num">${Math.round(weather.temperature_2m)}°</b>`);
   if (status.battery) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
-  $('#weather').innerHTML = parts.join('');
+  const html = parts.join('');
+  if (html !== drawWeather.last) $('#weather').innerHTML = drawWeather.last = html;
   $('#weather').hidden = !parts.length;
   $('#weather').title = `${settings.city} 날씨`;
 }
@@ -172,6 +181,7 @@ function mainView() {
       <div class="meter"><i style="width:${b.percent}%"></i></div><button data-act="open-battery">${icons.leaf}절약</button></div>` : ''}
     <div class="quick">${quick('mic', status.mic_muted ? icons.micOff : icons.mic, '마이크', false)}${quick('snip', icons.snip, '캡처')}
       ${quick('night', icons.moon, '야간', info.night)}${quick('open-sound', icons.output, '출력')}${quick('lock', icons.lock, '잠금')}</div>
+    ${tray.length ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
@@ -183,10 +193,11 @@ function settingsView() {
       <span class="buttons">${info.avatar_custom ? '<button data-act="avatar-reset" title="Windows 계정 사진으로 되돌리기">되돌리기</button>' : ''}<button data-act="avatar-pick">선택</button></span></div>
     ${toggle('replace_taskbar', '작업 표시줄 대체', '끄면 Windows 작업 표시줄이 돌아옵니다.', settings.replace_taskbar)}
     ${toggle('replace_alt_tab', 'Alt+Tab 창 미리보기', '', settings.replace_alt_tab)}
+    ${toggle('alt_space', 'Alt+Space 검색', '', settings.alt_space)}
     ${toggle('position', '화면 위쪽에 두기', '', settings.position === 'top')}
     <div class="row"><span>밝기·소리 막대 색</span><span class="swatches">${SLIDER_COLORS.map(([c, n]) => `<button data-color="${c}" title="${n}" aria-pressed="${settings.slider_color === c}" style="background:rgb(${sliderRgb(c)})"></button>`).join('')}</span></div>
     ${toggle('autostart', 'Windows 시작 시 실행', '', autostart)}
-    <button class="row" data-act="peek"><span>작업 표시줄 10초 동안 보기<span class="sub">트레이 아이콘을 확인할 때 씁니다.</span></span></button>
+    <button class="row" data-act="peek"><span>작업 표시줄 10초 동안 보기<span class="sub">원래 작업 표시줄이 필요할 때 씁니다.</span></span></button>
     <button class="row" data-act="open-settings">Windows 설정 열기</button>
     <button class="row" data-act="quit">RenewDesk 종료</button>
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
@@ -212,6 +223,7 @@ function drawPanel() {
 }
 
 async function openPanel(next = 'main') {
+  island.close(false);
   hideMenu();
   view = next; notice = '';
   const panel = $('#panel');
@@ -316,15 +328,17 @@ function hideMenu() { $('#menu').hidden = true; }
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  const icon = e.target.closest('[data-tray]');
+  if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
   const button = e.target.closest('[data-app]');
   if (button) {
     const app = apps.find((a) => a.id === button.dataset.app);
     const run = (action) => () => invoke('app_action', { id: app.id, action });
     closePanel();
     showMenu(button, [[app.windows.length ? '새 창 열기' : '열기', run('new')], ...(app.windows.length ? [[app.windows.length > 1 ? '모든 창 닫기' : '창 닫기', run('close')]] : [])]);
-  } else if (e.target.closest('.pill')) {
+  } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
-    showMenu(e.target.closest('.pill'), [['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+    showMenu(e.target.closest('.pill'), [['알림 센터', () => act('notifications')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
   }
 });
 
@@ -360,32 +374,45 @@ async function save(key, value) {
 
 const applyPosition = () => document.documentElement.classList.toggle('top', isTop());
 
+document.addEventListener('dblclick', (e) => {
+  const icon = e.target.closest('[data-tray]');
+  if (icon) invoke('tray_click', { id: icon.dataset.tray, button: 'double' });
+});
+
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
-  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-color], #status, #clock, #weather');
+  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-color], [data-tray], #status, #clock, #weather');
   if (!t) return;
   if (t.dataset.app) { closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
+  else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
   else if (t.dataset.act) act(t.dataset.act);
   else if (t.dataset.view) { view = t.dataset.view; notice = ''; drawPanel(); }
   else if (t.dataset.set) save(t.dataset.set);
   else if (t.dataset.color) save('slider_color', t.dataset.color);
   else if (t.id === 'status') open ? closePanel() : openPanel();
-  else if (t.id === 'clock') { closePanel(); act('notifications'); }
+  else if (t.id === 'clock') island.openSearch();
   else if (t.id === 'weather') loadWeather();
 });
 
 /* ---------- 시작 ---------- */
-switcher.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { syncHits(); paintTint(); } });
+const repaint = () => { syncHits(); paintTint(); };
+switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: repaint });
+island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); repaint(); }, menu: showMenu });
+for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
   listen('apps', (e) => { apps = e.payload; drawApps(); }),
   listen('tint', (e) => { tint = e.payload; paintTint(); }),
   listen('accent', (e) => paintAccent(e.payload)),
-  listen('dismiss', () => { hideMenu(); closePanel(); switcher.cancel(); }),
+  listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
+  listen('search', () => island.openSearch()),
+  listen('timer', (e) => island.setTimer(e.payload)),
+  listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);
 const first = await invoke('ready');
-({ settings, autostart, apps } = first);
+({ settings, autostart, apps, tray } = first);
+island.setTimer(first.timer);
 paintAccent(first.accent);
 applyPosition();
 drawApps();

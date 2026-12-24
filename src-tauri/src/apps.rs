@@ -327,6 +327,63 @@ pub fn open_windows() -> Vec<OpenWindow> {
         .collect()
 }
 
+#[derive(Clone, Serialize)]
+pub struct Installed {
+    id: String,
+    name: String,
+}
+
+/// 시작 메뉴에 있는 앱. 웹 링크와 제거 프로그램은 뺀다.
+pub fn installed() -> Vec<Installed> {
+    let mut found = Vec::new();
+    unsafe {
+        let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(w!("shell:AppsFolder"), None) else {
+            return found;
+        };
+        let Ok(items) = folder.BindToHandler::<_, IEnumShellItems>(None, &BHID_EnumItems) else { return found };
+        let text = |item: &IShellItem, kind| {
+            let raw = item.GetDisplayName(kind).ok()?;
+            let s = raw.to_string().ok();
+            CoTaskMemFree(Some(raw.0 as *const _));
+            s
+        };
+        let mut next = [None];
+        while items.Next(&mut next, None).is_ok() {
+            let Some(item) = next[0].take() else { break };
+            let (Some(name), Some(id)) = (text(&item, SIGDN_NORMALDISPLAY), text(&item, SIGDN_PARENTRELATIVEPARSING))
+            else {
+                continue;
+            };
+            let lower = name.to_lowercase();
+            if !id.starts_with("http") && !lower.contains("uninstall") && !lower.ends_with(" 제거") {
+                found.push(Installed { id, name });
+            }
+        }
+    }
+    found
+}
+
+pub fn app_icon(id: &str) -> Option<String> {
+    cached(&format!(r"shell:AppsFolder\{id}"), String::new).1
+}
+
+pub fn launch_installed(id: &str) {
+    claim_foreground();
+    launch(&format!(r"shell:AppsFolder\{id}"));
+}
+
+/// 주소에 넣을 수 있게 UTF-8 바이트 단위로 바꾼다.
+fn percent_encode(text: &str) -> String {
+    text.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+pub fn search_web(query: &str) {
+    claim_foreground();
+    launch(&format!("https://www.google.com/search?q={}", percent_encode(query)));
+}
+
 pub fn switch_to(hwnd: isize) {
     focus(HWND(hwnd as *mut _));
 }
@@ -381,6 +438,10 @@ mod tests {
         assert!(matches(&pin, &win(r"C:\Discord\app-1.0\Discord.exe", "")));
         assert!(!matches(&pin, &win(r"C:\Discord\app-1.0\Helper.exe", "")));
         assert!(!matches(&pin, &win(r"C:\Other\Discord.exe", "")));
+    }
+    #[test]
+    fn web_query_is_encoded() {
+        assert_eq!(percent_encode("가 a&b"), "%EA%B0%80%20a%26b");
     }
     #[test]
     fn empty_pin_matches_nothing() {

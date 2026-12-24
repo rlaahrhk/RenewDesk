@@ -1,5 +1,6 @@
 //! Windows 작업 표시줄 숨김·복구와 화면 가장자리 자리 확보(AppBar).
 use crate::settings;
+use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
 use std::{fs, path::PathBuf};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
@@ -10,12 +11,40 @@ fn state_file() -> PathBuf {
     settings::dir().join("taskbar.state")
 }
 
+/// 트레이를 받는 이 앱의 창(tray.rs).
+pub static TRAY_HOST: AtomicIsize = AtomicIsize::new(0);
+
+/// 셸은 처음 찾은 Shell_TrayWnd에 요청을 보내므로, 그 순간만 트레이 창을 맨 뒤로 비킨다.
+fn request(message: u32, d: &mut APPBARDATA) -> usize {
+    let host = TRAY_HOST.load(SeqCst);
+    let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+    let move_host = |after| unsafe {
+        if host != 0 {
+            let _ = SetWindowPos(HWND(host as *mut _), Some(after), 0, 0, 0, 0, flags);
+        }
+    };
+    move_host(HWND_BOTTOM);
+    let result = unsafe { SHAppBarMessage(message, d) };
+    move_host(HWND_TOPMOST);
+    result
+}
+
 fn data(hwnd: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: hwnd, ..Default::default() }
 }
 
+/// 트레이를 받으려고 만든 이 앱의 같은 이름 창(tray.rs)은 건너뛴다.
 pub fn main_taskbar() -> Option<HWND> {
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), None).ok() }
+    let mut prev = None;
+    while let Ok(h) = unsafe { FindWindowExW(None, prev, w!("Shell_TrayWnd"), None) } {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(h, Some(&mut pid)) };
+        if pid != std::process::id() {
+            return Some(h);
+        }
+        prev = Some(h);
+    }
+    None
 }
 
 fn taskbars() -> Vec<HWND> {
@@ -41,13 +70,13 @@ fn show(visible: bool) {
 fn set_state(state: u32) {
     let mut d = data(main_taskbar().unwrap_or_default());
     d.lParam = LPARAM(state as isize);
-    unsafe { SHAppBarMessage(ABM_SETSTATE, &mut d) };
+    request(ABM_SETSTATE, &mut d);
 }
 
 /// 원래 상태를 파일에 남긴 뒤 숨긴다. 여러 번 불러도 처음 상태를 덮어쓰지 않는다.
 pub fn hide() {
     if !state_file().exists() {
-        let state = unsafe { SHAppBarMessage(ABM_GETSTATE, &mut data(HWND::default())) } as u32;
+        let state = request(ABM_GETSTATE, &mut data(HWND::default())) as u32;
         // 복구 정보를 남기지 못하면 숨기지 않는다.
         if fs::write(state_file(), state.to_string()).is_err() {
             return;
@@ -74,26 +103,24 @@ pub fn restore() {
 /// 화면 가장자리를 `height`만큼 확보하고 실제로 배정된 영역을 돌려준다.
 pub fn reserve(hwnd: HWND, monitor: RECT, height: i32, top: bool) -> RECT {
     let mut d = data(hwnd);
-    unsafe {
-        SHAppBarMessage(ABM_NEW, &mut d);
-        d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
-        d.rc = monitor;
-        if top {
-            d.rc.bottom = d.rc.top + height;
-        } else {
-            d.rc.top = d.rc.bottom - height;
-        }
-        SHAppBarMessage(ABM_QUERYPOS, &mut d);
-        if top {
-            d.rc.bottom = d.rc.top + height;
-        } else {
-            d.rc.top = d.rc.bottom - height;
-        }
-        SHAppBarMessage(ABM_SETPOS, &mut d);
+    request(ABM_NEW, &mut d);
+    d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
+    d.rc = monitor;
+    if top {
+        d.rc.bottom = d.rc.top + height;
+    } else {
+        d.rc.top = d.rc.bottom - height;
     }
+    request(ABM_QUERYPOS, &mut d);
+    if top {
+        d.rc.bottom = d.rc.top + height;
+    } else {
+        d.rc.top = d.rc.bottom - height;
+    }
+    request(ABM_SETPOS, &mut d);
     d.rc
 }
 
 pub fn release(hwnd: HWND) {
-    unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(hwnd)) };
+    request(ABM_REMOVE, &mut data(hwnd));
 }

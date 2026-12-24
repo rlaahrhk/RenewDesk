@@ -8,7 +8,16 @@
 <body>
 <div id="bar">
   <button class="pill hit" id="weather" title="날씨"></button>
-  <button class="pill hit" id="clock" title="알림 센터"><span id="date"></span><b id="time"></b></button>
+  <div class="pill hit" id="island" data-view="clock">
+    <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b></button>
+    <button class="view" id="timer"><span id="timer-icon"></span><b id="timer-name"></b><b id="timer-left" class="num"></b></button>
+    <div class="view" id="search" role="search">
+      <div id="search-head"><span id="search-icon"></span><input id="query" type="text" placeholder="앱, 웹, 타이머 10분" aria-label="검색" autocomplete="off" spellcheck="false">
+        <button id="voice" title="음성 입력"></button><button id="search-close"><kbd>Esc</kbd></button></div>
+      <div id="results" role="listbox"></div>
+      <div id="search-foot"><kbd>↑↓</kbd>이동 <kbd>↵</kbd>선택</div>
+    </div>
+  </div>
   <div class="pill hit" id="apps"></div>
   <button class="pill hit" id="status" title="퀵패널" aria-expanded="false"></button>
 </div>

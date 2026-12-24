@@ -1,10 +1,10 @@
 //! 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
-use crate::{apps, image, settings, switcher, system, taskbar};
+use crate::{apps, image, settings, switcher, system, taskbar, timer};
 use serde::Deserialize;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 화면 가장자리에 확보하는 높이와 패널까지 담는 창 높이(논리 픽셀). ui/style.css와 맞춘다.
 const BAR_HEIGHT: i32 = 48;
-const WINDOW_HEIGHT: i32 = 640;
+const WINDOW_HEIGHT: i32 = 720;
 
 /// 마우스를 받을 영역. 바 창 기준 실제 픽셀.
 #[derive(Deserialize, Clone, Copy)]
@@ -28,6 +28,9 @@ static HITS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
 static RELAYOUT: AtomicBool = AtomicBool::new(true);
 static STOP: AtomicBool = AtomicBool::new(false);
 static PEEK: Mutex<Option<Instant>> = Mutex::new(None);
+/// 검색 중에는 키보드 입력을 받고 전체 화면 위에도 보인다.
+static TYPING: AtomicBool = AtomicBool::new(false);
+static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
 pub fn set_hits(rects: Vec<Rect>) {
     *HITS.lock().unwrap() = rects;
@@ -40,6 +43,36 @@ pub fn peek() {
 }
 pub fn stop() {
     STOP.store(true, SeqCst);
+}
+
+pub fn start_typing(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("bar") else { return };
+    let Ok(hwnd) = window.hwnd() else { return };
+    let me = HWND(hwnd.0);
+    if !TYPING.swap(true, SeqCst) {
+        BEFORE.store(unsafe { GetForegroundWindow() }.0 as isize, SeqCst);
+    }
+    set_style(me, WS_EX_NOACTIVATE, false);
+    unsafe {
+        let _ = ShowWindow(me, SW_SHOWNOACTIVATE);
+    }
+    apps::switch_to(hwnd.0 as isize);
+    // 창 다음에 웹 화면까지 옮겨야 글자를 받는다. 창 라이브러리의 set_focus는 직접 띄운 창을 무시한다.
+    let webview: &tauri::Webview = window.as_ref();
+    let _ = webview.set_focus();
+}
+
+/// `restore`면 검색 전에 쓰던 창으로 돌아간다.
+pub fn stop_typing(app: &AppHandle, restore: bool) {
+    if !TYPING.swap(false, SeqCst) {
+        return;
+    }
+    if let Some(hwnd) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+        set_style(HWND(hwnd.0), WS_EX_NOACTIVATE, true);
+    }
+    if restore {
+        apps::switch_to(BEFORE.load(SeqCst));
+    }
 }
 
 fn inside(rects: &[Rect], x: i32, y: i32) -> bool {
@@ -87,10 +120,10 @@ fn place(me: HWND, screen: RECT) {
     }
 }
 
-fn set_click_through(me: HWND, on: bool) {
+fn set_style(me: HWND, style: WINDOW_EX_STYLE, on: bool) {
     unsafe {
         let ex = GetWindowLongPtrW(me, GWL_EXSTYLE);
-        let bit = WS_EX_TRANSPARENT.0 as isize;
+        let bit = style.0 as isize;
         SetWindowLongPtrW(me, GWL_EXSTYLE, if on { ex | bit } else { ex & !bit });
     }
 }
@@ -118,7 +151,8 @@ pub fn start(app: AppHandle, hwnd: isize) {
         let mut slow = Instant::now() - Duration::from_secs(1);
         while !STOP.load(SeqCst) {
             switcher::close_if_alt_released();
-            if slow.elapsed() >= Duration::from_millis(300) || (switcher::is_open() && !shown) {
+            timer::tick(&app);
+            if slow.elapsed() >= Duration::from_millis(300) || ((switcher::is_open() || TYPING.load(SeqCst)) && !shown) {
                 slow = Instant::now();
                 let peeking = PEEK.lock().unwrap().is_some_and(|t| Instant::now() < t);
                 let replace = settings::get().replace_taskbar && !peeking;
@@ -144,7 +178,8 @@ pub fn start(app: AppHandle, hwnd: isize) {
                     taskbar::release(me);
                     place(me, screen);
                 }
-                let show = switcher::is_open() || (!peeking && !fullscreen(me, screen));
+                let wanted = switcher::is_open() || TYPING.load(SeqCst) || timer::is_ringing();
+                let show = wanted || (!peeking && !fullscreen(me, screen));
                 if show != shown {
                     shown = show;
                     unsafe {
@@ -159,12 +194,12 @@ pub fn start(app: AppHandle, hwnd: isize) {
                 let over = shown && inside(&HITS.lock().unwrap(), p.x - r.left, p.y - r.top);
                 if through != Some(!over) {
                     through = Some(!over);
-                    set_click_through(me, !over);
+                    set_style(me, WS_EX_TRANSPARENT, !over);
                 }
                 let down = [VK_LBUTTON, VK_RBUTTON, VK_ESCAPE].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
                 let escape = GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0;
                 if down && !was_down && (!over || escape) {
-                    let _ = app.emit("dismiss", ());
+                    let _ = app.emit("dismiss", escape);
                 }
                 was_down = down;
             }

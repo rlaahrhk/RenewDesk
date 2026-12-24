@@ -1,0 +1,140 @@
+// 가운데 알약. 시계 ↔ 검색창 ↔ 타이머로 크기와 내용이 바뀐다.
+import { icons } from './icons.js';
+import { toKeys, toHangul } from './hangul.js';
+import { parseTimer, duration, clock, score } from './query.js';
+
+const { invoke } = window.__TAURI__.core;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const box = $('#island'), input = $('#query'), results = $('#results');
+const WIDTH = 480, ROW = 46, MAX_ROWS = 5;
+
+let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, hooks = {}, round = 0;
+const appIcons = new Map();
+
+const view = () => (searching ? 'search' : timer ? 'timer' : 'clock');
+/** 시계가 가운데에 보이는지. 아니면 왼쪽 알약이 대신 보여준다. */
+export const clockVisible = () => view() === 'clock';
+
+export function layout() {
+  const now = view();
+  for (const v of ['clock', 'timer', 'search']) $(`#${v}`).classList.toggle('on', v === now);
+  box.dataset.view = now;
+  let width, height = 36;
+  if (now === 'search') {
+    width = WIDTH;
+    height = 48 + (items.length ? items.length * ROW + 34 : 0);
+  } else width = now === 'timer' ? 210 : $('#clock').offsetWidth;
+  box.style.width = `${width}px`;
+  box.style.height = `${height}px`;
+  hooks.changed?.();
+}
+
+/* ---------- 검색 ---------- */
+function find(text) {
+  const q = text.trim();
+  if (!q) return [];
+  const list = [], seconds = parseTimer(q) ?? parseTimer(toKeys(q)) ?? parseTimer(toHangul(q)); // 한/영이 반대여도 알아듣는다
+  if (seconds) {
+    list.push({ icon: icons.timer, tint: true, title: `${duration(seconds)} 타이머 시작`, sub: timer && !timer.ringing ? '지금 타이머를 대신합니다' : '타이머', verb: '시작',
+      run: () => { invoke('timer_action', { action: 'start', ms: seconds * 1000 }); close(true); } });
+  }
+  const hits = apps.map((a) => [score(a.name, q), a]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
+  for (const [, a] of hits.slice(0, MAX_ROWS - 1 - list.length)) {
+    list.push({ app: a.id, title: a.name, sub: '앱', verb: '열기', run: () => { close(false); invoke('open_result', { kind: 'app', value: a.id }); } });
+  }
+  list.push({ icon: icons.search, title: `웹에서 “${q}” 검색`, sub: 'Google', verb: '검색', run: () => { close(false); invoke('open_result', { kind: 'web', value: q }); } });
+  return list;
+}
+
+function drawResults() {
+  results.innerHTML = items.map((r, i) => {
+    const icon = r.app ? (appIcons.get(r.app) ? `<img src="${appIcons.get(r.app)}" alt="">` : '') : r.icon;
+    return `<button class="result ${i === at ? 'on' : ''}" data-result="${i}" role="option" aria-selected="${i === at}"><i class="${r.tint ? 'tint' : ''} ${r.app ? 'app-icon' : ''}">${icon}</i>
+      <span><b>${esc(r.title)}</b><span class="sub">${esc(r.sub)}</span></span><span class="verb">${r.verb} ↵</span></button>`;
+  }).join('');
+}
+
+function update() {
+  items = find(input.value);
+  at = 0;
+  drawResults();
+  layout();
+  const mine = ++round;
+  for (const { app } of items) {
+    if (!app || appIcons.has(app)) continue;
+    invoke('app_icon', { id: app }).then((src) => { appIcons.set(app, src); if (mine === round) drawResults(); });
+  }
+}
+
+export async function openSearch() {
+  if (searching) { close(true); return; }
+  hooks.opened();
+  searching = true; voice = false;
+  input.value = '';
+  update();
+  await invoke('typing', { on: true, restore: false });
+  input.focus();
+  // 새로 설치한 앱도 나오도록 열 때마다 뒤에서 다시 읽는다.
+  apps = await invoke('installed_apps');
+  if (searching && input.value) update();
+}
+
+export function close(restore) {
+  if (!searching) return;
+  searching = false;
+  input.blur();
+  invoke('typing', { on: false, restore });
+  layout();
+}
+
+input.addEventListener('input', update);
+input.addEventListener('keydown', (e) => {
+  if (e.isComposing && e.key !== 'Enter') return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (items.length) at = (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    drawResults();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    // 마지막 한글 글자의 조합이 끝난 뒤의 값으로 실행한다.
+    setTimeout(() => { if (searching) items[at]?.run(); });
+  } else if (e.key === 'Escape') close(true);
+});
+results.addEventListener('click', (e) => { const i = e.target.closest('[data-result]')?.dataset.result; if (i != null) items[i].run(); });
+results.addEventListener('pointermove', (e) => {
+  const i = Number(e.target.closest('[data-result]')?.dataset.result ?? at);
+  if (i !== at) { at = i; drawResults(); }
+});
+$('#voice').addEventListener('click', () => { voice = true; input.focus(); invoke('act', { name: 'voice' }); });
+$('#search-close').addEventListener('click', () => close(true));
+addEventListener('blur', () => setTimeout(() => { if (searching && !voice && !document.hasFocus()) close(false); }, 150));
+
+/* ---------- 타이머 ---------- */
+export function setTimer(next) {
+  timer = next;
+  box.classList.toggle('ringing', !!timer?.ringing);
+  tick();
+  layout();
+}
+
+function tick() {
+  clearTimeout(tick.id);
+  if (!timer) return;
+  const left = timer.ringing ? 0 : timer.paused ?? Math.max(0, timer.end - Date.now());
+  $('#timer-name').textContent = timer.ringing ? '타이머 끝' : timer.paused != null ? '일시정지' : '타이머';
+  $('#timer-left').textContent = timer.ringing ? '끄기' : clock(left);
+  box.style.setProperty('--p', timer.ringing ? 1 : left / timer.total);
+  if (!timer.ringing && timer.paused == null) tick.id = setTimeout(tick, 200);
+}
+
+const timerAct = (action, ms = 0) => () => invoke('timer_action', { action, ms });
+$('#timer').addEventListener('click', (e) => {
+  e.stopPropagation(); // 바깥 클릭으로 처리되면 방금 연 메뉴가 닫힌다.
+  if (timer?.ringing) { timerAct('cancel')(); return; }
+  hooks.menu(box, [
+    timer.paused != null ? ['계속', timerAct('resume')] : ['일시정지', timerAct('pause')],
+    ['1분 추가', timerAct('add', 60000)], ['타이머 취소', timerAct('cancel')], ['검색 열기', openSearch]]);
+});
+
+export const setup = (h) => { hooks = h; };
