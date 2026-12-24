@@ -20,6 +20,7 @@ pub struct Shape {
     w: f32,
     h: f32,
     r: f32,
+    o: f32,
 }
 
 struct Glass {
@@ -77,6 +78,7 @@ impl Glass {
             let Some(s) = shapes.get(i) else { continue };
             let size = Vector2 { X: s.w, Y: s.h };
             pane.SetOffset(Vector3 { X: s.x, Y: s.y, Z: 0. })?;
+            pane.SetOpacity(s.o)?;
             pane.SetSize(size)?;
             outline.SetSize(size)?;
             outline.SetCornerRadius(Vector2 { X: s.r, Y: s.r })?;

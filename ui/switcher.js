@@ -64,6 +64,7 @@ function draw() {
   const width = cols * (CARD.w + CARD.gap) - CARD.gap + PAD * 2, listH = seen * (CARD.h + CARD.gap) - CARD.gap;
   list.style.height = `${listH}px`;
   Object.assign(root.style, { width: `${width}px`, height: `${listH + PAD + FOOT}px`, left: `${(innerWidth - width) / 2}px` });
+  if (open) hooks.changed();
 }
 
 function show() {
@@ -95,6 +96,7 @@ function finish(hwnd) {
   clearTimeout(timer);
   invoke('window_action', { hwnd: hwnd ?? 0, action: hwnd ? 'switch' : 'end' });
   root.classList.remove('open');
+  hooks.changed();
   timer = setTimeout(() => { root.hidden = true; hooks.changed(); }, 160);
 }
 export const cancel = () => finish(null);

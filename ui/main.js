@@ -35,15 +35,15 @@ function glassShape(e) {
   if (!now.width) { recent.delete(e); return null; }
   const rects = [...(recent.get(e) ?? []), now].slice(-3);
   recent.set(e, rects);
+  const style = getComputedStyle(e);
   // 가장자리는 0.5px 안쪽으로 둔다.
   const x = Math.max(...rects.map((r) => r.left)) * k + .5, y = Math.max(...rects.map((r) => r.top)) * k + .5;
   const w = Math.min(...rects.map((r) => r.right)) * k - .5 - x, h = Math.min(...rects.map((r) => r.bottom)) * k - .5 - y;
-  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) * k, w / 2, h / 2) } : null;
+  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(style.borderTopLeftRadius) * k, w / 2, h / 2), o: Number(style.opacity) } : null;
 }
 function sendGlass() {
   const body = document.body.classList;
-  // 이어버드 카드는 불투명하므로 뺀다.
-  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill:not([hidden], [data-view=buds]), #panel:not([hidden])') : [];
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card') : [];
   const shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify(shapes);
   if (text === lastGlass) return false;
   lastGlass = text;
@@ -61,6 +61,7 @@ function followGlass() {
   step();
 }
 for (const type of ['pointerdown', 'pointerup']) addEventListener(type, () => requestAnimationFrame(followGlass));
+const moved = () => { syncHits(); requestAnimationFrame(followGlass); };
 const setGlass = (on) => { document.body.classList.toggle('glass', on); followGlass(); };
 
 // 알약마다 배경색이 달라 보이지 않도록 배경화면 가장자리의 평균색 하나를 함께 쓴다.
@@ -371,9 +372,9 @@ function showMenu(anchor, items) {
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
   m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
   m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
-  syncHits();
+  moved();
 }
-function hideMenu() { $('#menu').hidden = true; }
+function hideMenu() { $('#menu').hidden = true; moved(); }
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
@@ -457,8 +458,8 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
-switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: syncHits });
-island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); syncHits(); requestAnimationFrame(followGlass); }, menu: showMenu, glow: () => accent.light });
+switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: moved });
+island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accent.light });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
