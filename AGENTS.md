@@ -11,6 +11,8 @@ src-tauri/src/
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
 ├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
+├─ notify.rs     # Windows 알림 읽기·누르기, 앱별 배너 끄기·복구
+├─ files.rs      # 파일 이름 색인·검색, 휴지통 비우기
 ├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
 ├─ bluetooth.rs # 블루투스 기기 목록·연결·페어링
 ├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
@@ -26,6 +28,9 @@ ui/
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
 ├─ start.js      # 자체 시작 화면: 고정 앱, 모든 앱, 검색
+├─ tools.js      # 검색에서 바로 답하는 기능과 빠른 명령(추가는 여기)
+├─ calc.js       # 계산식·단위·돈·날짜·알람·색 해석(화면과 무관)
+├─ notices.js    # 알림 카드와 퀵패널 알림 목록
 ├─ buds3d.js     # 회전하는 이어버드 모델(WebGL)
 ├─ widgets.js    # 바 양쪽 위젯, 도시 목록
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
@@ -43,22 +48,28 @@ ui/
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - Windows 키·시작 단추 → `start` 이벤트 → ui/start.js → `start_pins`·`recent_files`·`open_result`
+- 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
+- Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action`
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
-- 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·화면 색 복구
+- 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·알림 배너·화면 색 복구
 
 ### Dependencies
 - Tauri 2: 투명 창과 WebView2 화면 (Node 없음)
 - windows·windows-registry: Win32·WinRT 호출, 테마·자동 실행
 - Open-Meteo: 날씨
+- open.er-api.com: 환율(출처 표기 필요)
 - GitHub CLI(gh): 기여 수(선택)
 
 ### Decisions & Constraints
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
+- 알림 배너는 원래 값을 `banners.json`에 저장한 뒤에만 끄고, 끄기·종료 때 복구
+- 알림 데이터베이스는 읽기 전용으로만 열기
+- 되돌릴 수 없는 빠른 명령은 두 번 눌러야 실행
 - 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
 - 마우스를 받는 요소에는 `hit` 클래스 필수
 - 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
