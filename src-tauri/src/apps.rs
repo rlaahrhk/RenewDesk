@@ -204,6 +204,14 @@ fn cached(source: &str, name: impl Fn() -> String) -> (String, Option<String>) {
     guard.get_or_insert_with(HashMap::new).entry(source.into()).or_insert_with(|| (name(), image::icon(source))).clone()
 }
 
+/// 실행 파일의 이름과 아이콘. 설명이 없으면 파일 이름을 쓴다.
+pub fn describe_exe(exe: &str) -> (String, Option<String>) {
+    cached(exe, || {
+        let stem = || Path::new(exe).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        file_description(exe).unwrap_or_else(stem)
+    })
+}
+
 pub fn refresh() -> Vec<App> {
     let foreground = unsafe { GetForegroundWindow() }.0 as isize;
     let mut apps: Vec<App> = Vec::new();

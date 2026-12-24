@@ -23,10 +23,10 @@ windows-numerics = "0.2"
 [dependencies.windows]
 version = "0.61"
 features = [
-  "Devices_Bluetooth", "Devices_Enumeration", "Devices_Radios", "Foundation", "Foundation_Collections", "Foundation_Numerics", "System", "UI_Composition", "UI_Composition_Desktop", "Win32_System_WinRT", "Win32_System_WinRT_Composition",
-  "Networking_Connectivity",
+  "Devices_Bluetooth", "Devices_Enumeration", "Devices_Radios", "Devices_WiFi", "Foundation", "Foundation_Collections", "Foundation_Numerics", "System", "UI_Composition", "UI_Composition_Desktop", "Win32_System_WinRT", "Win32_System_WinRT_Composition",
+  "Networking", "Networking_Connectivity", "Security_Credentials",
   "Win32_Devices_Bluetooth", "Win32_Devices_Display", "Win32_Networking_WinSock", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
-  "Win32_Security", "Win32_Security_Authorization", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Storage_EnhancedStorage",
+  "Win32_Security", "Win32_Security_Authorization", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_Media_KernelStreaming", "Win32_Storage_EnhancedStorage",
   "Win32_Storage_FileSystem", "Win32_Storage_Packaging_Appx", "Win32_Storage_Xps", "Win32_System_Com", "Win32_System_DataExchange", "Win32_System_LibraryLoader",
   "Win32_System_Com_StructuredStorage", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_SystemInformation",
   "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_ColorSystem",

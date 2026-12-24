@@ -2,7 +2,7 @@
 use crate::avatar;
 use serde::Serialize;
 use std::sync::Mutex;
-use windows::core::{Result, HSTRING};
+use windows::core::{s, w, Result, GUID, HSTRING};
 use windows::Devices::Bluetooth::{BluetoothConnectionStatus, BluetoothDevice};
 use windows::Devices::Enumeration::DeviceInformation;
 use windows::Devices::Radios::{Radio, RadioKind, RadioState};
@@ -13,6 +13,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Power::*;
 use windows::Win32::UI::ColorSystem::{GetDeviceGammaRamp, SetDeviceGammaRamp};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -56,7 +57,7 @@ pub struct Panel {
     bluetooth_device: Option<String>,
 }
 
-fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
+pub fn endpoint(flow: EDataFlow) -> Result<IAudioEndpointVolume> {
     unsafe {
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
         devices.GetDefaultAudioEndpoint(flow, eConsole)?.Activate(CLSCTX_ALL, None)
@@ -274,6 +275,38 @@ pub fn toggle_dark() -> std::result::Result<(), String> {
     Ok(())
 }
 
+/// Windows 설정의 전원 모드. 공개 헤더에 없는 함수라 실행 중에 찾아 부른다.
+const POWER_MODES: [(&str, u128); 3] = [
+    ("saver", 0x961cc777_2547_4f9d_8174_7d86181b8a7a),
+    ("balanced", 0),
+    ("best", 0xded574b5_45a0_4f42_8737_46345c09c238),
+];
+
+/// 균형 구성표를 쓰지 않거나 모르는 값이면 None.
+pub fn power_mode() -> Option<&'static str> {
+    type Get = unsafe extern "system" fn(*mut GUID) -> u32;
+    let mut mode = GUID::zeroed();
+    unsafe {
+        let get: Get = std::mem::transmute(GetProcAddress(LoadLibraryW(w!("powrprof.dll")).ok()?, s!("PowerGetActualOverlayScheme"))?);
+        if get(&mut mode) != 0 {
+            return None;
+        }
+    }
+    POWER_MODES.iter().find(|(_, id)| GUID::from_u128(*id) == mode).map(|(name, _)| *name)
+}
+
+pub fn set_power_mode(name: &str) -> std::result::Result<(), String> {
+    type Set = unsafe extern "system" fn(GUID) -> u32;
+    const FAILED: &str = "전원 모드를 바꾸지 못했습니다.";
+    let (_, id) = POWER_MODES.iter().find(|(n, _)| *n == name).ok_or(FAILED)?;
+    let done = unsafe {
+        let library = LoadLibraryW(w!("powrprof.dll")).map_err(|e| e.message())?;
+        let set: Set = std::mem::transmute(GetProcAddress(library, s!("PowerSetActiveOverlayScheme")).ok_or(FAILED)?);
+        set(GUID::from_u128(*id))
+    };
+    if done == 0 { Ok(()) } else { Err(FAILED.into()) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,6 +315,17 @@ mod tests {
         let p: Vec<u8> = (0..32).collect();
         assert_eq!(parse_palette(&p), Some(Accent { color: [12, 13, 14], light: [4, 5, 6] }));
         assert_eq!(parse_palette(&p[..8]), None);
+    }
+    #[test]
+    #[ignore = "이 컴퓨터의 전원 모드를 잠깐 바꿨다가 되돌린다"]
+    fn real_power_mode() {
+        let before = power_mode().unwrap();
+        for (name, _) in POWER_MODES {
+            set_power_mode(name).unwrap();
+            println!("{name} -> {:?}", power_mode());
+        }
+        set_power_mode(before).unwrap();
+        assert_eq!(power_mode(), Some(before));
     }
     #[test]
     fn warm_keeps_red_and_lowers_blue_most() {

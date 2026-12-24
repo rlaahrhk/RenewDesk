@@ -6,6 +6,7 @@ import * as config from './settings.js';
 import * as editor from './editor.js';
 import * as motion from './motion.js';
 import * as ai from './ai.js';
+import * as devices from './devices.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
@@ -194,7 +195,7 @@ async function loadStatus() {
       status = next;
       motion.fit($('#status'), () => motion.morph($('#status'), networkIcon() + volumeIcon()));
       drawWeather();
-      if (open && !dragging && view === 'main') drawPanel();
+      if (open && !dragging && (view === 'main' || devices.has(view))) drawPanel();
     }
   } finally {
     clearTimeout(loadStatus.timer);
@@ -208,15 +209,15 @@ const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="
 const avatar = () => (info.avatar ? `<img class="face" src="${info.avatar}" alt="" draggable="false">` : face);
 
 const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
-  <button class="main" data-act="${act}" title="${title}${sub ? `&#10;${esc(sub)}` : ''}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
-  <button class="go" data-act="${go}" title="${title} 설정">${icons.chevron}</button></div>`;
+  <button class="main" ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" title="${title}${sub ? `&#10;${esc(sub)}` : ''}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
+  <button class="go" data-view="${go}" title="${title} 자세히">${icons.chevron}</button></div>`;
 
-const slider = (id, icon, value, label) => `<div class="slider">
+const slider = (id, icon, value, label, press) => `<div class="slider">
   <div class="track ${value < 12 ? 'low' : ''}" data-slider="${id}"><i style="width:${value}%"></i>
-  <button ${id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
+  <button ${press ? press : id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
   <span class="num">${value}</span></div>`;
 
-const quick = (act, icon, label, on) => `<button data-act="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
+const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
 
 function remaining(b) {
   if (b.charging) return '충전 중';
@@ -230,13 +231,13 @@ function mainView() {
   const date = new Intl.DateTimeFormat('ko-KR', { timeZone: ZONE, month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
   const wifi = info.wifi_on != null;
   const net = wifi
-    ? tile('wifi', 'open-network', icons.wifi, 'Wi-Fi', status.wifi ? status.network : info.wifi_on ? '연결 안 됨' : '꺼짐', info.wifi_on)
-    : tile('open-network', 'open-network', networkIcon(), '이더넷', status.network === '이더넷' ? '연결됨' : status.network ?? '연결 안 됨', !!status.network);
+    ? tile('wifi', 'net', icons.wifi, 'Wi-Fi', status.wifi ? status.network : info.wifi_on ? '연결 안 됨' : '꺼짐', info.wifi_on)
+    : tile('net', 'net', networkIcon(), '이더넷', status.network === '이더넷' ? '연결됨' : status.network ?? '연결 안 됨', !!status.network);
   const levels = budsLevels(), shows = (id) => !settings.panel_hidden.includes(id);
-  const bt = tile('bluetooth', 'open-bluetooth', icons.bluetooth, esc(info.bluetooth_on && buds ? buds.name : 'Bluetooth'),
+  const bt = tile('bluetooth', 'bt', icons.bluetooth, esc(info.bluetooth_on && buds ? buds.name : 'Bluetooth'),
     info.bluetooth_on == null ? '사용할 수 없음' : !info.bluetooth_on ? '꺼짐' : buds ? levels || '연결됨' : info.bluetooth_device, info.bluetooth_on);
   const b = status.battery;
-  const buttons = [['mic', 'mic', status.mic_muted ? icons.micOff : icons.mic, '마이크'], ['snip', 'snip', icons.snip, '캡처'], ['night', 'night', icons.moon, '야간', info.night], ['output', 'open-sound', icons.output, '출력'], ['lock', 'lock', icons.lock, '잠금']]
+  const buttons = [['mic', 'mic', status.mic_muted ? icons.micOff : icons.mic, '마이크'], ['snip', 'snip', icons.snip, '캡처'], ['night', 'night', icons.moon, '야간', info.night], ['output', 'sound', icons.output, '소리'], ['power', 'power', icons.bolt, '전원'], ['lock', 'lock', icons.lock, '잠금']]
     .filter(([id]) => shows(id)).map(([, ...rest]) => quick(...rest)).join('');
   return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
@@ -245,13 +246,13 @@ function mainView() {
     ${info.brightness == null || !shows('brightness') ? '' : slider('brightness', icons.sun, info.brightness, '밝기')}
     ${status.volume == null || !shows('volume') ? '' : slider('volume', volumeIcon(), status.muted ? 0 : status.volume, '소리')}
     ${b && shows('battery') ? `<div class="power"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
-      <div class="meter"><i style="width:${b.percent}%"></i></div><button data-act="open-battery">${icons.leaf}절약</button></div>` : ''}
+      <div class="meter"><i style="width:${b.percent}%"></i></div><button data-view="power">${icons.leaf}전원 모드</button></div>` : ''}
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
     ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : config.render(view, { settings, autostart, claudeLinked, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -270,6 +271,7 @@ function placePanel(expanded) {
 const scrolls = new Map();
 function drawPanel() {
   if (!info) return;
+  if (open) devices.enter(view);
   const body = $('#panel-body'), old = $('.scroll', body), before = drawPanel.view;
   if (old) scrolls.set(before, old.scrollTop);
   // 안쪽으로 들어갈 때는 맨 위에서, 뒤로 나올 때는 보던 자리에서 시작한다.
@@ -295,7 +297,7 @@ function redraw(body) {
   motion.morph(body, setView());
   for (const [key, b] of picked()) motion.slide(old.get(key), b);
 }
-const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' ? 1 : v.includes('/') ? 3 : 2);
+const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || devices.has(v) ? 1 : v.includes('/') ? 3 : 2);
 
 async function openPanel(next = 'main') {
   closeCards();
@@ -319,6 +321,7 @@ async function openPanel(next = 'main') {
 function closePanel() {
   if (!open) return;
   open = false;
+  devices.enter(null);
   $('#panel').classList.remove('open');
   $('#status').setAttribute('aria-expanded', 'false');
   placePanel(false);
@@ -332,7 +335,10 @@ const pending = {};
 async function send(kind, percent) {
   if (pending[kind]) { pending[kind].next = percent; return; }
   pending[kind] = {};
-  try { await invoke(kind === 'volume' ? 'set_volume' : 'set_brightness', { percent }); }
+  try {
+    if (kind === 'volume' || kind === 'brightness') await invoke(`set_${kind}`, { percent });
+    else await invoke('device_action', { name: 'level', id: kind, value: String(percent) });
+  }
   catch (e) { notice = String(e); }
   const { next } = pending[kind];
   pending[kind] = null;
@@ -344,7 +350,7 @@ const calmNow = () => calm.matches || !!settings?.calm;
 const stiff = () => calmNow() || !settings.slider_spring;
 $('#panel').addEventListener('pointerdown', (e) => {
   const track = e.target.closest('.track');
-  if (!track || e.target.closest('[data-act]')) return;
+  if (!track || e.target.closest('[data-act], [data-dev]')) return;
   const kind = track.dataset.slider, fill = $('i', track), rect = track.getBoundingClientRect();
   let x = parseFloat(fill.style.width), v = 0, target = x, held = true, last = performance.now();
   dragging = kind;
@@ -361,7 +367,9 @@ $('#panel').addEventListener('pointerdown', (e) => {
     track.style.transformOrigin = at < 0 ? 'right' : 'left';
     track.style.transform = `scale(${1 + stretch}, ${1 - stretch * 2.5})`;
     track.nextElementSibling.textContent = target;
-    if (kind === 'volume') { status.volume = target; status.muted = target === 0; } else info.brightness = target;
+    if (kind === 'volume') { status.volume = target; status.muted = target === 0; }
+    else if (kind === 'brightness') info.brightness = target;
+    else devices.setLevel(kind, target);
     send(kind, target);
   };
   // 감쇠가 약한 스프링: 목표를 살짝 넘었다가 돌아온다. 실제 값은 바로 반영된다.
@@ -443,6 +451,7 @@ async function act(name) {
   if (!open) return;
   info = await invoke('panel');
   await loadStatus();
+  if (devices.has(view)) devices.refresh();
   drawPanel();
 }
 
@@ -535,11 +544,12 @@ document.addEventListener('dblclick', (e) => {
 document.addEventListener('click', (e) => {
   if (!e.target.closest('#menu')) hideMenu();
   if (!e.target.closest('#ai, #w-ai')) ai.close();
-  const t = e.target.closest('[data-app], [data-act], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], #status, #clock, #weather, #w-world, #w-ai');
   if (!t) return;
   if (t.dataset.app) { motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
   else if (t.dataset.act) { if (t.dataset.act === 'start') motion.bounce(t.firstElementChild); act(t.dataset.act); }
+  else if (t.dataset.dev) devices.click(t);
   else if (t.dataset.view) { view = t.dataset.view; notice = ''; resetting = false; drawPanel(); }
   else if (t.dataset.set) save(t.dataset.set);
   else if (t.dataset.pick) save(t.dataset.pick, config.optionValue(t.dataset.pick, t.dataset.at));
@@ -553,6 +563,7 @@ document.addEventListener('click', (e) => {
 
 /* ---------- 시작 ---------- */
 motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
+devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
@@ -572,8 +583,10 @@ await Promise.all([
   listen('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);
-    if (open && !dragging && (view === 'main' || view === 'buds')) drawPanel();
+    if (open && !dragging && (view === 'main' || view === 'buds' || view === 'bt')) drawPanel();
   }),
+  listen('bt-found', (e) => devices.onFound(e.payload)),
+  listen('bt-pin', (e) => devices.onPin(e.payload)),
   listen('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   listen('switcher', (e) => switcher.onEvent(e.payload)),
 ]);

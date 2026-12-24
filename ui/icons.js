@@ -20,6 +20,7 @@ export const icons = {
   micOff: line('<rect x="8.800" y="2.800" width="6.400" height="11.500" rx="3.200"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3M4 4l16 16"/>'),
   snip: line('<path d="M4 9V6.500A2.500 2.500 0 0 1 6.500 4H9M15 4h2.500A2.500 2.500 0 0 1 20 6.500V9M20 15v2.500a2.500 2.500 0 0 1-2.500 2.500H15M9 20H6.500A2.500 2.500 0 0 1 4 17.500V15"/><circle cx="12" cy="12" r="2.800" fill="currentColor"/>'),
   output: line('<path d="M5 15v-2.500a7 7 0 0 1 14 0V15"/><rect x="3.800" y="14" width="4" height="6" rx="1.800" fill="currentColor"/><rect x="16.200" y="14" width="4" height="6" rx="1.800" fill="currentColor"/>'),
+  bolt: fill('<path d="M13.500 2.500L5 13.500h5.500L9.500 21.500 19 10h-6z"/>'),
   lock: line('<rect x="5" y="10.500" width="14" height="10" rx="2.500" fill="currentColor"/><path d="M8.300 10V7.500a3.700 3.700 0 0 1 7.400 0V10"/>'),
   timer: line('<circle cx="12" cy="13.500" r="7"/><path d="M12 10v3.500l2 1.500M10 3h4M12 3v3"/>'),
   memory: line('<rect x="3" y="7" width="18" height="10" rx="2.500"/><path d="M8 10.500v3M12 10.500v3M16 10.500v3M7 17v2.500M12 17v2.500M17 17v2.500"/>'),

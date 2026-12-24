@@ -2,11 +2,14 @@
 #![windows_subsystem = "windows"]
 mod apps;
 mod avatar;
+mod bluetooth;
 mod buds;
 mod glass;
 mod image;
+mod network;
 mod overlay;
 mod settings;
+mod sound;
 mod switcher;
 mod system;
 mod taskbar;
@@ -150,6 +153,50 @@ fn set_brightness(percent: u32) -> Option<u32> {
     system::brightness(Some(percent))
 }
 
+/// 퀵패널 안쪽 화면에 보일 장치 목록.
+#[tauri::command(async)]
+fn devices(kind: String, scan: bool) -> Result<Value, String> {
+    system::com();
+    Ok(match kind.as_str() {
+        "bt" => json!(bluetooth::paired()),
+        "sound" => json!(sound::get()),
+        "net" => json!(network::get()),
+        "wifi" => json!(network::wifi(scan)?),
+        "power" => json!(system::power_mode()),
+        _ => return Err(format!("알 수 없는 장치 종류: {kind}")),
+    })
+}
+
+#[tauri::command(async)]
+fn device_action(app: AppHandle, name: String, id: String, value: String) -> Result<(), String> {
+    system::com();
+    match name.as_str() {
+        "bt-connect" => bluetooth::connect(&id, true),
+        "bt-disconnect" => bluetooth::connect(&id, false),
+        "bt-scan" => {
+            bluetooth::scan(app);
+            Ok(())
+        }
+        "bt-stop" => {
+            bluetooth::stop_scan();
+            Ok(())
+        }
+        "bt-pair" => bluetooth::pair(app, &id),
+        "bt-answer" => {
+            bluetooth::answer(value == "yes");
+            Ok(())
+        }
+        "bt-remove" => bluetooth::unpair(&id),
+        "sound-default" => sound::set_default(&id).map_err(|e| e.message()),
+        "level" => sound::set_level(&id, value.parse().unwrap_or(0)).map_err(|e| e.message()),
+        "app-mute" => sound::toggle_app_mute(&id).map_err(|e| e.message()),
+        "wifi-connect" => network::connect(&id, &value),
+        "wifi-disconnect" => network::disconnect(),
+        "power" => system::set_power_mode(&id),
+        _ => Err(format!("알 수 없는 동작: {name}")),
+    }
+}
+
 #[tauri::command(async)]
 fn act(app: AppHandle, name: String) -> Result<(), String> {
     system::com();
@@ -169,7 +216,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
         "open-sound" => apps::launch("ms-settings:sound"),
-        "open-battery" => apps::launch("ms-settings:batterysaver"),
+        "open-power" => apps::launch("ms-settings:powersleep"),
         "open-background" => apps::launch("ms-settings:personalization-background"),
         "open-settings" => apps::launch("ms-settings:"),
         "avatar-pick" => avatar::pick()?,
@@ -220,7 +267,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

@@ -53,7 +53,7 @@ export const PAGES = {
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
     ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
-    ['바로 가기 단추', [['mic', '마이크'], ['snip', '캡처'], ['night', '야간'], ['output', '출력'], ['lock', '잠금']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
+    ['바로 가기 단추', [['mic', '마이크'], ['snip', '캡처'], ['night', '야간'], ['output', '소리'], ['power', '전원'], ['lock', '잠금']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
     ['막대', [colors('slider_color', '막대 색', [['white', '흰색'], ['accent', '강조색'], ...COLORS]), sw('slider_spring', '반발력 있는 움직임')]],
   ] },
   search: { icon: 'search', title: '검색', sub: '단축키, 검색 엔진', groups: [
@@ -84,8 +84,8 @@ export const optionValue = (key, i) => byKey.get(key).options[i][0];
 export const optionName = (key, value) => byKey.get(key).options.find(([v]) => v === value)?.[1] ?? '';
 
 /* ---------- 그리기 ---------- */
-const label = (title, sub) => `<span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span>`;
-const toggleRow = (attr, title, sub, on) => `<button class="row" role="switch" aria-checked="${!!on}" ${attr}>${label(title, sub)}<span class="switch"><i></i></span></button>`;
+export const label = (title, sub) => `<span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span>`;
+export const toggleRow = (attr, title, sub, on) => `<button class="row" role="switch" aria-checked="${!!on}" ${attr}>${label(title, sub)}<span class="switch"><i></i></span></button>`;
 
 function row(r, c, page) {
   const now = c.settings[r.key];
@@ -107,8 +107,8 @@ function row(r, c, page) {
   }
 }
 
-const head = (back, title) => `<div class="head"><button class="round" data-view="${back}" title="뒤로">${icons.back}</button><div class="who"><b>${title}</b></div></div>`;
-const group = (title, rows) => `${title ? `<h2>${title}</h2>` : ''}<div class="group">${rows.join('')}</div>`;
+export const head = (back, title) => `<div class="head"><button class="round" data-view="${back}" title="뒤로">${icons.back}</button><div class="who"><b>${title}</b></div></div>`;
+export const group = (title, rows) => `${title ? `<h2>${title}</h2>` : ''}<div class="group">${rows.join('')}</div>`;
 
 /** view: "settings", "look", "weather/city"처럼 분류와 고를 항목을 잇는다. */
 export function render(view, c) {

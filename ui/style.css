@@ -453,6 +453,34 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .line.rest b { color: var(--dim); }
 .warn { color: #ffb02e; }
 
+/* 퀵패널의 장치 화면 */
+.quick button { font-size: 10.5px; }
+.tile .go { width: 32px; height: 32px; right: 4px; top: 4px; }
+.grow { flex: 1; min-width: 0; }
+.grow > span, .grow .sub { overflow: hidden; text-overflow: ellipsis; }
+.grow > span { display: block; }
+.device > i { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .12); transition: background .3s, color .3s; }
+.device > i svg { width: 16px; height: 16px; }
+.device.live > i { background: var(--accent); color: var(--on-accent); }
+.group .buttons { flex: none; }
+:is(.group, .glass .group) .buttons .primary:not(:hover) { background: var(--accent); color: var(--on-accent); }
+.group .buttons .primary:hover { background: var(--accent-light); color: #000; }
+.buttons .mini { width: 26px; padding: 0; display: grid; place-items: center; }
+.buttons .mini svg { width: 10px; height: 10px; }
+.spin { width: 16px; height: 16px; flex: none; border: 2px solid rgb(255 255 255 / .25); border-top-color: var(--accent-light); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+.pin { margin-top: 10px; padding: 14px; display: grid; justify-items: center; gap: 8px; }
+.pin b { font-size: 26px; letter-spacing: 3px; }
+.scroll .slider { margin: 0 0 8px; }
+.mix + .mix { margin-top: 2px; }
+.mix-name { display: block; margin: 0 2px 4px; font-size: 12px; }
+.track button img { width: 18px; height: 18px; display: block; }
+.bars { display: flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
+.bars i { width: 3px; border-radius: 1px; background: rgb(255 255 255 / .25); }
+.bars i.on { background: var(--accent-light); }
+.bars i:nth-child(1) { height: 5px; } .bars i:nth-child(2) { height: 8px; } .bars i:nth-child(3) { height: 11px; } .bars i:nth-child(4) { height: 14px; }
+.password input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 0; border-radius: 9px; outline: 0; background: rgb(0 0 0 / .35); color: #fff; font: inherit; user-select: text; }
+
 /* 움직임을 줄이면 기다리는 시간도 없앤다. */
 .calm :is(*, *::before, *::after) { transition: none !important; animation-duration: .01s !important; animation-delay: 0s !important; }
 .calm #island.ringing, .calm #timer-icon { animation: none !important; }

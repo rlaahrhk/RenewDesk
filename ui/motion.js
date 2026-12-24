@@ -54,7 +54,7 @@ function digit(c) {
 }
 
 /* ---------- 바뀐 부분만 고치기 ---------- */
-const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range'];
+const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range', 'dev', 'id'];
 function keyOf(n) {
   if (n.nodeType !== 1) return '#';
   const kind = [...n.classList].find((c) => c !== 'on' && c !== 'now') ?? '';
@@ -76,7 +76,7 @@ function patch(old, next) {
   if (old.tagName === 'IMG' && old.getAttribute('src') !== next.getAttribute('src')) pop(old);
   for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name);
   for (const { name, value } of next.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
-  if (old.tagName === 'INPUT') { if (old !== document.activeElement) old.value = next.value; return; }
+  if (old.tagName === 'INPUT') { if (old !== document.activeElement && next.hasAttribute('value')) old.value = next.value; return; }
   merge(old, next);
 }
 
