@@ -25,14 +25,11 @@ function syncHits() {
 }
 setInterval(syncHits, 150);
 
+// 알약마다 배경색이 달라 보이지 않도록 배경화면 가장자리의 평균색 하나를 함께 쓴다.
 function paintTint() {
   if (!tint.length) return;
-  for (const e of document.querySelectorAll('.pill, .card')) {
-    if (e.hidden) continue;
-    const r = e.getBoundingClientRect();
-    const i = Math.floor(((r.x + r.width / 2) / innerWidth) * tint.length);
-    e.style.setProperty('--tint', tint[Math.max(0, Math.min(tint.length - 1, i))].join(' '));
-  }
+  const mean = [0, 1, 2].map((c) => Math.round(tint.reduce((sum, t) => sum + t[c], 0) / tint.length));
+  document.documentElement.style.setProperty('--tint', mean.join(' '));
 }
 
 // 색 위 글자는 흰색을 우선하고, 대비가 4.5보다 낮으면 검정을 쓴다.
@@ -120,7 +117,7 @@ function drawApps() {
     if (box.children[i + 1] !== b) box.insertBefore(b, box.children[i + 1] ?? null);
   });
   old.forEach((b) => b.remove());
-  requestAnimationFrame(() => { syncHits(); paintTint(); });
+  requestAnimationFrame(syncHits);
 }
 
 const networkIcon = () => (!status.network ? icons.offline : status.wifi ? icons.wifi : icons.ethernet);
@@ -244,7 +241,7 @@ async function openPanel(next = 'main') {
   if (!info) info = await invoke('panel');
   open = true;
   panel.hidden = false;
-  if (!panel.classList.contains('open')) { placePanel(false); paintTint(); panel.offsetWidth; }
+  if (!panel.classList.contains('open')) { placePanel(false); panel.offsetWidth; }
   panel.classList.add('open');
   $('#status').setAttribute('aria-expanded', 'true');
   drawPanel();
@@ -335,7 +332,7 @@ function showMenu(anchor, items) {
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
   m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
   m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
-  paintTint(); syncHits();
+  syncHits();
 }
 function hideMenu() { $('#menu').hidden = true; }
 
@@ -421,9 +418,8 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
-const repaint = () => { syncHits(); paintTint(); };
-switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: repaint });
-island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); repaint(); }, menu: showMenu, glow: () => accent.light });
+switcher.setup({ opened: () => { hideMenu(); closePanel(); island.close(false); }, changed: syncHits });
+island.setup({ opened: () => { hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); syncHits(); }, menu: showMenu, glow: () => accent.light });
 for (const [id, icon] of [['#search-icon', 'search'], ['#voice', 'mic'], ['#timer-icon', 'timer']]) $(id).innerHTML = icons[icon];
 $('#switch-icon').innerHTML = icons.search;
 await Promise.all([
@@ -433,8 +429,8 @@ await Promise.all([
   listen('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); }),
   listen('search', () => island.openSearch()),
   listen('timer', (e) => island.setTimer(e.payload)),
-  listen('usage', (e) => { if (widgets.setUsage(e.payload)) repaint(); }),
-  listen('widgets', (e) => { if (widgets.setData(e.payload)) repaint(); }),
+  listen('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
+  listen('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
   listen('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh) island.showBuds(buds);
@@ -457,4 +453,4 @@ document.body.classList.add('ready');
 loadStatus();
 loadWeather();
 invoke('panel').then((p) => { info ??= p; }); // 첫 열기가 모니터 응답을 기다리지 않게 미리 읽는다.
-addEventListener('resize', () => { syncHits(); paintTint(); if (open) placePanel(true); });
+addEventListener('resize', () => { syncHits(); if (open) placePanel(true); });
