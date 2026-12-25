@@ -3,7 +3,7 @@ import { icons } from './icons.js';
 import { typing } from './island.js';
 import { globe } from './globe.js';
 import { morph, say } from './motion.js';
-import { chosen, far, join, loadDongs, near, popular } from './places.js';
+import { chosen, far, join, loadDongs, near, popular, timeAt as clock } from './places.js';
 import { popover } from './popover.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -16,7 +16,7 @@ export const setup = (h) => { hooks = h; };
 const card = popover(root, () => {}, '.start-find, .results, .city-globe', () => hooks);
 export const opened = () => card.opened();
 
-const timeAt = (zone) => { const h24 = hooks.settings().clock_24; return new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: h24 ? 'h23' : 'h12' }).format(new Date()); };
+const timeAt = (zone) => clock(zone, hooks.settings().clock_24);
 const dayAt = (zone) => new Intl.DateTimeFormat('ko-KR', { timeZone: zone, month: 'long', day: 'numeric', weekday: 'short' }).format(new Date());
 
 function drawList() {

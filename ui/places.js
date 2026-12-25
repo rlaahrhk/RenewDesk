@@ -99,6 +99,8 @@ export const popular = (kind) => POPULAR[kind].split(' ').map((n) => PLACES.find
 
 /** 이름이나 별명이 똑같은 도시. 나라 이름이면 대표 도시. */
 export const named = (name) => PLACES.find((p) => p.name === name || p.also.includes(name)) ?? PLACES.find((p) => p.region === name);
+/** 그 시간대의 지금 시각. */
+export const timeAt = (zone, h24) => new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: h24 ? 'h23' : 'h12' }).format(new Date());
 /** 날씨 도시와 세계 시각 도시. 예전 설정에는 세계 시각의 시간대만 있다. */
 export function chosen(kind, s) {
   if (kind === 'weather') return { region: PLACES.find((p) => p.name === s.city && Math.abs(p.lat - s.latitude) < .5)?.region ?? s.city_region ?? '', name: s.city, lat: s.latitude, lon: s.longitude, zone: s.city_zone };

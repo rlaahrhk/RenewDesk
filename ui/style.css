@@ -690,7 +690,46 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .m-keys .m-toggle, .m-keys .m-toggle:hover:enabled { width: 46px; height: 46px; background: #fff; color: #000; }
 
 
+/* 날씨와 세계 시각 카드 */
+#sky { width: 404px; max-height: calc(100vh - 62px); overflow: hidden auto; }
+#sky::-webkit-scrollbar { width: 4px; }
+#sky::-webkit-scrollbar-thumb { border-radius: 2px; background: rgb(255 255 255 / .25); }
+#zone { width: 340px; }
+.sky-place { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.sky-place b { font-size: 18px; flex: none; max-width: 70%; }
+.sky-place > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sky-now { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.sky-icon { display: grid; color: var(--accent-light); }
+.sky-icon svg { width: 40px; height: 40px; }
+.sky-now > b { font-size: 42px; line-height: 1; }
+.sky-now > span { display: grid; gap: 2px; }
+.sky-now > span > b { font-size: 15px; }
+.sky-stats { grid-template-columns: repeat(4, 1fr); }
+#sky section { margin-top: 14px; }
+#sky h2 { margin-bottom: 6px; color: var(--dim); font-size: 12px; font-weight: 600; }
+.sky-hours { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 9px 4px; border-radius: 13px; background: var(--tile); }
+.sky-hours > div { display: grid; justify-items: center; gap: 4px; }
+.sky-hours .sub { font-size: 11px; white-space: nowrap; }
+.sky-hours svg, .sky-day svg { width: 18px; height: 18px; }
+.sky-rain { min-height: 14px; color: var(--accent-light); font-size: 11px; line-height: 14px; }
+.sky-day { display: grid; grid-template-columns: 58px 18px 38px 32px 1fr 32px; align-items: center; gap: 8px; height: 27px; }
+.sky-day > b, .sky-day > .sub { font-size: 13px; text-align: right; }
+.sky-range { position: relative; height: 5px; border-radius: 3px; background: rgb(255 255 255 / .12); }
+.sky-range i { position: absolute; top: 0; bottom: 0; min-width: 5px; border-radius: 3px; background: var(--accent-light); transition: left .4s var(--spring), right .4s var(--spring); }
+.sky-none { margin-top: 12px; }
+.zone-gap { margin-top: 2px; font-size: 14px; }
+.zone-rows { display: grid; gap: 6px; margin-top: 12px; }
+.zone-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px; border-radius: 13px; background: var(--tile); }
+.zone-row > span { display: grid; gap: 2px; min-width: 0; }
+.zone-row > span > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone-row > :last-child { flex: none; justify-items: end; }
+.zone-row > :last-child b { font-size: 20px; line-height: 1.15; }
+.zone-sky { display: flex; align-items: center; gap: 7px; margin: 12px 2px 0; }
+.zone-sky svg { width: 18px; height: 18px; }
+.zone-sky .sub { margin-left: auto; }
+
 /* 도시 고르기 */
+
 #city { width: 380px; height: 560px; padding: 12px 12px 14px; flex-direction: column; }
 #city:not([hidden]) { display: flex; }
 #city .start-find { margin: 0 0 8px; }

@@ -4,6 +4,7 @@ import { calculate, show, reading, convert, money, dates, alarm, color } from '.
 import { score } from './query.js';
 import { toHangul, toKeys } from './hangul.js';
 import { named } from './places.js';
+import { degree, skyText } from './sky.js';
 
 const { invoke } = window.__TAURI__.core;
 let hooks;
@@ -70,8 +71,6 @@ function exchange({ value, from, to }, ctx) {
   });
 }
 
-const WEATHER = [[0, '맑음'], [1, '대체로 맑음'], [2, '구름 조금'], [3, '흐림'], [48, '안개'], [57, '이슬비'], [67, '비'], [77, '눈'], [82, '소나기'], [86, '눈'], [99, '천둥 번개']];
-
 function world(q, ctx) {
   const place = q.match(/^(\S+)\s*(?:시간|시각|몇\s*시)$/)?.[1], spot = place && named(place);
   if (spot) {
@@ -85,7 +84,7 @@ function world(q, ctx) {
   const data = later(`weather ${lat},${lon}`, 10, () => json(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&forecast_days=3&timezone=Asia%2FSeoul`), ctx.refresh);
   if (data === undefined) return [note(icons.cloud, '날씨를 불러오는 중', name)];
   if (!data) return [note(icons.cloud, '날씨를 불러오지 못했습니다', '인터넷 연결을 확인해 주세요.')];
-  const sky = (code) => WEATHER.find(([max]) => code <= max)?.[1] ?? '', f = hooks.option('temp_unit') === 'F', deg = (v) => `${Math.round(f ? v * 1.8 + 32 : v)}°`, d = data.daily, now = data.current;
+  const sky = skyText, deg = (v) => degree(v, hooks.option('temp_unit')), d = data.daily, now = data.current;
   return ['오늘', '내일', '모레'].map((day, i) => answer(ctx, icons.cloud, i ? `${day} ${sky(d.weather_code[i])} ${deg(d.temperature_2m_min[i])} / ${deg(d.temperature_2m_max[i])}` : `${name} ${sky(now.weather_code)} ${deg(now.temperature_2m)}`,
     `${i ? '' : `체감 ${deg(now.apparent_temperature)} · 습도 ${now.relative_humidity_2m}% · ${deg(d.temperature_2m_min[0])} / ${deg(d.temperature_2m_max[0])} · `}비 올 확률 ${d.precipitation_probability_max[i] ?? 0}%`));
 }

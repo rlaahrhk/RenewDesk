@@ -3,7 +3,7 @@ import { icons } from './icons.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
 import * as media from './media.js';
-import { chosen } from './places.js';
+import { chosen, timeAt } from './places.js';
 import { fit, glide, morph, digits } from './motion.js';
 
 const $ = (s) => document.querySelector(s);
@@ -32,8 +32,7 @@ const views = {
   pulls: () => github.pullsPill(),
   world: () => {
     const { zone, name } = chosen('world', settings);
-    const time = new Intl.DateTimeFormat('ko-KR', { timeZone: zone, hour: settings.clock_24 ? '2-digit' : 'numeric', minute: '2-digit', hourCycle: settings.clock_24 ? 'h23' : 'h12' }).format(new Date());
-    return [time, `${name} 시각, 눌러서 다른 도시 고르기`];
+    return [timeAt(zone, settings.clock_24), `${name} 시각, 눌러서 시차와 날씨 보기`];
   },
 };
 

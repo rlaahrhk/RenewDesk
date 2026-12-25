@@ -9,6 +9,7 @@ import * as ai from './ai.js';
 import * as github from './github.js';
 import * as media from './media.js';
 import * as picker from './picker.js';
+import * as sky from './sky.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
 import * as notices from './notices.js';
@@ -154,39 +155,27 @@ function runClock() {
   setTimeout(runClock, 1000 - (Date.now() % 1000));
 }
 
-function weatherIcon(code, day) {
-  if (code <= 1) return day ? icons.sun : icons.moon;
-  if (code >= 95) return icons.storm;
-  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return icons.snow;
-  return code >= 51 ? icons.rain : icons.cloud;
-}
-
-let weather = null;
 async function loadWeather() {
   clearTimeout(loadWeather.timer);
-  if (!settings.show_weather) { weather = null; drawWeather(); return; }
-  let retry = settings.weather_minutes * 60e3;
-  try {
-    const q = `latitude=${settings.latitude}&longitude=${settings.longitude}&current=temperature_2m,weather_code,is_day`;
-    const res = await fetch(`https://api.open-meteo.com/v1/forecast?${q}`);
-    if (!res.ok) throw new Error(res.status);
-    weather = (await res.json()).current;
-  } catch { retry = 60e3; }
   drawWeather();
+  if (!settings.show_weather) return;
+  const ok = await sky.load('weather');
   clearTimeout(loadWeather.timer);
-  loadWeather.timer = setTimeout(loadWeather, retry);
+  loadWeather.timer = setTimeout(loadWeather, ok ? settings.weather_minutes * 60e3 : 60e3);
 }
 
 function drawWeather() {
   // 가운데가 검색이나 타이머로 바뀌면 시계가 이쪽으로 옮겨온다.
   const parts = island.clockVisible() ? [] : [drawClock.html];
-  if (weather) parts.push(weatherIcon(weather.weather_code, weather.is_day), `<b class="num">${Math.round(settings.temp_unit === 'F' ? weather.temperature_2m * 1.8 + 32 : weather.temperature_2m)}°</b>`);
+  const now = sky.weather()?.current;
+  // 받는 중이거나 인터넷이 끊겨도 눌러 볼 수 있게 자리는 남긴다.
+  if (settings.show_weather) parts.push(sky.skyIcon(now?.weather_code ?? 3, now?.is_day), `<b class="num">${now ? sky.degree(now.temperature_2m, settings.temp_unit) : '–°'}</b>`);
   if (status.battery) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
   const html = parts.join('');
   const pill = $('#weather');
   if (html !== drawWeather.last && parts.length) motion.fit(pill, () => motion.morph(pill, drawWeather.last = html));
   if (pill.hidden === !!parts.length) motion.glide(widgets.pills, () => { pill.hidden = !parts.length; });
-  $('#weather').title = `${settings.city} 날씨 · 눌러서 지역 바꾸기`;
+  $('#weather').title = `${settings.city} 날씨 · 눌러서 예보 보기`;
 }
 
 // 누르는 도중에 버튼이 바뀌면 클릭이 사라지므로 기존 버튼을 재사용한다.
@@ -551,7 +540,6 @@ function apply(old) {
   widgets.draw(settings);
   island.layout();
   if (!old || ['latitude', 'longitude', 'show_weather', 'weather_minutes'].some((k) => old[k] !== settings[k])) {
-    if (old?.latitude !== settings.latitude) weather = null;
     loadWeather();
   }
   drawWeather();
@@ -565,7 +553,7 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
+const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
 const closeCards = () => { preview.close(); editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
@@ -574,10 +562,10 @@ function openEditor() {
   editor.open();
 }
 
-/** 도시 고르기. page는 고른 뒤 돌아갈 설정 화면. */
-function pickCity(kind, anchor, page) {
-  closePanel(); hideMenu(); island.close(false); editor.close(); start.close();
-  picker.open(kind, anchor, page && (() => openPanel(page)));
+/** 도시 고르기. then은 고른 뒤 돌아갈 화면을 여는 함수. */
+function pickCity(kind, anchor, then) {
+  closePanel(); hideMenu(); island.close(false); closeCards();
+  picker.open(kind, anchor, then);
 }
 const saveCity = (kind, { name, region, lat, lon, zone }) => store({ ...settings, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon }) });
 
@@ -606,8 +594,8 @@ document.addEventListener('click', (e) => {
   for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
-  if (!e.composedPath().some((n) => n.matches?.('#city, #weather, #w-world, [data-city]'))) picker.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
+  if (!e.composedPath().some((n) => n.matches?.('#city, [data-city], [data-place]'))) picker.close();
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
   if (!t) return;
   if (t.dataset.app) { preview.close(); motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -619,16 +607,17 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.reset != null) reset();
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
-  else if (t.id === 'weather') pickCity('weather', t);
   else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
-  else if (t.id === 'w-world') pickCity('world', t);
-  else if (t.dataset.city) pickCity(t.dataset.city, $('#status'), view);
+  else if (t.dataset.city) { const page = view; pickCity(t.dataset.city, $('#status'), () => openPanel(page)); }
+  // 카드에서 바꾸면 고른 뒤 그 카드로 돌아온다.
+  else if (t.dataset.place) { const kind = t.dataset.place, pill = $(kind === 'world' ? '#w-world' : '#weather'); pickCity(kind, pill, () => sky.toggle(kind, pill)); }
 });
 
 /* ---------- 시작 ---------- */
 motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
+sky.setup({ changed: moved, top: isTop, settings: () => settings, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
 media.setup({ changed: moved, top: isTop });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
