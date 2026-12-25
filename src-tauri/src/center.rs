@@ -1,6 +1,9 @@
 //! Windows 알림 센터에 있는 알림을 대신 누른다. 누를 때 넘길 값을 알림에 적지 않는 앱(Discord 등)은
 //! Windows가 직접 눌러 줘야만 어느 알림인지 알고 해당 화면으로 이동한다.
 use crate::apps;
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::{w, Result, BSTR};
 use windows::Win32::Foundation::HWND;
@@ -9,6 +12,13 @@ use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow};
+
+/// 알림 센터는 하나뿐이라 연달아 눌러도 한 번에 하나씩 처리한다.
+static ONE: Mutex<()> = Mutex::new(());
+/// 알림 센터를 쓴 차례. 늦게 열린 알림 센터를 닫으려고 기다리다가 다음 차례가 오면 그만둔다.
+static TURN: AtomicU32 = AtomicU32::new(0);
+/// 눌러도 받지 않은 앱. 다음부터는 알림 센터를 열지 않는다. 앱을 다시 켜면 새로 확인한다.
+static DEAF: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 
 struct Entry {
     app: String,
@@ -123,8 +133,8 @@ fn find(ui: &IUIAutomation, list: &IUIAutomationElement, app: &str, text: &str) 
     None
 }
 
-fn close(hwnd: HWND) {
-    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_ESCAPE, dwFlags: flags, ..Default::default() } } };
+fn tap(hwnd: HWND, code: VIRTUAL_KEY) {
+    let key = |flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: code, dwFlags: flags, ..Default::default() } } };
     unsafe {
         if GetForegroundWindow() == hwnd {
             SendInput(&[key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)], size_of::<INPUT>() as i32);
@@ -132,29 +142,58 @@ fn close(hwnd: HWND) {
     }
 }
 
+/// 기다리다 포기한 알림 센터가 뒤늦게 열리면 닫는다.
+fn close_late(turn: u32) {
+    std::thread::spawn(move || {
+        crate::system::com();
+        let Ok(ui) = client() else { return };
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(10) && TURN.load(Ordering::SeqCst) == turn {
+            if let Some((hwnd, _)) = list(&ui) {
+                tap(hwnd, VK_ESCAPE);
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+}
+
 /// 알림 센터를 열어 `act`에 넘긴다. `act`가 참이면 Windows가 스스로 닫는다.
-fn with_center(act: impl Fn(&IUIAutomation, &IUIAutomationElement) -> bool) -> bool {
+fn with_center(wait: Duration, act: impl Fn(&IUIAutomation, &IUIAutomationElement) -> bool) -> bool {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
     let Ok(ui) = client() else { return false };
     let start = Instant::now();
     let mut center = list(&ui);
     if center.is_none() {
         apps::launch("ms-actioncenter:");
     }
-    while center.is_none() && start.elapsed() < Duration::from_secs(2) {
+    while center.is_none() && start.elapsed() < wait {
         std::thread::sleep(Duration::from_millis(30));
         center = list(&ui);
     }
-    let Some((hwnd, list)) = center else { return false };
+    let Some((hwnd, list)) = center else {
+        close_late(turn);
+        return false;
+    };
     let done = act(&ui, &list);
     if !done {
-        close(hwnd);
+        tap(hwnd, VK_ESCAPE);
+        // 닫히는 중에 다음 차례가 열려 있는 것으로 잘못 보지 않게 한다.
+        let start = Instant::now();
+        while self::list(&ui).is_some() && start.elapsed() < Duration::from_millis(500) {
+            std::thread::sleep(Duration::from_millis(30));
+        }
     }
     done
 }
 
 pub fn press(app: &str, title: &str, body: &str) -> bool {
+    if DEAF.lock().unwrap().as_ref().is_some_and(|d| d.contains(app)) {
+        return false;
+    }
     let text = squash(&[title, body]);
-    with_center(|ui, list| {
+    with_center(Duration::from_secs(2), |ui, list| {
         // 방금 온 알림은 목록에 조금 늦게 나타날 수 있다.
         let item = find(ui, list, app, &text).or_else(|| {
             std::thread::sleep(Duration::from_millis(300));
@@ -171,6 +210,7 @@ pub fn press(app: &str, title: &str, body: &str) -> bool {
             }
             std::thread::sleep(Duration::from_millis(30));
         }
+        DEAF.lock().unwrap().get_or_insert_default().insert(app.to_owned());
         false
     })
 }
@@ -199,6 +239,8 @@ mod tests {
     struct Factory;
     impl IClassFactory_Impl for Factory_Impl {
         fn CreateInstance(&self, _: Ref<IUnknown>, iid: *const GUID, out: *mut *mut c_void) -> Result<()> {
+            // 앱이 늦게 답해도 받지 않는 앱으로 여기지 않는지 본다.
+            std::thread::sleep(Duration::from_millis(1500));
             unsafe { IUnknown::from(Target).query(iid, out).ok() }
         }
         fn LockServer(&self, _: BOOL) -> Result<()> {
@@ -234,15 +276,52 @@ mod tests {
         let wrong = press("RenewDesk Test", "RenewDesk 시험 0", "다른 내용");
         std::thread::sleep(Duration::from_millis(700));
         let t = Instant::now();
-        let pressed = press("RenewDesk Test", "RenewDesk 시험 0", "첫 줄\n둘째 줄");
-        println!("누름 {pressed} {:?}", t.elapsed());
-        let got = rx.recv_timeout(Duration::from_secs(3)).ok();
+        // 둘을 한꺼번에 누른다.
+        let press = |i: i32| press("RenewDesk Test", &format!("RenewDesk 시험 {i}"), "첫 줄\n둘째 줄");
+        let pressed = std::thread::scope(|s| {
+            let other = s.spawn(|| { crate::system::com(); press(1) });
+            (press(0), other.join().unwrap())
+        });
+        println!("누름 {pressed:?} {:?}", t.elapsed());
+        let mut got: Vec<i32> = (0..2).filter_map(|_| rx.recv_timeout(Duration::from_secs(4)).ok()).collect();
+        got.sort();
         toasts.iter().for_each(|t| { let _ = notifier.Hide(t); });
         let _ = unsafe { CoRevokeClassObject(cookie) };
         CURRENT_USER.remove_tree(key).unwrap();
         let _ = CURRENT_USER.remove_tree(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\RenewDesk.Test");
         assert!(!wrong, "없는 알림은 누르지 않는다");
-        assert_eq!((pressed, got), (true, Some(0)));
+        assert_eq!((pressed, got), ((true, true), vec![0, 1]));
+    }
+    /// 등록이 없는 앱은 눌러도 받지 않는다. 두 번째부터는 알림 센터를 열지 않는다.
+    #[test]
+    #[ignore]
+    fn deaf_app_is_remembered() {
+        crate::system::com();
+        let doc = XmlDocument::new().unwrap();
+        doc.LoadXml(&HSTRING::from("<toast><visual><binding template='ToastGeneric'><text>RenewDesk 시험</text></binding></visual><audio silent='true'/></toast>")).unwrap();
+        let toast = ToastNotification::CreateToastNotification(&doc).unwrap();
+        let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe")).unwrap();
+        notifier.Show(&toast).unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        let tries = [0, 1].map(|_| { let t = Instant::now(); (press("Windows PowerShell", "RenewDesk 시험", ""), t.elapsed()) });
+        let _ = notifier.Hide(&toast);
+        println!("{tries:?}");
+        assert!(!tries[0].0 && !tries[1].0 && tries[0].1 > Duration::from_secs(1) && tries[1].1 < Duration::from_millis(50));
+    }
+    /// 기다리다 포기한 뒤에 열린 알림 센터는 스스로 닫힌다.
+    #[test]
+    #[ignore]
+    fn late_center_is_closed() {
+        crate::system::com();
+        let ui = client().unwrap();
+        assert!(!with_center(Duration::ZERO, |_, _| true));
+        let (start, mut seen) = (Instant::now(), false);
+        while start.elapsed() < Duration::from_secs(3) {
+            seen |= list(&ui).is_some();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        println!("열린 것을 봄 {seen}");
+        assert!(list(&ui).is_none());
     }
     /// 읽은 알림을 알림 센터에서 모두 찾는지 본다. 누르지 않고, 내용은 찍지 않는다.
     #[test]
@@ -250,7 +329,7 @@ mod tests {
     fn every_notice_is_found() {
         crate::system::com();
         let all = crate::notify::texts_for_test();
-        with_center(|ui, list| {
+        with_center(Duration::from_secs(2), |ui, list| {
             for (app, title, body) in &all {
                 let t = Instant::now();
                 println!("{app}: {} {:?}", find(ui, list, app, &squash(&[title, body])).is_some(), t.elapsed());
