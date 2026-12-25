@@ -465,7 +465,7 @@ document.addEventListener('contextmenu', (e) => {
     jump.open(button, apps.find((a) => a.id === button.dataset.app), e.shiftKey);
   } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
-    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['Windows 설정', () => act('open-settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
   }
 });
 
