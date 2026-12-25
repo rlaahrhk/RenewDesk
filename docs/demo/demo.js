@@ -8,7 +8,7 @@ const status = { battery: { percent: 82, charging: false, minutes: 312 }, networ
 const panel = { user: '치코', avatar: null, avatar_custom: false, dark: true, night: false, brightness: 72, wifi_on: true, bluetooth_on: true, bluetooth_device: null };
 const defaults = { replace_taskbar: true, replace_alt_tab: true, alt_space: true, own_start: true, win_key: true, own_toast: true, position: 'bottom', slider_color: 'white', world_zone: 'Asia/Seoul', city: '서울', latitude: 37.5665, longitude: 126.978, search_engine: 'google', hide_on_fullscreen: true, timer_sound: 'Alarm01', timer_ring_seconds: 60, auto_update: true };
 const settings = { ...defaults, glass: 56, clock_hint: false, media_added: true, toast_ms: 4200, buds_ms: 2200, widget_layout: { left: ['memory', 'cpu', 'ai'], right: ['media', 'github'] }, start_pins: ['edge', 'explorer', 'discord', 'spotify', 'terminal', 'notepad', 'photos', 'outlook', 'calc', 'store', 'paint', 'settings'] };
-let call = null, timer = null;
+let call = null, timer = null, menu = jumps();
 
 const setMedia = (next) => { Object.assign(media, next, { at: Date.now() }); emit('media', { ...media }); };
 const setCall = (next) => emit('call', call = next && { ...next });
@@ -37,6 +37,11 @@ const answers = {
   window_action: ({ hwnd, action }) => { if (action !== 'close') activate(hwnd); },
   open_windows: () => [], find_files: () => [], start_pins: () => settings.start_pins,
   timer_action: ({ action, ms }) => { timer = action === 'start' ? { end: Date.now() + ms, total: ms, paused: null, ringing: false } : null; emit('timer', timer); },
+  app_menu: () => structuredClone(menu),
+  app_menu_act: ({ action, key }) => {
+    const [pinned, recent] = menu.groups, i = recent.items.findIndex((it) => it.key === key);
+    if (action === 'pin' && i >= 0) pinned.items.push(...recent.items.splice(i, 1));
+  },
   call_details: () => ({ channel: '작업실', server: '치코 스튜디오', connected: true, people: ['치코', '뿡댕이', '피엔나', '아르냥'], inputs: ['헤드셋 마이크'], outputs: ['헤드셋'], volume: 80, voice: 'd' }),
 };
 window.__TAURI__ = { core: { invoke: async (name, args) => answers[name]?.(args) ?? null }, event: { listen: async (name, f) => { (on[name] ??= []).push(f); return () => {}; } } };
@@ -88,16 +93,17 @@ function hover(e) {
 }
 const seen = (e) => !!e && e.getClientRects().length > 0;
 async function go(e, ...p) { await glide(at(e, ...p)); hover(e); await wait(140); }
-async function click(target, ...p) {
+async function press(name, target, ...p) {
   const e = typeof target === 'string' ? $(target) : target;
   if (!seen(e)) return false;
   await go(e, ...p);
   cursor.classList.add('down');
   await wait(110);
   cursor.classList.remove('down');
-  if (e.isConnected) fire(e, MouseEvent, 'click');
+  if (e.isConnected) fire(e, MouseEvent, name);
   return true;
 }
+const click = (...a) => press('click', ...a), rightClick = (...a) => press('contextmenu', ...a);
 async function type(input, text) {
   for (const c of text) { input.value += c; input.dispatchEvent(new Event('input', { bubbles: true })); await wait(110); }
 }
@@ -178,6 +184,14 @@ const scenes = {
     await click('.toast[data-notice="1"] [data-do=press]'); await wait(700);
     emit('notices', { list: [], fresh: [] });
   },
+  async menu() {
+    if (!await rightClick('[data-app=edge]')) return;
+    await wait(1700);
+    await rightClick('#menu [data-at="1.1"] > button', .3); await wait(900);
+    await click('#menu [data-do^=pin]', .3); await wait(1300);
+    await click('#menu [data-do=more]', .3); await wait(2000);
+    await click('#menu [data-do=back]', .3); await wait(500);
+  },
   async github() { if (await click('#w-github')) { await wait(2200); await click('#w-github'); } },
   async ai() { if (await click('#w-ai')) { await wait(2200); await click('#w-ai'); } },
   async buds() { emit('buds', { device: buds, fresh: true }); await wait(4300); emit('buds', { device: null }); },
@@ -221,6 +235,7 @@ const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2
     }
     // 다시 돌기 전에 처음 상태로 돌려놓는다.
     timer = null; emit('timer', null);
+    menu = jumps();
     activate(1);
     setMedia({ ...songs[0], position: 42000, playing: true });
   }

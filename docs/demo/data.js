@@ -38,3 +38,6 @@ const midnight=Math.floor((sec+32400)/86400)*86400-32400, hours=Array.from({leng
 const forecast={timezone:'Asia/Seoul',current:{temperature_2m:4,apparent_temperature:1,relative_humidity_2m:48,wind_speed_10m:2.4,weather_code:1,is_day:1},
  hourly:{time:hours,temperature_2m:hours.map(t=>Math.round(2-5*Math.cos((hourOf(t)-3)/12*Math.PI))),weather_code:hours.map((_,i)=>i<5?1:i<11?3:i<17?71:2),is_day:hours.map(t=>+(hourOf(t)>7&&hourOf(t)<18)),precipitation_probability:hours.map((_,i)=>i<5?0:i<11?20:i<17?70:10)},
  daily:{time:Array.from({length:7},(_,i)=>midnight+i*86400),weather_code:[1,71,3,0,2,61,1],temperature_2m_max:[7,3,4,6,8,9,7],temperature_2m_min:[-3,-4,-6,-4,-1,2,-2],precipitation_probability_max:[20,70,20,0,10,60,10]}};
+// 앱 아이콘을 우클릭하면 나오는 점프 목록
+const jump=(name,ic='edge')=>({key:name,name,tip:name,icon:I(ic)});
+const jumps=()=>({groups:[{kind:'pinned',name:'고정됨',items:[jump('제주 여행 코스')]},{kind:'recent',name:'최근 항목',items:[jump('오늘의 날씨'),jump('주말 전시 안내'),jump('파스타 만드는 법')]},{kind:'tasks',name:'작업',items:[jump('새 창'),jump('새 InPrivate 창')]}],pinned:true,file:true,end:true,zoomed:false,iconic:false,sizable:true});
