@@ -1,4 +1,5 @@
 import { icons } from './icons.js';
+import { accentOf, complete, hexRgb, isHex, textOn } from './defaults.js';
 import * as switcher from './switcher.js';
 import * as island from './island.js';
 import * as widgets from './widgets.js';
@@ -94,20 +95,9 @@ function paintTint() {
   document.documentElement.style.setProperty('--tint', mean.join(' '));
 }
 
-// 색 위 글자는 흰색을 우선하고, 대비가 4.5보다 낮으면 검정을 쓴다.
-function textOn(color) {
-  const [r, g, b] = color.map((v) => ((v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4));
-  return .2126 * r + .7152 * g + .0722 * b > 1.05 / 4.5 - .05 ? '#000' : '#fff';
-}
 let accent = { color: [0, 120, 212], light: [96, 205, 255] };
 // 설정에서 고른 강조색이 Windows 강조색보다 우선한다.
-const hexRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const isHex = (name) => /^#[0-9a-f]{6}$/i.test(name);
-const accentNow = () => {
-  if (!isHex(settings?.accent)) return accent;
-  const color = hexRgb(settings.accent);
-  return { color, light: color.map((v) => Math.round(v + (255 - v) * .4)) };
-};
+const accentNow = () => accentOf(settings?.accent, accent);
 const colorRgb = (name) => (isHex(name) ? hexRgb(name) : name === 'windows' ? accent.color : name === 'accent' ? accentNow().color : [255, 255, 255]);
 function paintAccent(a) {
   accent = a ?? accent;
@@ -678,21 +668,9 @@ if (!heard.has('apps')) apps = first.apps;
 preview.remember(apps);
 if (!heard.has('tray')) tray = first.tray;
 if (!heard.has('buds')) buds = first.buds;
-settings = { ...config.DEFAULTS, ...first.settings };
+settings = complete(first.settings);
 notices.receive({ list: first.notices, fresh: [] });
 if (!heard.has('call')) call.receive(first.call);
-// 예전 설정에는 숨긴 위젯 목록만 있었다.
-if (!first.settings.widget_layout && settings.hidden_widgets) {
-  const shown = (id) => !settings.hidden_widgets.includes(id);
-  settings.widget_layout = { left: widgets.LAYOUT.left.filter(shown), right: widgets.LAYOUT.right.filter(shown) };
-}
-delete settings.hidden_widgets;
-settings.widget_layout = widgets.clean(settings.widget_layout);
-// 음악 위젯이 생기기 전에 저장한 배치에는 한 번만 넣어 준다. 뺀 뒤에는 다시 넣지 않는다.
-if (!first.settings.media_added) {
-  if (widgets.unused(settings.widget_layout).includes('media')) settings.widget_layout.right.unshift('media');
-  settings.media_added = true;
-}
 
 claudeLinked = first.claudeLinked;
 if (!heard.has('update')) update = first.update;

@@ -1,21 +1,9 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
-import { LAYOUT } from './widgets.js';
+import { ACCENTS, DEFAULTS } from './defaults.js';
 import { chosen } from './places.js';
 
-/** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
-export const DEFAULTS = {
-  blur: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
-  start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
-  show_start: true, show_apps: true, show_dots: true, app_icon: 24, app_preview: true, preview_peek: true,
-  clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
-  world_city: null, city_region: '', city_zone: null,
-  show_weather: true, temp_unit: 'C', weather_minutes: 15,
-  memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
-  widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,
-  search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
-  show_call: true, buds_card: true, buds_ms: 4500,
-};
+export { DEFAULTS };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -34,7 +22,7 @@ const SOUNDS = [['none', '무음'], ...['Alarm', 'Ring'].flatMap((file) => Array
 export const PAGES = {
   look: { icon: 'display', title: '화면', sub: '블러, 강조색, 애니메이션', groups: [
     ['배경', [sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
-    ['색', [colors('accent', '강조색', [['windows', 'Windows 강조색'], ['#4c8dff', '파랑'], ['#2fb67c', '초록'], ['#ef7d32', '주황'], ['#e5487d', '분홍'], ['#8b6cf0', '보라']])]],
+    ['색', [colors('accent', '강조색', ACCENTS)]],
     ['알약에 커서를 올렸을 때', [range('hover_size', '커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '튀는 정도', 0, 100, 5, '%')]],
     ['움직임', [sw('calm', '애니메이션 줄이기', '켜면 알약도 움직이지 않습니다.')]],
     ['Windows', [{ type: 'state', act: 'dark', state: 'dark', title: '다크 모드' }, { type: 'state', act: 'night', state: 'night', title: '야간 모드' }, go('open-background', '배경화면 바꾸기')]],

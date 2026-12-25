@@ -245,7 +245,7 @@ pub fn watch_apps(app: AppHandle) {
                 let _ = app.emit("apps", &now);
                 last = now;
             }
-            let color = system::accent();
+            let color = crate::accent::accent();
             if color != accent {
                 let _ = app.emit("accent", &color);
                 accent = color;

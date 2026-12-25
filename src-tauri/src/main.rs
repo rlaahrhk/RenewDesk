@@ -1,5 +1,6 @@
 // 콘솔 창에 딸려 실행되면 그 창을 닫을 때 복구 프로세스까지 함께 끝난다.
 #![windows_subsystem = "windows"]
+mod accent;
 mod apps;
 mod avatar;
 mod bluetooth;
@@ -38,7 +39,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
-    json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": system::accent(), "glass": glass::enabled(),
+    json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": accent::accent(), "glass": glass::enabled(),
         "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked(), "update": update::current() })
 }
 

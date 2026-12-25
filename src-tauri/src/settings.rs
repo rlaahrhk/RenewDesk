@@ -38,7 +38,7 @@ pub struct Settings {
     pub timer_ring_seconds: u64,
     /// 새 버전을 스스로 받아 설치한다.
     pub auto_update: bool,
-    /// 화면에서만 쓰는 나머지 설정. 이름과 기본값은 ui/settings.js에 있다.
+    /// 화면에서만 쓰는 나머지 설정. 이름과 기본값은 ui/defaults.js에 있다.
     #[serde(flatten)]
     pub ui: serde_json::Map<String, serde_json::Value>,
 }
@@ -76,17 +76,13 @@ pub fn dir() -> PathBuf {
     dir
 }
 
+/// 저장된 설정. 파일이 없거나 읽을 수 없으면 None.
+pub fn saved() -> Option<Settings> {
+    serde_json::from_str(&fs::read_to_string(dir().join("settings.json")).ok()?).ok()
+}
+
 pub fn get() -> Settings {
-    CURRENT
-        .lock()
-        .unwrap()
-        .get_or_insert_with(|| {
-            fs::read_to_string(dir().join("settings.json"))
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default()
-        })
-        .clone()
+    CURRENT.lock().unwrap().get_or_insert_with(|| saved().unwrap_or_default()).clone()
 }
 
 /// 바에 놓은 위젯인지. 배치를 바꾼 적이 없으면 기본 배치로 보고 true.
@@ -109,9 +105,14 @@ pub fn autostart() -> bool {
 }
 
 pub fn set_autostart(on: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    register(on, &exe)
+}
+
+/// 설치 창은 자기가 아니라 설치한 앱을 등록한다.
+pub fn register(on: bool, exe: &std::path::Path) -> Result<(), String> {
     let key = CURRENT_USER.create(RUN_KEY).map_err(|e| e.to_string())?;
     if on {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         key.set_string("RenewDesk", format!("\"{}\"", exe.display())).map_err(|e| e.to_string())
     } else if autostart() {
         key.remove_value("RenewDesk").map_err(|e| e.to_string())
