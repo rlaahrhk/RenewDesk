@@ -1,6 +1,8 @@
 //! 설정 파일(%APPDATA%\RenewDesk\settings.json)과 자동 실행 등록.
 use serde::{Deserialize, Serialize};
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::{fs, sync::Mutex};
 use windows_registry::CURRENT_USER;
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -85,6 +87,20 @@ pub fn dir() -> PathBuf {
     dir
 }
 
+/// 쓰다가 전원이 꺼지거나 디스크가 차도 원래 파일이 남도록, 옆에 다 쓴 뒤 이름을 바꾼다.
+pub fn write(file: &Path, text: &str) -> std::io::Result<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut name = file.as_os_str().to_owned();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let part = PathBuf::from(name);
+    let done = fs::File::create(&part).and_then(|mut f| {
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    });
+    done.and_then(|_| fs::rename(&part, file)).inspect_err(|_| drop(fs::remove_file(&part)))
+}
+
 /// 저장된 설정. 파일이 없거나 읽을 수 없으면 None.
 pub fn saved() -> Option<Settings> {
     serde_json::from_str(&fs::read_to_string(dir().join("settings.json")).ok()?).ok()
@@ -104,7 +120,7 @@ pub fn uses_widget(id: &str) -> bool {
 
 pub fn set(value: Settings) -> Result<(), String> {
     let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
-    fs::write(dir().join("settings.json"), json).map_err(|e| e.to_string())?;
+    write(&dir().join("settings.json"), &json).map_err(|e| e.to_string())?;
     *CURRENT.lock().unwrap() = Some(value);
     Ok(())
 }
@@ -133,6 +149,21 @@ pub fn register(on: bool, exe: &std::path::Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn writing_replaces_the_whole_file() {
+        let folder = std::env::temp_dir().join(format!("renewdesk-write-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("a.json");
+        write(&file, "길고 긴 처음 내용").unwrap();
+        write(&file, "짧게").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "짧게");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        // 쓸 수 없는 자리면 오류를 알리고 찌꺼기를 남기지 않는다.
+        assert!(write(&folder.join("없음").join("a.json"), "x").is_err());
+        assert!(write(&folder, "x").is_err());
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(!folder.with_extension(format!("{}.tmp", std::process::id())).exists());
+    }
     #[test]
     fn missing_fields_use_defaults() {
         let s: Settings = serde_json::from_str(r#"{"position":"top"}"#).unwrap();

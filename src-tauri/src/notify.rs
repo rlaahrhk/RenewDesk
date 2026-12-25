@@ -92,7 +92,7 @@ fn saved() -> Saved {
     std::fs::read_to_string(state_file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 fn save(all: &Saved) -> bool {
-    serde_json::to_string_pretty(all).is_ok_and(|s| std::fs::write(state_file(), s).is_ok())
+    serde_json::to_string_pretty(all).is_ok_and(|s| settings::write(&state_file(), &s).is_ok())
 }
 
 /// 경로가 앱 ID인 앱은 키가 여러 겹이라 끝까지 내려가며 찾는다.

@@ -74,7 +74,7 @@ fn store(app: &AppHandle, slot: &mut Option<Timer>, next: Option<Timer>) {
     }
     let file = settings::dir().join("timer.json");
     let _ = match next.as_ref().filter(|t| !t.ringing).and_then(|t| serde_json::to_string(t).ok()) {
-        Some(json) => std::fs::write(file, json),
+        Some(json) => settings::write(&file, &json),
         None => std::fs::remove_file(file),
     };
     let _ = app.emit("timer", &next);
