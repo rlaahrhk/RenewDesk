@@ -6,7 +6,7 @@ const cloud = '<path d="M7 18.500a4.500 4.500 0 0 1-.4-9A6 6 0 0 1 18 11a3.800 3
 
 export const icons = {
   start: '<svg viewBox="0 0 24 24" fill="#3aa7f5" aria-hidden="true"><path d="M3 3h8.500v8.500H3zM12.500 3H21v8.500h-8.500zM3 12.500h8.500V21H3zM12.500 12.500H21V21h-8.500z"/></svg>',
-  wifi: line('<path d="M3 10a13 13 0 0 1 18 0M6.200 13.500a8.500 8.500 0 0 1 11.600 0M9.300 16.800a4 4 0 0 1 5.400 0"/><circle cx="12" cy="19.500" r=".8" fill="currentColor"/>'),
+  wifi: line('<path d="M2.700 9.700a13.200 13.200 0 0 1 18.600 0M5.700 12.700a9 9 0 0 1 12.600 0M8.600 15.600a4.800 4.800 0 0 1 6.800 0"/><circle cx="12" cy="19" r="1.500" fill="currentColor" stroke="none"/>'),
   ethernet: line('<rect x="4" y="4" width="16" height="13" rx="3"/><path d="M9 17v3h6v-3M9 8v3M12 8v3M15 8v3"/>'),
   offline: line('<circle cx="12" cy="12" r="8.500"/><path d="M6 6l12 12"/>'),
   bluetooth: line('<path d="M7 7.500l10 9L12 21V3l5 4.500-10 9"/>'),
