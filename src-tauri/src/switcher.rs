@@ -63,7 +63,9 @@ pub fn is_open() -> bool {
 pub fn finish(app: &AppHandle, round: usize, chosen: Option<isize>) {
     let _ = OPEN.compare_exchange(round, 0, SeqCst, SeqCst);
     if FRONT.swap(false, SeqCst) {
-        overlay::stop_typing(app, chosen.is_none());
+        if let Some(bar) = overlay::main_bar(app) {
+            overlay::stop_typing(&bar, chosen.is_none());
+        }
     }
     if let Some(hwnd) = chosen {
         apps::switch_to(hwnd);

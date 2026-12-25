@@ -27,6 +27,14 @@ const $ = (s, root = document) => root.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ZONE = 'Asia/Seoul';
 const PANEL_WIDTH = 320;
+// 서브모니터의 바는 이름이 bar-2, bar-3…이다. 단축키, 새 알림, 통화, 이어버드 카드는 주 모니터에서만 띄운다.
+const LABEL = window.__TAURI__.window?.getCurrentWindow?.().label ?? 'bar', SUB = LABEL.startsWith('bar-');
+/** 서브모니터에서는 고른 항목(weather, widgets, status)만 보인다. */
+const shown = (part) => !SUB || !!settings?.[`sub_${part}`];
+const showsWeather = () => settings.show_weather && shown('weather');
+const forWidgets = () => (shown('widgets') ? settings : { ...settings, widget_layout: { left: [], right: [] } });
+/** 퀵패널이 나오는 알약. */
+const panelPill = () => $(shown('status') ? '#status' : '#island');
 
 let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, claudeLinked = false, update = { step: 'off' }, defaults, version, resetting = false, glassReady = false, info = null, view = 'main', open = false, notice = '';
 
@@ -151,7 +159,7 @@ function runClock() {
 async function loadWeather() {
   clearTimeout(loadWeather.timer);
   drawWeather();
-  if (!settings.show_weather) return;
+  if (!showsWeather()) return;
   const ok = await sky.load('weather');
   clearTimeout(loadWeather.timer);
   loadWeather.timer = setTimeout(loadWeather, ok ? settings.weather_minutes * 60e3 : 60e3);
@@ -162,8 +170,8 @@ function drawWeather() {
   const parts = island.clockVisible() ? [] : [drawClock.html];
   const now = sky.weather()?.current;
   // 받는 중이거나 인터넷이 끊겨도 눌러 볼 수 있게 자리는 남긴다.
-  if (settings.show_weather) parts.push(sky.skyIcon(now?.weather_code ?? 3, now?.is_day), `<b class="num">${now ? sky.degree(now.temperature_2m, settings.temp_unit) : '–°'}</b>`);
-  if (status.battery) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
+  if (showsWeather()) parts.push(sky.skyIcon(now?.weather_code ?? 3, now?.is_day), `<b class="num">${now ? sky.degree(now.temperature_2m, settings.temp_unit) : '–°'}</b>`);
+  if (status.battery && shown('weather')) parts.push(`<b class="num">${status.battery.percent}</b><span class="battery"><i style="width:${status.battery.percent}%"></i></span>`);
   const html = parts.join('');
   const pill = $('#weather');
   if (html !== drawWeather.last && parts.length) motion.fit(pill, () => motion.morph(pill, drawWeather.last = html));
@@ -202,6 +210,7 @@ const volumeIcon = () => (status.muted || !status.volume ? icons.muted : icons.v
 
 async function loadStatus() {
   try {
+    if (!open && !shown('status') && !shown('weather')) return;
     const next = await invoke('status');
     if (dragging === 'volume') next.volume = status.volume;
     if (JSON.stringify(next) !== JSON.stringify(status)) {
@@ -273,7 +282,7 @@ const isTop = () => settings.position === 'top';
 
 function placePanel(expanded) {
   requestAnimationFrame(() => followGlass());
-  const p = $('#panel').style, from = $('#status').getBoundingClientRect();
+  const p = $('#panel').style, from = panelPill().getBoundingClientRect();
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
     return;
@@ -465,7 +474,7 @@ document.addEventListener('contextmenu', (e) => {
     jump.open(button, apps.find((a) => a.id === button.dataset.app), e.shiftKey);
   } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
-    showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['Windows 설정', () => act('open-settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
+    showMenu(e.target.closest('.pill'), [...(shown('widgets') ? [['위젯 편집', openEditor]] : []), ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['Windows 설정', () => act('open-settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
   }
 });
 
@@ -533,13 +542,14 @@ function apply(old) {
   paintHover(settings.hover_size, settings.hover_bounce);
   setGlass();
   $('#apps').hidden = !settings.show_apps;
+  $('#status').hidden = !shown('status');
   drawApps();
   $('#apps [data-act=start]').hidden = !settings.show_start;
   drawClock();
   call.draw();
-  widgets.draw(settings);
+  widgets.draw(forWidgets());
   island.layout();
-  if (!old || ['latitude', 'longitude', 'show_weather', 'weather_minutes'].some((k) => old[k] !== settings[k])) {
+  if (!old || ['latitude', 'longitude', 'show_weather', 'sub_weather', 'weather_minutes'].some((k) => old[k] !== settings[k])) {
     loadWeather();
   }
   if (!old || ['auto_city', 'show_weather'].some((k) => old[k] !== settings[k])) locate();
@@ -575,6 +585,8 @@ const LOST = { off: 'Windows 위치 서비스가 꺼져 있습니다. 설정 →
 /** 켜져 있는 동안 30분마다 지금 있는 동네로 날씨 지역을 바꾼다. */
 async function locate() {
   clearTimeout(locate.timer);
+  // 찾은 동네는 설정으로 저장되어 다른 바에도 전해지므로 주 모니터의 바만 찾는다.
+  if (SUB) return;
   const mine = locate.turn = {}, on = () => settings.auto_city && settings.show_weather && locate.turn === mine;
   locate.error = '';
   if (!on()) return;
@@ -634,7 +646,7 @@ document.addEventListener('click', (e) => {
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
   else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
-  else if (t.dataset.city) { const page = view; pickCity(t.dataset.city, $('#status'), () => openPanel(page)); }
+  else if (t.dataset.city) { const page = view; pickCity(t.dataset.city, panelPill(), () => openPanel(page)); }
   // 카드에서 바꾸면 고른 뒤 그 카드로 돌아온다.
   else if (t.dataset.place) { const kind = t.dataset.place, pill = $(kind === 'world' ? '#w-world' : '#weather'); pickCity(kind, pill, () => sky.toggle(kind, pill)); }
 });
@@ -645,7 +657,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
-media.setup({ changed: moved, top: isTop, option: (key) => settings?.[key], redraw: () => { if (widgets.draw()) syncHits(); } });
+media.setup({ changed: moved, top: isTop, option: (key) => (key === 'lyrics' && !shown('widgets') ? 'off' : settings?.[key]), redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
@@ -657,7 +669,7 @@ start.setup({
 switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.close(false); }, changed: moved, option: (key) => settings[key] });
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
-call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
+call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !SUB && !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
 jump.setup({ show: (anchor, html, click, again) => placeMenu(anchor, html, click, false, again), hide: hideMenu, save: (pins) => store({ ...settings, ...pins }) });
 preview.setup({ apps: () => apps, ready: () => !open && $('#menu').hidden && $('#switcher').hidden && $('#start').hidden && $('#editor').hidden, option: (key) => settings?.[key], changed: moved, calm: calmNow });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
@@ -667,27 +679,39 @@ $('#switch-icon').innerHTML = icons.search;
 $('#city .start-find i').innerHTML = icons.search;
 // 처음 상태를 받아 오는 사이에 온 소식이 더 새것이므로, 이미 소식을 들은 것은 처음 상태로 덮지 않는다.
 const heard = new Set();
-const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); });
+// target이 없으면 다른 바에만 보낸 소식까지 듣는다.
+const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); }, { target: LABEL });
 await Promise.all([
   on('apps', (e) => { apps = e.payload; preview.remember(apps); drawApps(); }),
   on('tint', (e) => { tint = e.payload; paintTint(); }),
   on('glass', (e) => setGlass(e.payload)),
   on('accent', (e) => paintAccent(e.payload)),
   on('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); start.close(e.payload); closeCards(); }),
-  on('search', () => island.openSearch()),
-  on('start', () => { motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle(); }),
+  on('settings', ({ payload: { value, autostart: auto, from } }) => {
+    if (!settings || from === LABEL) return;
+    const old = settings;
+    settings = complete(value); autostart = auto;
+    apply(old);
+    if (old.position !== settings.position) closePanel();
+    if (open && !dragging) drawPanel();
+  }),
+  on('search', () => { if (!SUB) island.openSearch(); }),
+  on('start', () => {
+    if (SUB) return;
+    motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle();
+  }),
   on('timer', (e) => island.setTimer(e.payload)),
   on('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
   on('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); if (open && !dragging && view === 'widgets') drawPanel(); }),
   on('buds', (e) => {
     buds = e.payload.device;
-    if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);
+    if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card && !SUB) island.showBuds(buds);
     if (open && !dragging && (view === 'main' || view === 'buds' || view === 'bt')) drawPanel();
   }),
   on('bt-found', (e) => devices.onFound(e.payload)),
   on('bt-pin', (e) => devices.onPin(e.payload)),
   on('notices', (e) => {
-    notices.receive(e.payload, open && view === 'alerts');
+    notices.receive(SUB ? { ...e.payload, fresh: [] } : e.payload, open && view === 'alerts');
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
   on('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
@@ -696,7 +720,7 @@ await Promise.all([
   on('call-level', (e) => call.level(e.payload)),
   on('update', (e) => { update = e.payload; if (open && !dragging && (view === 'main' || view === 'general')) drawPanel(); }),
   on('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
-  on('switcher', (e) => switcher.onEvent(e.payload)),
+  on('switcher', (e) => { if (!SUB) switcher.onEvent(e.payload); }),
 ]);
 const first = await invoke('ready');
 ({ autostart, defaults, version } = first);
@@ -712,7 +736,7 @@ claudeLinked = first.claudeLinked;
 if (!heard.has('update')) update = first.update;
 if (!heard.has('accent')) accent = first.accent ?? accent;
 if (!heard.has('glass')) glassReady = first.glass;
-widgets.draw(settings);
+widgets.draw(forWidgets());
 if (!heard.has('widgets')) widgets.setData(first.widgets);
 if (!heard.has('media')) widgets.setMedia(first.media);
 if (!heard.has('timer')) island.setTimer(first.timer);

@@ -1,1 +1,1 @@
-{ "identifier": "default", "windows": ["bar"], "permissions": ["core:event:default"] }
+{ "identifier": "default", "windows": ["bar", "bar-*"], "permissions": ["core:event:default"] }

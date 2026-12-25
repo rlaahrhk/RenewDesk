@@ -4,7 +4,7 @@
 ```
 src-tauri/src/
 ├─ main.rs       # 진입점, 화면에서 부르는 명령, 복구 프로세스
-├─ overlay.rs    # 창 배치, 클릭 통과, 전체 화면·앱·색 감시
+├─ overlay.rs    # 모니터마다 바 창 하나, 클릭 통과, 전체 화면·앱·색 감시
 ├─ glass.rs      # 알약 뒤 배경 블러(Windows 합성)
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
@@ -77,6 +77,8 @@ ui/
 ### Flow
 - 감시 스레드 → `apps`·`tint`·`accent`·`dismiss` 이벤트 → ui/main.js
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
+- 모니터 목록 → overlay.rs → 주 모니터 `bar`, 서브모니터 `bar-2`…(같은 화면을 창 이름으로 구분)
+- 설정 저장 → `settings` 이벤트 → 다른 모니터의 바에도 반영
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - 앱 아이콘에 커서 → ui/preview.js → `app_windows`·`window_shot`·`peek_window` → 고르면 `window_action`
 - 앱 아이콘 우클릭 → ui/jump.js → `app_menu`·`app_menu_act`·`toggle_pin` → jump.rs·apps.rs
@@ -128,6 +130,9 @@ ui/
 - 통화 음소거는 앱의 단추로만 하고 Windows 마이크는 끄지 않음
 - 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
 - 마우스를 받는 요소에는 `hit` 클래스 필수
+- 서브모니터 바는 시계와 앱 목록이 기본, 나머지는 `sub_*` 설정(main.js `shown`)
+- 단축키·새 알림·통화·이어버드 카드·위치 찾기는 주 모니터 바만 처리(main.js `SUB`)
+- 화면 이벤트는 `target`을 붙여 듣기(없으면 다른 바에 보낸 것까지 받음)
 - 바 창은 포커스를 가져가지 않음(`WS_EX_NOACTIVATE`)
 - 반복해 그리는 화면은 `innerHTML` 대신 motion.js `morph`로 갱신(전환 유지)
 - 움직임은 motion.js를 거쳐 "애니메이션 줄이기"를 따름

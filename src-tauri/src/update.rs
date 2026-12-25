@@ -72,12 +72,11 @@ fn free() -> bool {
 }
 
 async fn check(app: &AppHandle, left: &'static AtomicBool) -> Result<Option<Update>, tauri_plugin_updater::Error> {
-    let handle = app.clone();
     app.updater_builder()
         .timeout(Duration::from_secs(60))
         .on_before_exit(move || {
             left.store(true, SeqCst);
-            crate::cleanup(&handle);
+            crate::cleanup();
         })
         .build()?
         .check()

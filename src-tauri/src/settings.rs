@@ -31,6 +31,8 @@ pub struct Settings {
     pub longitude: f64,
     /// 웹 검색에 쓸 곳. apps::search_url 참고
     pub search_engine: String,
+    /// 서브모니터에도 바를 띄운다.
+    pub all_monitors: bool,
     /// 전체 화면 앱을 쓰는 동안 바를 숨긴다.
     pub hide_on_fullscreen: bool,
     /// Windows Media 폴더의 소리 이름. "none"이면 무음
@@ -63,6 +65,7 @@ impl Default for Settings {
             latitude: 37.5665,
             longitude: 126.978,
             search_engine: "google".into(),
+            all_monitors: true,
             hide_on_fullscreen: true,
             timer_sound: "Alarm01".into(),
             timer_ring_seconds: 60,

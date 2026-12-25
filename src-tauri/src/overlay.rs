@@ -1,13 +1,15 @@
-//! 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
-use crate::{apps, glass, image, settings, switcher, system, taskbar, timer};
+//! 모니터마다 하나씩 두는 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
+use crate::{apps, glass, image, preview, settings, switcher, system, taskbar, timer};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, WebviewWindowBuilder};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::core::BOOL;
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -25,16 +27,32 @@ pub struct Rect {
     h: i32,
 }
 
-static HITS: Mutex<Vec<Rect>> = Mutex::new(Vec::new());
+/// 바 창 → 마우스를 받을 영역
+static HITS: Mutex<Option<HashMap<isize, Vec<Rect>>>> = Mutex::new(None);
+/// 지금 있는 바 창. 첫 번째가 주 모니터의 바다.
+static BARS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 static RELAYOUT: AtomicBool = AtomicBool::new(true);
 static STOP: AtomicBool = AtomicBool::new(false);
 static PEEK: Mutex<Option<Instant>> = Mutex::new(None);
-/// 검색 중이거나 시작 화면이 열려 있으면 키보드 입력을 받고 전체 화면 위에도 보인다.
-static TYPING: AtomicBool = AtomicBool::new(false);
+/// 검색 중이거나 시작 화면이 열려 있어 키보드 입력을 받는 바 창. 전체 화면 위에도 보인다. 없으면 0.
+static TYPING: AtomicIsize = AtomicIsize::new(0);
 static BEFORE: AtomicIsize = AtomicIsize::new(0);
 
-pub fn set_hits(rects: Vec<Rect>) {
-    *HITS.lock().unwrap() = rects;
+fn handle(window: &WebviewWindow) -> Option<HWND> {
+    window.hwnd().ok().map(|h| HWND(h.0))
+}
+/// 주 모니터의 바 창
+pub fn main_bar(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("bar")
+}
+fn ours(hwnd: HWND) -> bool {
+    BARS.lock().unwrap().contains(&(hwnd.0 as isize))
+}
+
+pub fn set_hits(window: &WebviewWindow, rects: Vec<Rect>) {
+    if let Some(me) = handle(window) {
+        HITS.lock().unwrap().get_or_insert_default().insert(me.0 as isize, rects);
+    }
 }
 pub fn relayout() {
     RELAYOUT.store(true, SeqCst);
@@ -49,16 +67,24 @@ pub fn stopped() -> bool {
     STOP.load(SeqCst)
 }
 
-pub fn start_typing(app: &AppHandle) {
-    let Some(window) = app.get_webview_window("bar") else { return };
-    let Ok(hwnd) = window.hwnd() else { return };
-    let me = HWND(hwnd.0);
-    if !TYPING.swap(true, SeqCst) {
+/// 바들이 확보한 화면 가장자리를 모두 돌려준다.
+pub fn release() {
+    for bar in BARS.lock().unwrap().iter() {
+        taskbar::release(HWND(*bar as *mut _));
+    }
+}
+
+pub fn start_typing(window: &WebviewWindow) {
+    let Some(me) = handle(window) else { return };
+    let before = TYPING.swap(me.0 as isize, SeqCst);
+    if before == 0 {
         // 검색과 시작 화면을 바로 오갈 때는 이 창이 앞에 있으므로 처음에 쓰던 창을 그대로 기억한다.
         let now = unsafe { GetForegroundWindow() };
-        if now != me {
+        if !ours(now) {
             BEFORE.store(now.0 as isize, SeqCst);
         }
+    } else if before != me.0 as isize {
+        set_style(HWND(before as *mut _), WS_EX_NOACTIVATE, true);
     }
     set_style(me, WS_EX_NOACTIVATE, false);
     unsafe {
@@ -66,7 +92,7 @@ pub fn start_typing(app: &AppHandle) {
         // 게임도 항상 위 창일 수 있으므로 그중에서도 맨 앞으로 올린다.
         let _ = SetWindowPos(me, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
-    apps::switch_to(hwnd.0 as isize);
+    apps::switch_to(me.0 as isize);
     // 창 다음에 웹 화면까지 옮겨야 글자를 받는다. 창 라이브러리의 set_focus는 직접 띄운 창을 무시한다.
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.set_focus();
@@ -75,23 +101,22 @@ pub fn start_typing(app: &AppHandle) {
 /// 전체 화면을 쓰는 중이면 바 창을 그 앞으로 가져온다. 화면을 독차지하는 게임은 앞자리를 내줘야만 다른 창이 보인다.
 /// 가져왔으면 true이고, 끝날 때 `stop_typing`으로 돌려놓아야 한다.
 pub fn over_fullscreen(app: &AppHandle) -> bool {
-    let Some(me) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()).map(|h| HWND(h.0)) else { return false };
+    let Some(window) = main_bar(app) else { return false };
     let alone = unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN);
-    if TYPING.load(SeqCst) || !(alone || fullscreen(me, monitor())) {
+    if TYPING.load(SeqCst) != 0 || !(alone || screens().first().is_some_and(|s| fullscreen(s.area).is_some())) {
         return false;
     }
-    start_typing(app);
+    start_typing(&window);
     true
 }
 
-/// `restore`면 검색 전에 쓰던 창으로 돌아간다.
-pub fn stop_typing(app: &AppHandle, restore: bool) {
-    if !TYPING.swap(false, SeqCst) {
+/// `restore`면 검색 전에 쓰던 창으로 돌아간다. 그사이 다른 모니터의 바가 입력을 받고 있으면 그대로 둔다.
+pub fn stop_typing(window: &WebviewWindow, restore: bool) {
+    let Some(me) = handle(window) else { return };
+    if TYPING.compare_exchange(me.0 as isize, 0, SeqCst, SeqCst).is_err() {
         return;
     }
-    if let Some(hwnd) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
-        set_style(HWND(hwnd.0), WS_EX_NOACTIVATE, true);
-    }
+    set_style(me, WS_EX_NOACTIVATE, true);
     if restore {
         apps::switch_to(BEFORE.load(SeqCst));
     }
@@ -101,19 +126,58 @@ fn inside(rects: &[Rect], x: i32, y: i32) -> bool {
     rects.iter().any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
 }
 
-fn monitor() -> RECT {
-    unsafe {
-        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-        let _ = GetMonitorInfoW(MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY), &mut info);
-        info.rcMonitor
-    }
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Screen {
+    area: RECT,
+    dpi: i32,
 }
 
-fn fullscreen(me: HWND, screen: RECT) -> bool {
+/// 연결된 모니터. 주 모니터가 맨 앞이다.
+fn screens() -> Vec<Screen> {
+    unsafe extern "system" fn add(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
+        let list = &mut *(list.0 as *mut Vec<(bool, Screen)>);
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        if GetMonitorInfoW(m, &mut info).as_bool() {
+            let (mut x, mut y) = (96, 96);
+            let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+            // 1 = MONITORINFOF_PRIMARY
+            list.push((info.dwFlags & 1 != 0, Screen { area: info.rcMonitor, dpi: x.max(96) as i32 }));
+        }
+        true.into()
+    }
+    let mut found: Vec<(bool, Screen)> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(add), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.sort_by_key(|(main, s)| (!main, s.area.left, s.area.top));
+    let mut list: Vec<Screen> = found.into_iter().map(|(_, s)| s).collect();
+    list.extend(fake_screen());
+    list
+}
+/// 모니터가 한 대뿐인 컴퓨터에서 시험할 때 쓰는 가상 화면: RENEWDESK_FAKE_SCREEN=왼쪽,위,오른쪽,아래
+fn fake_screen() -> Option<Screen> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    let v: Vec<i32> = std::env::var("RENEWDESK_FAKE_SCREEN").ok()?.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+    let [left, top, right, bottom] = v[..] else { return None };
+    Some(Screen { area: RECT { left, top, right, bottom }, dpi: 96 })
+}
+
+fn covers(h: HWND, screen: RECT) -> bool {
+    let mut r = RECT::default();
+    unsafe {
+        let _ = GetWindowRect(h, &mut r);
+    }
+    r.left <= screen.left && r.top <= screen.top && r.right >= screen.right && r.bottom >= screen.bottom
+}
+
+/// 이 화면을 가득 채운 앞 창
+fn fullscreen(screen: RECT) -> Option<HWND> {
     unsafe {
         let h = GetForegroundWindow();
-        if h.is_invalid() || h == me {
-            return false;
+        if h.is_invalid() || ours(h) {
+            return None;
         }
         let mut name = [0u16; 128];
         let n = GetClassNameW(h, &mut name) as usize;
@@ -123,23 +187,93 @@ fn fullscreen(me: HWND, screen: RECT) -> bool {
             "Progman", "WorkerW", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow",
             "ForegroundStaging", "MultitaskingViewFrame",
         ];
-        let mut r = RECT::default();
-        let _ = GetWindowRect(h, &mut r);
-        !SHELL.contains(&class.as_str())
-            && r.left <= screen.left && r.top <= screen.top && r.right >= screen.right && r.bottom >= screen.bottom
+        (!SHELL.contains(&class.as_str()) && covers(h, screen)).then_some(h)
     }
 }
 
-fn place(me: HWND, screen: RECT) {
-    let s = settings::get();
-    let top = s.position == "top";
-    unsafe {
-        let scale = GetDpiForWindow(me).max(96) as i32;
-        let rc = taskbar::reserve(me, screen, BAR_HEIGHT * scale / 96, top);
-        let h = WINDOW_HEIGHT * scale / 96;
-        let y = if top { rc.top } else { rc.bottom - h };
-        let _ = SetWindowPos(me, Some(HWND_TOPMOST), screen.left, y, screen.right - screen.left, h, SWP_NOACTIVATE);
+/// 다른 모니터의 창을 쓰는 동안에도, 이 화면을 채우고 있던 창이 그대로 있으면 계속 전체 화면으로 본다.
+fn still_covered(screen: RECT, before: Option<isize>) -> Option<isize> {
+    if let Some(h) = fullscreen(screen) {
+        return Some(h.0 as isize);
     }
+    let old = HWND(before? as *mut _);
+    unsafe {
+        let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        let _ = GetMonitorInfoW(MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTOPRIMARY), &mut info);
+        (info.rcMonitor != screen && IsWindowVisible(old).as_bool() && !IsIconic(old).as_bool() && covers(old, screen)).then_some(old.0 as isize)
+    }
+}
+
+/// 모니터 하나를 맡은 바 창
+struct Bar {
+    window: WebviewWindow,
+    me: HWND,
+    screen: Screen,
+    /// 창이 있어야 할 자리
+    want: RECT,
+    through: Option<bool>,
+    shown: bool,
+    full: Option<isize>,
+}
+
+impl Bar {
+    fn new(window: WebviewWindow, screen: Screen) -> Option<Self> {
+        let me = handle(&window)?;
+        unsafe {
+            let ex = GetWindowLongPtrW(me, GWL_EXSTYLE) as u32;
+            let ex = (ex | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_LAYERED.0) & !WS_EX_APPWINDOW.0;
+            SetWindowLongPtrW(me, GWL_EXSTYLE, ex as isize);
+            let _ = SetLayeredWindowAttributes(me, COLORREF(0), 255, LWA_ALPHA);
+        }
+        preview::stay(me);
+        BARS.lock().unwrap().push(me.0 as isize);
+        Some(Self { window, me, screen, want: RECT::default(), through: None, shown: false, full: None })
+    }
+
+    fn place(&mut self) {
+        let top = settings::get().position == "top";
+        let Screen { area, dpi } = self.screen;
+        // 가상 화면의 자리를 잡으면 진짜 화면의 창들이 밀려난다.
+        let rc = if fake_screen() == Some(self.screen) { area } else { taskbar::reserve(self.me, area, BAR_HEIGHT * dpi / 96, top) };
+        let h = WINDOW_HEIGHT * dpi / 96;
+        let y = if top { rc.top } else { rc.bottom - h };
+        self.want = RECT { left: area.left, top: y, right: area.right, bottom: y + h };
+        self.settle();
+    }
+
+    /// 배율이 다른 모니터로 옮기면 창 크기가 저절로 바뀌므로, 어긋나 있으면 다시 맞춘다.
+    fn settle(&self) {
+        let (mut r, w) = (RECT::default(), self.want);
+        unsafe {
+            let _ = GetWindowRect(self.me, &mut r);
+            if r != w {
+                let _ = SetWindowPos(self.me, Some(HWND_TOPMOST), w.left, w.top, w.right - w.left, w.bottom - w.top, SWP_NOACTIVATE);
+            }
+        }
+    }
+
+    fn close(self, app: &AppHandle) {
+        let id = self.me.0 as isize;
+        BARS.lock().unwrap().retain(|b| *b != id);
+        HITS.lock().unwrap().get_or_insert_default().remove(&id);
+        let _ = TYPING.compare_exchange(id, 0, SeqCst, SeqCst);
+        taskbar::release(self.me);
+        let _ = app.run_on_main_thread(move || {
+            glass::stop(id);
+            let _ = self.window.destroy();
+        });
+    }
+}
+
+/// 서브모니터의 바. 화면은 같은 것을 쓰고 이름("bar-2" 등)으로 구분한다.
+fn open_bar(app: &AppHandle, screen: Screen, number: usize) -> Option<Bar> {
+    let mut config = app.config().app.windows.first()?.clone();
+    config.label = format!("bar-{number}");
+    let window = WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()).inspect_err(|e| eprintln!("서브모니터의 바를 만들지 못했습니다: {e}")).ok()?;
+    let bar = Bar::new(window, screen)?;
+    let id = bar.me.0 as isize;
+    let _ = app.run_on_main_thread(move || glass::start(HWND(id as *mut _)));
+    Some(bar)
 }
 
 fn set_style(me: HWND, style: WINDOW_EX_STYLE, on: bool) {
@@ -158,27 +292,26 @@ pub fn send_tint(app: &AppHandle) {
 }
 
 /// 바 창을 준비하고 감시 스레드를 시작한다.
-pub fn start(app: AppHandle, hwnd: isize) {
+pub fn start(app: AppHandle, window: WebviewWindow) {
     std::thread::spawn(move || {
-        let me = HWND(hwnd as *mut _);
-        unsafe {
-            let ex = GetWindowLongPtrW(me, GWL_EXSTYLE) as u32;
-            let ex = (ex | WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0 | WS_EX_LAYERED.0) & !WS_EX_APPWINDOW.0;
-            SetWindowLongPtrW(me, GWL_EXSTYLE, ex as isize);
-            let _ = SetLayeredWindowAttributes(me, COLORREF(0), 255, LWA_ALPHA);
-        }
-        let (mut through, mut was_down, mut shown) = (None, false, false);
-        let mut screen = RECT::default();
+        let Some(main) = screens().first().copied().and_then(|s| Bar::new(window, s)) else { return };
+        let (mut bars, mut number) = (vec![main], 1);
+        let mut was_down = false;
         let mut tray = None;
+        // 모니터를 켜고 끌 때는 목록이 잠깐 출렁이므로, 1초 동안 그대로일 때만 바를 만들거나 없앤다.
+        let mut seen: (Vec<Screen>, Instant) = (Vec::new(), Instant::now());
         let mut slow = Instant::now() - Duration::from_secs(1);
         while !STOP.load(SeqCst) {
             switcher::close_if_alt_released();
             timer::tick(&app);
-            if slow.elapsed() >= Duration::from_millis(300) || ((switcher::is_open() || TYPING.load(SeqCst)) && !shown) {
+            let typing = TYPING.load(SeqCst);
+            let urgent = |i: usize, b: &Bar| typing == b.me.0 as isize || (i == 0 && switcher::is_open());
+            if slow.elapsed() >= Duration::from_millis(300) || bars.iter().enumerate().any(|(i, b)| !b.shown && urgent(i, b)) {
                 slow = Instant::now();
+                let s = settings::get();
                 let peeking = PEEK.lock().unwrap().is_some_and(|t| Instant::now() < t);
-                let replace = settings::get().replace_taskbar && !peeking;
-                let (now_screen, now_tray) = (monitor(), taskbar::main_taskbar());
+                let replace = s.replace_taskbar && !peeking;
+                let now_tray = taskbar::main_taskbar();
                 if replace {
                     taskbar::hide();
                 } else {
@@ -193,36 +326,63 @@ pub fn start(app: AppHandle, hwnd: isize) {
                     tray = now_tray;
                     relayout();
                 }
-                if now_screen != screen {
-                    screen = now_screen;
+                let mut now = screens();
+                if !s.all_monitors {
+                    now.truncate(1);
+                }
+                if now != seen.0 {
+                    seen = (now.clone(), Instant::now());
+                }
+                if !now.is_empty() && now.len() != bars.len() && seen.1.elapsed() >= Duration::from_secs(1) {
+                    while bars.len() > now.len() {
+                        bars.pop().unwrap().close(&app);
+                    }
+                    while let Some(screen) = now.get(bars.len()) {
+                        number += 1;
+                        let Some(bar) = open_bar(&app, *screen, number) else { break };
+                        bars.push(bar);
+                    }
                     relayout();
                 }
-                if RELAYOUT.swap(false, SeqCst) {
-                    taskbar::release(me);
-                    place(me, screen);
+                for (bar, screen) in bars.iter_mut().zip(&now) {
+                    if bar.screen != *screen {
+                        bar.screen = *screen;
+                        relayout();
+                    }
                 }
-                let wanted = switcher::is_open() || TYPING.load(SeqCst) || timer::is_ringing();
-                let show = wanted || (!peeking && !(settings::get().hide_on_fullscreen && fullscreen(me, screen)));
-                if show != shown {
-                    shown = show;
-                    unsafe {
-                        let _ = ShowWindow(me, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
+                if RELAYOUT.swap(false, SeqCst) {
+                    release();
+                    bars.iter_mut().for_each(Bar::place);
+                }
+                for (i, bar) in bars.iter_mut().enumerate() {
+                    bar.settle();
+                    bar.full = still_covered(bar.screen.area, bar.full);
+                    let wanted = urgent(i, bar) || (i == 0 && timer::is_ringing());
+                    let show = wanted || (!peeking && !(s.hide_on_fullscreen && bar.full.is_some()));
+                    if show != bar.shown {
+                        bar.shown = show;
+                        unsafe {
+                            let _ = ShowWindow(bar.me, if show { SW_SHOWNOACTIVATE } else { SW_HIDE });
+                        }
                     }
                 }
             }
             unsafe {
-                let (mut p, mut r) = (POINT::default(), RECT::default());
+                let mut p = POINT::default();
                 let _ = GetCursorPos(&mut p);
-                let _ = GetWindowRect(me, &mut r);
-                let over = shown && inside(&HITS.lock().unwrap(), p.x - r.left, p.y - r.top);
-                if through != Some(!over) {
-                    through = Some(!over);
-                    set_style(me, WS_EX_TRANSPARENT, !over);
-                }
                 let down = [VK_LBUTTON, VK_RBUTTON, VK_ESCAPE].iter().any(|k| GetAsyncKeyState(k.0 as i32) < 0);
                 let escape = GetAsyncKeyState(VK_ESCAPE.0 as i32) < 0;
-                if down && !was_down && (!over || escape) {
-                    let _ = app.emit("dismiss", escape);
+                for bar in &mut bars {
+                    let mut r = RECT::default();
+                    let _ = GetWindowRect(bar.me, &mut r);
+                    let over = bar.shown && HITS.lock().unwrap().as_ref().and_then(|h| h.get(&(bar.me.0 as isize))).is_some_and(|h| inside(h, p.x - r.left, p.y - r.top));
+                    if bar.through != Some(!over) {
+                        bar.through = Some(!over);
+                        set_style(bar.me, WS_EX_TRANSPARENT, !over);
+                    }
+                    if down && !was_down && (!over || escape) {
+                        let _ = app.emit_to(bar.window.label(), "dismiss", escape);
+                    }
                 }
                 was_down = down;
             }
@@ -268,6 +428,11 @@ pub fn watch_apps(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn main_screen_comes_first() {
+        let s = screens();
+        assert!(s.is_empty() || (s[0].area.left, s[0].area.top) == (0, 0));
+    }
     #[test]
     fn hit_test_excludes_far_edges() {
         let r = [Rect { x: 10, y: 10, w: 5, h: 5 }];

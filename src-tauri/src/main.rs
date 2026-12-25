@@ -31,7 +31,7 @@ mod update;
 mod widgets;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, WebviewWindow};
 use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::Threading::*;
@@ -47,7 +47,7 @@ fn ready(app: AppHandle) -> Value {
 }
 
 #[tauri::command(async)]
-fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> Result<(), String> {
+fn save_settings(app: AppHandle, window: WebviewWindow, value: settings::Settings, autostart: bool) -> Result<(), String> {
     system::com();
     let before = settings::get();
     let (alt_tab, alt_space, win_key) = (value.replace_alt_tab, value.alt_space, value.own_start && value.win_key);
@@ -55,6 +55,8 @@ fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> 
     // 자리를 다시 잡으면 다른 창까지 움직이므로 필요할 때만 한다.
     let relayout = moved || before.replace_taskbar != value.replace_taskbar;
     settings::set(value)?;
+    // 다른 모니터의 바도 같은 설정으로 맞춘다.
+    let _ = app.emit("settings", json!({ "value": settings::get(), "autostart": autostart, "from": window.label() }));
     switcher::set_enabled(alt_tab, alt_space, win_key);
     settings::set_autostart(autostart)?;
     if relayout {
@@ -67,13 +69,14 @@ fn save_settings(app: AppHandle, value: settings::Settings, autostart: bool) -> 
 }
 
 #[tauri::command]
-fn set_hits(rects: Vec<overlay::Rect>) {
-    overlay::set_hits(rects);
+fn set_hits(window: WebviewWindow, rects: Vec<overlay::Rect>) {
+    overlay::set_hits(&window, rects);
 }
 
 #[tauri::command(async)]
-fn set_glass(app: AppHandle, shapes: Vec<glass::Shape>) {
-    let _ = app.run_on_main_thread(move || glass::show(&shapes));
+fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>) {
+    let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return };
+    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes));
 }
 
 #[tauri::command(async)]
@@ -127,11 +130,11 @@ fn tray_click(id: String, button: String) {
 }
 
 #[tauri::command(async)]
-fn typing(app: AppHandle, on: bool, restore: bool) {
+fn typing(window: WebviewWindow, on: bool, restore: bool) {
     if on {
-        overlay::start_typing(&app);
+        overlay::start_typing(&window);
     } else {
-        overlay::stop_typing(&app, restore);
+        overlay::stop_typing(&window, restore);
     }
 }
 
@@ -201,8 +204,8 @@ fn window_shot(hwnd: isize) -> Option<String> {
 
 /// 0이면 비추기를 끝낸다.
 #[tauri::command(async)]
-fn peek_window(app: AppHandle, hwnd: isize) {
-    if let Some(bar) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
+fn peek_window(window: WebviewWindow, hwnd: isize) {
+    if let Ok(bar) = window.hwnd() {
         preview::peek(hwnd, windows::Win32::Foundation::HWND(bar.0));
     }
 }
@@ -345,13 +348,11 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
 }
 
 /// 끝내기 전에 Windows를 원래대로 되돌린다.
-fn cleanup(app: &AppHandle) {
+fn cleanup() {
     preview::end();
     overlay::stop();
     std::thread::sleep(std::time::Duration::from_millis(50));
-    if let Some(h) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()) {
-        taskbar::release(windows::Win32::Foundation::HWND(h.0));
-    }
+    overlay::release();
     taskbar::restore();
     notify::restore();
     system::night_off();
@@ -410,10 +411,9 @@ fn main() {
             open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin, locate
         ])
         .setup(|app| {
-            let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;
+            let window = overlay::main_bar(app.handle()).ok_or("바 창이 없습니다.")?;
             glass::start(windows::Win32::Foundation::HWND(window.hwnd()?.0));
-            preview::stay(windows::Win32::Foundation::HWND(window.hwnd()?.0));
-            overlay::start(app.handle().clone(), window.hwnd()?.0 as isize);
+            overlay::start(app.handle().clone(), window);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();
             switcher::set_enabled(s.replace_alt_tab, s.alt_space, s.own_start && s.win_key);
@@ -431,9 +431,9 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("RenewDesk를 시작하지 못했습니다.")
-        .run(|app, event| {
+        .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
-                cleanup(app);
+                cleanup();
             }
         });
 }
