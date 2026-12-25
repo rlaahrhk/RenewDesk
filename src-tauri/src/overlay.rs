@@ -187,7 +187,9 @@ fn fullscreen(screen: RECT) -> Option<HWND> {
             "Progman", "WorkerW", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow",
             "ForegroundStaging", "MultitaskingViewFrame",
         ];
-        (!SHELL.contains(&class.as_str()) && covers(h, screen)).then_some(h)
+        // 자리를 확보하기 전에는 최대화한 창도 화면을 다 덮는다. 제목 표시줄이 있으면 전체 화면이 아니다.
+        let maximized = IsZoomed(h).as_bool() && GetWindowLongPtrW(h, GWL_STYLE) as u32 & WS_CAPTION.0 == WS_CAPTION.0;
+        (!SHELL.contains(&class.as_str()) && !maximized && covers(h, screen)).then_some(h)
     }
 }
 
@@ -211,6 +213,8 @@ struct Bar {
     screen: Screen,
     /// 창이 있어야 할 자리
     want: RECT,
+    /// 화면 가장자리에 확보한 자리
+    edge: RECT,
     through: Option<bool>,
     shown: bool,
     full: Option<isize>,
@@ -227,7 +231,7 @@ impl Bar {
         }
         preview::stay(me);
         BARS.lock().unwrap().push(me.0 as isize);
-        Some(Self { window, me, screen, want: RECT::default(), through: None, shown: false, full: None })
+        Some(Self { window, me, screen, want: RECT::default(), edge: RECT::default(), through: None, shown: false, full: None })
     }
 
     fn place(&mut self) {
@@ -235,10 +239,28 @@ impl Bar {
         let Screen { area, dpi } = self.screen;
         // 가상 화면의 자리를 잡으면 진짜 화면의 창들이 밀려난다.
         let rc = if fake_screen() == Some(self.screen) { area } else { taskbar::reserve(self.me, area, BAR_HEIGHT * dpi / 96, top) };
+        self.edge = rc;
         let h = WINDOW_HEIGHT * dpi / 96;
         let y = if top { rc.top } else { rc.bottom - h };
         self.want = RECT { left: area.left, top: y, right: area.right, bottom: y + h };
         self.settle();
+    }
+
+    /// 숨기는 중이던 작업 표시줄을 피해 잡은 자리라면, 작업 표시줄이 사라진 뒤 다시 잡아야 한다.
+    fn shifted(&self) -> bool {
+        let Screen { area, dpi } = self.screen;
+        fake_screen() != Some(self.screen) && taskbar::shifted(self.me, area, BAR_HEIGHT * dpi / 96, settings::get().position == "top", self.edge)
+    }
+
+    /// 탐색기가 작업 표시줄을 숨기거나 모니터를 다시 정리하면서 확보한 자리를 지웠는지
+    fn lost(&self) -> bool {
+        let work = unsafe {
+            let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+            let _ = GetMonitorInfoW(MonitorFromRect(&self.screen.area, MONITOR_DEFAULTTOPRIMARY), &mut info);
+            info.rcWork
+        };
+        let free = if settings::get().position == "top" { work.top >= self.edge.bottom } else { work.bottom <= self.edge.top };
+        fake_screen() != Some(self.screen) && !free
     }
 
     /// 배율이 다른 모니터로 옮기면 창 크기가 저절로 바뀌므로, 어긋나 있으면 다시 맞춘다.
@@ -301,6 +323,7 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
         // 모니터를 켜고 끌 때는 목록이 잠깐 출렁이므로, 1초 동안 그대로일 때만 바를 만들거나 없앤다.
         let mut seen: (Vec<Screen>, Instant) = (Vec::new(), Instant::now());
         let mut slow = Instant::now() - Duration::from_secs(1);
+        let (mut placed, mut checked) = (Instant::now(), Instant::now());
         while !STOP.load(SeqCst) {
             switcher::close_if_alt_released();
             timer::tick(&app);
@@ -350,9 +373,18 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                         relayout();
                     }
                 }
+                if checked.elapsed() >= Duration::from_secs(1) {
+                    checked = Instant::now();
+                    let settling = placed.elapsed() < Duration::from_secs(6);
+                    for bar in bars.iter_mut().filter(|b| b.lost() || (settling && b.shifted())) {
+                        taskbar::release(bar.me);
+                        bar.place();
+                    }
+                }
                 if RELAYOUT.swap(false, SeqCst) {
                     release();
                     bars.iter_mut().for_each(Bar::place);
+                    (placed, checked) = (Instant::now(), Instant::now());
                 }
                 for (i, bar) in bars.iter_mut().enumerate() {
                     bar.settle();

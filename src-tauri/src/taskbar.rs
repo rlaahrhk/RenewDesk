@@ -100,10 +100,9 @@ pub fn restore() {
     let _ = fs::remove_file(state_file());
 }
 
-/// 화면 가장자리를 `height`만큼 확보하고 실제로 배정된 영역을 돌려준다.
-pub fn reserve(hwnd: HWND, monitor: RECT, height: i32, top: bool) -> RECT {
+/// 다른 막대를 피해 화면 가장자리에서 `height`만큼 쓸 수 있는 자리
+fn slot(hwnd: HWND, monitor: RECT, height: i32, top: bool) -> APPBARDATA {
     let mut d = data(hwnd);
-    request(ABM_NEW, &mut d);
     d.uEdge = if top { ABE_TOP } else { ABE_BOTTOM };
     d.rc = monitor;
     if top {
@@ -117,8 +116,20 @@ pub fn reserve(hwnd: HWND, monitor: RECT, height: i32, top: bool) -> RECT {
     } else {
         d.rc.top = d.rc.bottom - height;
     }
+    d
+}
+
+/// 화면 가장자리를 `height`만큼 확보하고 실제로 배정된 영역을 돌려준다.
+pub fn reserve(hwnd: HWND, monitor: RECT, height: i32, top: bool) -> RECT {
+    request(ABM_NEW, &mut data(hwnd));
+    let mut d = slot(hwnd, monitor, height, top);
     request(ABM_SETPOS, &mut d);
     d.rc
+}
+
+/// 확보한 뒤에 다른 막대가 사라지거나 생겨 자리가 달라졌는지
+pub fn shifted(hwnd: HWND, monitor: RECT, height: i32, top: bool, now: RECT) -> bool {
+    slot(hwnd, monitor, height, top).rc != now
 }
 
 pub fn release(hwnd: HWND) {
