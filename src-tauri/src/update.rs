@@ -15,6 +15,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINF
 
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 const RETRY: Duration = Duration::from_secs(30 * 60);
+const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 const IDLE_MS: u32 = 5 * 60 * 1000;
 
 pub const MAIN_MUTEX: PCWSTR = w!("Local\\RenewDesk");
@@ -138,8 +139,10 @@ pub fn watch(app: AppHandle) {
                 show(&app, "checking", None, None);
             }
             let error = match tauri::async_runtime::block_on(check(&app, &LEFT)) {
-                Ok(Some(update)) if version(&ready).as_ref() != Some(&update.version) => {
+                Ok(Some(mut update)) if version(&ready).as_ref() != Some(&update.version) => {
                     show(&app, "downloading", Some(&update.version), None);
+                    // 확인할 때의 제한 시간이 받을 때도 쓰여, 느린 인터넷에서는 늘 중간에 끊긴다.
+                    update.timeout = Some(DOWNLOAD);
                     match tauri::async_runtime::block_on(update.download(|_, _| {}, || {})) {
                         Ok(bytes) => {
                             ready = Some((update, bytes));
