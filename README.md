@@ -5,7 +5,10 @@ Windows 11 작업 표시줄을 알약 모양 바와 퀵패널로 바꿔 주는 �
 ## 설치
 
 1. [Releases](https://github.com/rlaahrhk/RenewDesk/releases/latest)에서 `RenewDesk_…_x64-setup.exe`를 받습니다.
-2. 실행하면 관리자 권한 없이 내 계정에만 설치됩니다.
+2. 실행하면 설치 창이 열립니다. 바 위치, 강조색, 위젯, 날씨 지역, 자동 실행 등을 고르면 작은 바탕 화면에 바로 보입니다.
+3. **설치**를 누르면 관리자 권한 없이 내 계정에만 설치됩니다.
+
+이미 설치한 뒤에 다시 실행하면 쓰던 설정이 미리 골라져 있습니다. 바꾸지 않은 설정은 그대로 남습니다. `…_x64-update.exe`는 앱이 업데이트할 때 쓰는 파일이라 받지 않아도 됩니다.
 
 아직 코드 서명 인증서가 없어서 "Windows의 PC 보호" 창이 나올 수 있습니다. 이 저장소의 Releases에서 받은 파일이 맞다면 **추가 정보 → 실행**을 누르세요.
 
@@ -57,6 +60,17 @@ cd src-tauri
 cargo run
 cargo test
 ```
+
+설치 창은 `installer` 폴더에 있습니다. `cargo run`은 실제로 설치하지 않는 시험 모드로 열립니다. 설치 파일까지 만들려면 [Tauri CLI](https://v2.tauri.app/reference/cli/)로 앱 설치 파일을 먼저 만든 뒤 설치 창을 빌드합니다.
+
+```
+cd src-tauri
+cargo tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+cd ../installer
+cargo build --release
+```
+
+결과는 `src-tauri/target/release/renewdesk-setup.exe`입니다.
 
 ### 새 버전 배포
 

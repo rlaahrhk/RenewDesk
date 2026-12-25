@@ -42,8 +42,11 @@ jobs:
 
       - name: 시험
         if: steps.version.outputs.new == 'true'
-        working-directory: src-tauri
-        run: cargo test
+        run: |
+          foreach ($crate in 'src-tauri', 'installer') {
+            cargo test --manifest-path "$crate/Cargo.toml" --target-dir src-tauri/target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - name: 설치 파일 만들기
         if: steps.version.outputs.new == 'true'
@@ -58,22 +61,37 @@ jobs:
           & "$env:RUNNER_TEMP/tauri-cli/cargo-tauri.exe" tauri build --ci
           exit $LASTEXITCODE
 
+      - name: 설치 창 만들기
+        if: steps.version.outputs.new == 'true'
+        working-directory: installer
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # 사람이 받을 파일은 setup, 앱이 스스로 받을 파일은 update로 이름을 나눈다.
+          $name = 'RenewDesk_${{ steps.version.outputs.version }}_x64'
+          $built = '../src-tauri/target/release'
+          New-Item -ItemType Directory ../dist | Out-Null
+          Copy-Item "$built/renewdesk-setup.exe" "../dist/$name-setup.exe"
+          Copy-Item "$built/bundle/nsis/$name-setup.exe" "../dist/$name-update.exe"
+          Copy-Item "$built/bundle/nsis/$name-setup.exe.sig" "../dist/$name-update.exe.sig"
+
       - name: 설치와 제거 확인
         if: steps.version.outputs.new == 'true'
         run: |
-          $setup = (Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          $setup = (Get-Item dist/*-setup.exe).FullName
+          $update = (Get-Item dist/*-update.exe).FullName
           $dir = "$env:LOCALAPPDATA\RenewDesk"
-          function Install($arguments) {
-            $p = Start-Process $setup $arguments -Wait -PassThru
+          function Install($file, $arguments) {
+            $p = Start-Process $file $arguments -Wait -PassThru
             if ($p.ExitCode -ne 0 -or -not (Test-Path "$dir\renewdesk.exe")) { throw "설치하지 못했습니다: $arguments ($($p.ExitCode))" }
           }
-          Install '/S'
+          Install $setup '/S'
           # 실행 중에 업데이트해도 스스로 끝나고 작업 표시줄을 되돌리는지 본다.
           Start-Process "$dir\renewdesk.exe"
           Start-Sleep 15
           $ran = [bool](Get-Process renewdesk -ErrorAction SilentlyContinue)
           Write-Output "::notice::배포 환경에서 앱 실행: $ran"
-          Install '/S', '/UPDATE'
+          Install $update '/S', '/UPDATE'
           if (Get-Process renewdesk -ErrorAction SilentlyContinue) { throw '업데이트하는 동안 앱이 끝나지 않았습니다.' }
           if (Test-Path "$env:APPDATA\RenewDesk\taskbar.state") { throw '작업 표시줄을 되돌리지 않았습니다.' }
           $p = Start-Process "$dir\uninstall.exe" '/S', "_?=$dir" -Wait -PassThru
@@ -84,18 +102,19 @@ jobs:
         run: |
           $version = '${{ steps.version.outputs.version }}'
           $tag = "v$version"
-          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          $setup = Get-Item dist/*-setup.exe
+          $update = Get-Item dist/*-update.exe
           $before = git describe --tags --abbrev=0 --match 'v*' 2>$null
           $changes = if ($before) { git log "$before..HEAD" --no-merges --pretty='- %s' } else { '- 첫 배포' }
-          $notes = "아래 ``$($setup.Name)``을 받아 실행하면 설치됩니다. 이미 설치했다면 앱이 스스로 업데이트합니다.`n`n### 바뀐 점`n$($changes -join "`n")"
+          $notes = "아래 ``$($setup.Name)``을 받아 실행하면 기본 설정을 고르고 설치할 수 있습니다. 이미 설치했다면 앱이 스스로 업데이트합니다. ``$($update.Name)``은 앱이 업데이트할 때 쓰는 파일이라 받지 않아도 됩니다.`n`n### 바뀐 점`n$($changes -join "`n")"
           Set-Content notes.md $notes -Encoding utf8NoBOM
           @{
             version = $version
             pub_date = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
             platforms = @{ 'windows-x86_64' = @{
-              signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
-              url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$($setup.Name)"
+              signature = (Get-Content "$($update.FullName).sig" -Raw).Trim()
+              url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$tag/$($update.Name)"
             } }
           } | ConvertTo-Json -Depth 5 | Set-Content latest.json -Encoding utf8NoBOM
-          gh release create $tag $setup.FullName latest.json --target $env:GITHUB_SHA --title "RenewDesk $version" --notes-file notes.md
+          gh release create $tag $setup.FullName $update.FullName latest.json --target $env:GITHUB_SHA --title "RenewDesk $version" --notes-file notes.md
           exit $LASTEXITCODE
