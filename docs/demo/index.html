@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>RenewDesk</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="demo.css">
+</head>
+<body><div class="caps" aria-hidden="true"><i class="coral"></i><i class="cobalt"></i><i class="lemon"></i></div>
+<div id="bar">
+  <div class="side left"></div>
+  <button class="pill hit" id="weather" title="날씨"></button>
+  <div class="pill hit" id="island" data-view="clock">
+    <button class="view on" id="clock" title="검색 (Alt+Space)"><span class="date"></span><b class="time num"></b><span class="hint"></span></button>
+    <button class="view" id="timer"><span id="timer-icon"></span><b id="timer-name"></b><b id="timer-left" class="num"></b></button>
+    <button class="view" id="buds" title="닫기"><canvas width="336" height="272"></canvas>
+      <span id="buds-text"></span></button>
+    <div class="view" id="search" role="search">
+      <div id="search-head"><span id="search-icon"></span><input id="query" type="text" placeholder="앱, 파일, 계산, 환율, 날씨… (? 로 기능 보기)" aria-label="검색" autocomplete="off" spellcheck="false">
+        <button id="voice" title="음성 입력"></button><button id="search-close"><kbd>Esc</kbd></button></div>
+      <div id="results" class="results" role="listbox"></div>
+      <div id="search-foot"><kbd>↑↓</kbd>이동 <kbd>↵</kbd>선택 <kbd>?</kbd>기능 보기</div>
+    </div>
+  </div>
+  <div class="pill hit" id="apps"></div>
+  <div class="side right"></div>
+  <button class="pill hit" id="status" title="퀵패널" aria-expanded="false"></button>
+</div>
+<div class="pill hit" id="call" role="group" aria-label="통화" hidden></div>
+<section id="panel" class="card hit" aria-label="퀵패널" hidden><div id="panel-body"></div></section>
+<section id="switcher" class="card hit" aria-label="창 전환" hidden>
+  <div id="switch-list"><div id="switch-frame"></div><p id="switch-empty" class="sub" hidden>맞는 창이 없습니다.</p></div>
+  <div id="switch-foot"><span id="switch-icon"></span><span id="switch-query"></span>
+    <span class="keys"><kbd>Tab</kbd>다음 <kbd>1</kbd>–<kbd>9</kbd>바로 가기 <kbd>Del</kbd>닫기 <kbd>Esc</kbd>취소</span></div>
+</section>
+<section id="preview" class="card hit pop" aria-label="창 미리보기" hidden></section>
+<section id="editor" class="card hit" role="dialog" aria-label="위젯 편집" hidden></section>
+<section id="ai" class="card hit pop" aria-label="AI 사용 한도" hidden></section>
+<section id="sky" class="card hit pop" aria-label="날씨" hidden></section>
+<section id="zone" class="card hit pop" aria-label="세계 시각" hidden></section>
+<section id="city" class="card hit pop" role="dialog" aria-label="도시 고르기" hidden>
+  <div class="start-find"><i></i><input type="text" spellcheck="false" autocomplete="off" maxlength="60" aria-label="도시 검색"></div>
+  <div class="results" role="listbox"></div>
+  <div class="city-globe"><canvas></canvas><span class="city-pin"><i></i></span></div>
+  <div class="city-now"><span><b class="city-name"></b><span class="sub city-sub"></span></span><b class="city-time num"></b></div>
+</section>
+<section id="call-card" class="card hit pop" aria-label="통화 정보" hidden></section>
+<section id="media" class="card hit pop" aria-label="음악 재생" hidden></section>
+<section id="gh-activity" class="card hit pop" aria-label="GitHub 기여" hidden></section>
+<section id="gh-pulls" class="card hit pop" aria-label="GitHub PR과 저장소" hidden></section>
+<section id="start" class="card hit" aria-label="시작 화면" hidden>
+  <label class="start-find"><input type="text" placeholder="앱, 파일, 계산, 환율, 날씨… (? 로 기능 보기)" aria-label="앱 검색" autocomplete="off" spellcheck="false"></label>
+  <div class="start-body"></div>
+  <div class="start-foot"></div>
+</section>
+<section id="toasts" aria-label="새 알림" aria-live="polite"></section>
+<div id="menu" class="card hit" role="menu" hidden></div>
+<div id="cursor"><svg viewBox="0 0 26 26"><path d="M4 3v18l5-4.600 3.200 7 3.400-1.500-3.200-6.900H19z" fill="#fff" stroke="#111" stroke-width="1.400" stroke-linejoin="round"/></svg></div><script src="data.js"></script><script src="demo.js"></script><script src="app.js"></script>
+</body>
+</html>

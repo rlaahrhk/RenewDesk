@@ -31,6 +31,8 @@ src-tauri/src/
 └─ settings.rs   # 설정 파일, 자동 실행
 src-tauri/windows/hooks.nsh   # 설치·제거 전후 처리(NSIS)
 .github/workflows/release.yml # 시험 → 설치 파일 → GitHub Releases
+docs/                         # 소개 홈페이지(GitHub Pages), 화면 사진은 images/
+└─ demo/       # 첫 화면에서 도는 데모. ui/를 바꾸면 build.ps1로 다시 묶기(예시 자료 data.js, 시나리오 demo.js)
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
