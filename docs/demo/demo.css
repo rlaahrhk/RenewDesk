@@ -13,6 +13,10 @@ html, body { pointer-events: none; }
 @media (max-width: 1450px) { .caps i { scale: .6; } .caps .cobalt { right: -420px; bottom: 0; } .caps .coral { left: -340px; } }
 /* 소개 글을 가리지 않도록 시작 화면을 낮춘다. */
 #start { height: 460px; }
+#sky { max-height: 460px; }
+/* 창이 하나인 앱에서 여럿인 앱으로 옮길 때, 폭이 늘어나는 동안 카드가 두 줄로 접히지 않게 한다. */
+#preview { flex-wrap: nowrap; }
+.peek { flex: none; }
 /* 휴대폰에서는 검색창이 펼쳐질 자리를 남긴다. */
 #island { flex-shrink: 0; }
 @media (max-width: 1000px) { #weather, .app:nth-child(n + 5) { display: none; } }
