@@ -17,7 +17,7 @@ function card(id) {
   e.className = 'wcard';
   e.dataset.widget = id;
   e.innerHTML = `${icons[ICONS[id]]}<span>${nameOf(id)}</span><button></button>`;
-  if (empty(id)) { e.classList.add('empty'); e.title = '표시할 자료가 없어 지금은 바에 보이지 않습니다.'; }
+  if (empty(id)) { e.classList.add('empty'); e.title = `표시할 자료가 없어 지금은 바에 보이지 않습니다.${['github', 'pulls', 'ai'].includes(id) ? ' 설정 → 위젯에서 연결 상태를 확인해 주세요.' : ''}`; }
   return e;
 }
 

@@ -89,6 +89,14 @@ pub fn get() -> Settings {
         .clone()
 }
 
+/// 바에 놓은 위젯인지. 배치를 바꾼 적이 없으면 기본 배치로 보고 true.
+pub fn uses_widget(id: &str) -> bool {
+    match get().ui.get("widget_layout") {
+        Some(layout) if layout.is_object() => ["left", "right"].iter().any(|side| layout[*side].as_array().is_some_and(|list| list.iter().any(|w| w == id))),
+        _ => true,
+    }
+}
+
 pub fn set(value: Settings) -> Result<(), String> {
     let json = serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?;
     fs::write(dir().join("settings.json"), json).map_err(|e| e.to_string())?;

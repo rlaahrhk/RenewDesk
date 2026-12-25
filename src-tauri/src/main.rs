@@ -5,6 +5,7 @@ mod avatar;
 mod bluetooth;
 mod buds;
 mod call;
+mod cli;
 mod controls;
 mod files;
 mod glass;
@@ -285,6 +286,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
+        "github-connect" => widgets::connect_github(app)?,
         _ if name.starts_with("media-") => media::control(&name[6..])?,
         "call-mic" => controls::click(controls::Button::Mic)?,
         "call-deaf" => controls::click(controls::Button::Deaf)?,

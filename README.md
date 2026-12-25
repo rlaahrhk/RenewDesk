@@ -46,7 +46,7 @@ Windows 11 64비트가 필요합니다. WebView2가 없으면 설치하면서 �
 | Open-Meteo | 날씨 지역과 세계 시각 도시의 좌표, 지역 검색어 |
 | Photon(OpenStreetMap) | 지역 검색어 |
 | open.er-api.com | 환율 요청 |
-| GitHub | 새 버전 확인. GitHub 위젯은 GitHub CLI(`gh`)에 로그인했을 때만 사용 |
+| GitHub | 새 버전 확인. GitHub 위젯은 GitHub CLI(`gh`)의 로그인을 빌려 사용(설정 → 위젯에서 연결) |
 
 ## 개발
 

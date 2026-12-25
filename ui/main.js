@@ -275,7 +275,7 @@ function mainView() {
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, links: widgets.links(), update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -471,7 +471,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 /* ---------- 동작 ---------- */
-const CLOSES = /^(open-|snip|lock|peek|quit)/;
+const CLOSES = /^(open-|github-connect$|snip|lock|peek|quit)/;
 async function act(name) {
   notice = '';
   if (name === 'clear-notices') { notices.clear(); return; }
@@ -652,7 +652,7 @@ await Promise.all([
   on('start', () => { motion.bounce($('#apps [data-act=start]')?.firstElementChild); start.toggle(); }),
   on('timer', (e) => island.setTimer(e.payload)),
   on('usage', (e) => { if (widgets.setUsage(e.payload)) syncHits(); }),
-  on('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); }),
+  on('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); if (open && !dragging && view === 'widgets') drawPanel(); }),
   on('buds', (e) => {
     buds = e.payload.device;
     if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card) island.showBuds(buds);

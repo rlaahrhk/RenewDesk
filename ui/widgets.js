@@ -84,4 +84,6 @@ export function draw(next = settings) {
 
 export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
 export function setData(d) { data = d; github.receive(d.github); return draw(); }
+/** 설정 화면에 보일 연결 상태. */
+export const links = () => data;
 export function setMedia(m) { media.receive(m); return draw(); }

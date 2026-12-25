@@ -1,17 +1,21 @@
 //! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여·PR·저장소.
-use crate::settings;
+use crate::{cli, settings};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{fs, process::Command};
+use std::fs;
 use tauri::{AppHandle, Emitter};
+use windows::core::HSTRING;
 use windows::Win32::Foundation::FILETIME;
+use windows::Win32::Storage::FileSystem::GetShortPathNameW;
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-use windows::Win32::System::Threading::{GetSystemTimes, CREATE_NO_WINDOW};
+use windows::Win32::System::Threading::{GetSystemTimes, CREATE_NEW_CONSOLE};
 
 #[derive(Clone, Serialize, PartialEq, Debug)]
 pub struct Limit {
@@ -27,6 +31,8 @@ pub struct Ai {
     plan: Option<String>,
     /// 기간이 짧은 한도부터
     limits: Vec<Limit>,
+    /// 이 컴퓨터에서 프로그램을 찾지 못했다.
+    missing: bool,
 }
 
 #[derive(Clone, Serialize, PartialEq, Default)]
@@ -34,6 +40,8 @@ pub struct Widgets {
     claude: Ai,
     codex: Ai,
     github: Option<Github>,
+    /// "missing"(GitHub CLI 없음), "login"(로그인 필요), "failed"(응답 없음), "ok", 아직 모르면 빈 글자
+    github_state: &'static str,
 }
 
 static CURRENT: Mutex<Option<Widgets>> = Mutex::new(None);
@@ -46,8 +54,20 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
-fn home(path: &str) -> PathBuf {
-    PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(path)
+/// 설정 폴더. 두 프로그램 모두 환경 변수로 옮길 수 있다.
+fn data_folder(variable: &str, usual: &str) -> PathBuf {
+    let moved = std::env::var_os(variable).filter(|v| !v.is_empty()).map(PathBuf::from);
+    moved.unwrap_or_else(|| PathBuf::from(std::env::var_os("USERPROFILE").unwrap_or_default()).join(usual))
+}
+fn claude_folder() -> PathBuf {
+    data_folder("CLAUDE_CONFIG_DIR", ".claude")
+}
+fn codex_folder() -> PathBuf {
+    data_folder("CODEX_HOME", ".codex")
+}
+fn modified(path: &Path) -> u64 {
+    let time = fs::metadata(path).and_then(|m| m.modified()).ok();
+    time.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
 }
 
 /* ---------- 메모리·CPU ---------- */
@@ -102,13 +122,13 @@ fn codex_limits(found: &Value, now: u64) -> Ai {
     };
     let mut limits: Vec<Limit> = [one("primary", 300), one("secondary", 10080)].into_iter().flatten().collect();
     limits.sort_by_key(|l| l.minutes);
-    Ai { plan: found.get("plan_type").and_then(Value::as_str).map(str::to_string), limits }
+    Ai { plan: found.get("plan_type").and_then(Value::as_str).map(str::to_string), limits, missing: false }
 }
 
-/// 최근 Codex 세션 기록에서 마지막 사용률을 찾는다. 대화 내용은 쓰지 않는다.
-fn codex(now: u64) -> Ai {
+/// 최근 Codex 세션 기록에서 마지막 사용률과 적힌 때를 찾는다. 대화 내용은 쓰지 않는다.
+fn codex_record(now: u64) -> (u64, Ai) {
     let mut files = Vec::new();
-    let mut folders = vec![home(r".codex\sessions")];
+    let mut folders = vec![codex_folder().join("sessions")];
     while let Some(dir) = folders.pop() {
         for e in fs::read_dir(dir).into_iter().flatten().flatten() {
             let Ok(meta) = e.metadata() else { continue };
@@ -120,8 +140,8 @@ fn codex(now: u64) -> Ai {
         }
     }
     files.sort();
-    let found = files.iter().rev().take(5).find_map(|(_, p)| last_rate_limits(&read_tail(p, 1 << 20)?));
-    found.map(|f| codex_limits(&f, now)).unwrap_or_default()
+    let found = files.iter().rev().take(5).find_map(|(_, p)| Some((modified(p), last_rate_limits(&read_tail(p, 1 << 20)?)?)));
+    found.map(|(at, f)| (at, codex_limits(&f, now))).unwrap_or_default()
 }
 
 fn claude_file() -> PathBuf {
@@ -145,19 +165,160 @@ fn clau_limit(saved: &Value, kind: &str, minutes: u64, now: u64) -> Option<Limit
     (found.resets_at > now).then_some(found)
 }
 
-/// Clau 기록을 먼저 쓰고, 없으면 상태 표시줄에서 받은 값을 쓴다.
-fn claude(now: u64) -> Ai {
+/// Clau 기록을 먼저 쓰고, 없으면 상태 표시줄에서 받은 값을 쓴다. 적힌 때도 함께 돌려준다.
+fn claude_record(now: u64) -> (u64, Ai) {
     const KINDS: [(&str, u64); 2] = [("five_hour", 300), ("seven_day", 10080)];
-    let clau = fs::read_to_string(home(r".claude\clau\usage.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
+    let path = claude_folder().join(r"clau\usage.json");
+    let clau = fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
     if let Some(v) = clau {
         let limits: Vec<Limit> = KINDS.iter().filter_map(|(kind, minutes)| clau_limit(&v, kind, *minutes, now)).collect();
         if !limits.is_empty() {
-            return Ai { plan: None, limits };
+            return (modified(&path), Ai { limits, ..Default::default() });
         }
     }
     let saved = fs::read_to_string(claude_file()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok());
     let limits = KINDS.iter().filter_map(|(kind, minutes)| limit(saved.as_ref()?.get(kind)?, "used_percentage", *minutes, now)).collect();
-    Ai { plan: None, limits }
+    (modified(&claude_file()), Ai { limits, ..Default::default() })
+}
+
+/* 프로그램에 직접 묻기. 로그인 정보는 그 프로그램이 다루고, 여기서는 답에 적힌 사용률만 읽는다. */
+
+/// "Dec 25, 11:40am (UTC)"처럼 해가 없는 시각. 지금과 가장 가까운 앞날로 본다.
+fn reset_time(s: &str, now: u64) -> Option<u64> {
+    let (when, zone) = s.trim().split_once(" (")?;
+    if !zone.starts_with("UTC") {
+        return None;
+    }
+    let (date, clock) = when.rsplit_once(", ")?;
+    let mut date = date.split([' ', ',']).filter(|p| !p.is_empty());
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let name = date.next()?;
+    let month = MONTHS.iter().position(|m| name.starts_with(m))? + 1;
+    let day: u32 = date.next()?.parse().ok()?;
+    let (clock, late) = clock.strip_suffix("am").map(|c| (c, 0)).or_else(|| clock.strip_suffix("pm").map(|c| (c, 12)))?;
+    let (h, m) = clock.split_once(':').unwrap_or((clock, "0"));
+    let (h, m) = (h.parse::<u32>().ok()? % 12 + late, m.parse::<u32>().ok()?);
+    let this_year = 1970 + now / 31_556_952;
+    (this_year - 1..=this_year + 1).filter_map(|y| utc_seconds(&format!("{y}-{month}-{day}T{h}:{m}:0Z"))).find(|t| *t + 86_400 > now)
+}
+
+/// Claude Code `/usage`의 글에서 두 한도를 읽는다. 모르는 모양이면 짐작하지 않고 뺀다.
+fn usage_text(text: &str, now: u64) -> Vec<Limit> {
+    let one = |title: &str, minutes: u64| {
+        let line = text.lines().find_map(|l| l.trim().strip_prefix(title)?.strip_prefix(':'))?;
+        let percent = line.split_once("% used")?.0.trim().parse().ok()?;
+        let resets_at = reset_time(line.split_once("resets ")?.1, now)?;
+        (resets_at > now).then_some(Limit { percent, minutes, resets_at })
+    };
+    [one("Current session", 300), one("Current week (all models)", 10080)].into_iter().flatten().collect()
+}
+
+/// 모델을 부르지 않는 `/usage`만 실행한다. 이 명령을 모르는 옛 버전이 질문으로 받아들여도 돈이 들지 않게 막아 둔다.
+fn ask_claude(now: u64) -> Option<Ai> {
+    static SPENT: AtomicBool = AtomicBool::new(false);
+    if SPENT.load(SeqCst) {
+        return None;
+    }
+    let mut c = cli::command(&cli::find("claude")?);
+    c.args(["-p", "/usage", "--output-format", "json", "--model", "haiku", "--max-budget-usd", "0.01", "--no-session-persistence"]);
+    // 사용자의 훅과 MCP 서버가 5분마다 실행되지 않게 설정을 읽지 않는다.
+    c.args(["--strict-mcp-config", "--setting-sources", "", "--tools", ""]);
+    c.env("TZ", "UTC").env("DISABLE_AUTOUPDATER", "1");
+    let reply: Value = serde_json::from_str(&answer(c, "", |line| line.starts_with('{'))?).ok()?;
+    if reply.get("total_cost_usd").and_then(Value::as_f64).unwrap_or(0.0) > 0.0 {
+        SPENT.store(true, SeqCst);
+        return None;
+    }
+    let limits = usage_text(reply.get("result")?.as_str()?, now);
+    (!limits.is_empty()).then(|| Ai { limits, ..Default::default() })
+}
+
+/// Codex가 편집기 확장에 쓰는 창구로 묻는다. 이름만 세션 기록과 다르다.
+fn codex_reply(reply: &Value, now: u64) -> Option<Ai> {
+    let r = reply.pointer("/result/rateLimits")?;
+    let one = |name: &str| r.get(name).filter(|v| v.is_object()).map(|v| json!({ "used_percent": v.get("usedPercent"), "window_minutes": v.get("windowDurationMins"), "resets_at": v.get("resetsAt") }));
+    let found = codex_limits(&json!({ "primary": one("primary"), "secondary": one("secondary"), "plan_type": r.get("planType") }), now);
+    (!found.limits.is_empty()).then_some(found)
+}
+fn ask_codex(now: u64) -> Option<Ai> {
+    let mut c = cli::command(&cli::find("codex")?);
+    c.arg("app-server");
+    let hello = json!({ "id": 1, "method": "initialize", "params": { "clientInfo": { "name": "renewdesk", "title": "RenewDesk", "version": env!("CARGO_PKG_VERSION") } } });
+    let input = format!("{hello}\n{}\n{}\n", json!({ "method": "initialized" }), json!({ "id": 2, "method": "account/rateLimits/read" }));
+    let line = answer(c, &input, |line| serde_json::from_str::<Value>(line).is_ok_and(|v| v.get("id") == Some(&json!(2))))?;
+    codex_reply(&serde_json::from_str(&line).ok()?, now)
+}
+
+/// 실행해 `input`을 넣고 `wanted`에 맞는 첫 줄을 받는다. 30초 안에 답하지 않으면 그만둔다.
+fn answer(mut c: Command, input: &str, wanted: impl Fn(&str) -> bool + Send + 'static) -> Option<String> {
+    let mut child = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let stdout = child.stdout.take()?;
+    let _ = stdin.write_all(input.as_bytes());
+    // 묻지 않을 때는 바로 닫아 더 기다리지 않게 하고, 물었으면 답이 올 때까지 열어 둔다.
+    let stdin = (!input.is_empty()).then_some(stdin);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(BufReader::new(stdout).lines().map_while(Result::ok).find(|l| wanted(l)));
+    });
+    let line = rx.recv_timeout(Duration::from_secs(30)).ok().flatten();
+    drop(stdin);
+    // 답을 받은 뒤 스스로 끝날 시간을 준다.
+    for _ in 0..30 {
+        if line.is_none() || matches!(child.try_wait(), Ok(Some(_))) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    line
+}
+
+/// 한 서비스의 사용률. 이 컴퓨터에 적힌 기록이 5분 넘게 묵었거나 없으면 프로그램에 묻고, 더 새것을 보여 준다.
+struct Source {
+    name: &'static str,
+    record: fn(u64) -> (u64, Ai),
+    ask: fn(u64) -> Option<Ai>,
+    asked: Mutex<Asked>,
+}
+#[derive(Default)]
+struct Asked {
+    /// 이때까지는 다시 묻지 않는다.
+    wait: u64,
+    at: u64,
+    found: Ai,
+    missing: bool,
+}
+static CLAUDE: Source = Source::new("claude", claude_record, ask_claude);
+static CODEX: Source = Source::new("codex", codex_record, ask_codex);
+
+impl Source {
+    const fn new(name: &'static str, record: fn(u64) -> (u64, Ai), ask: fn(u64) -> Option<Ai>) -> Self {
+        let found = Ai { plan: None, limits: Vec::new(), missing: false };
+        Source { name, record, ask, asked: Mutex::new(Asked { wait: 0, at: 0, found, missing: false }) }
+    }
+    fn read(&self, now: u64, may_ask: bool) -> Ai {
+        let (at, record) = (self.record)(now);
+        let mut asked = self.asked.lock().unwrap();
+        if may_ask && now >= asked.wait && (record.limits.is_empty() || at + 300 < now) {
+            let found = (self.ask)(now);
+            asked.missing = found.is_none() && cli::find(self.name).is_none();
+            // 설치나 로그인이 안 된 컴퓨터에서 자꾸 실행하지 않는다.
+            asked.wait = now + if found.is_some() { 300 } else { 900 };
+            if let Some(found) = found {
+                (asked.at, asked.found) = (now, found);
+            }
+        }
+        let mut best = newer(record, at, &asked, now);
+        best.missing = best.limits.is_empty() && asked.missing;
+        best
+    }
+}
+fn newer(record: Ai, at: u64, asked: &Asked, now: u64) -> Ai {
+    let mut live = asked.found.clone();
+    live.limits.retain(|l| l.resets_at > now);
+    if live.limits.is_empty() || (!record.limits.is_empty() && at > asked.at) { record } else { live }
 }
 
 /// Claude Code가 상태 표시줄 명령으로 부를 때 실행된다. 사용률만 저장하고 나머지는 버린다.
@@ -177,13 +338,31 @@ const STATUS_ARG: &str = "--claude-status";
 /// 받은 내용을 그대로 내보내, 원래 쓰던 상태 표시줄 명령으로 이어 준다.
 const PASS_ARG: &str = "--claude-status-pass";
 
+/// 따옴표 없이 적어도 되는 경로인지.
+fn is_plain(path: &str) -> bool {
+    path.chars().all(|c| c.is_alphanumeric() || r"\/:._-~".contains(c))
+}
+/// 빈칸 같은 글자가 있으면 Windows의 짧은 이름(8.3)으로 바꾼다.
+fn plain_path(exe: &Path) -> String {
+    let long = exe.to_string_lossy().into_owned();
+    if is_plain(&long) {
+        return long;
+    }
+    let mut buf = [0u16; 1024];
+    let n = unsafe { GetShortPathNameW(&HSTRING::from(long.as_str()), Some(&mut buf)) } as usize;
+    let short = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
+    if n > 0 && is_plain(&short) { short } else { long }
+}
+
 /// Claude Code 설정에서 상태 표시줄 명령만 고친다. 이미 있던 명령은 우리 것 뒤에 이어 붙이고, 끄면 원래대로 되돌린다.
 fn edit_claude_settings(config: &mut Value, on: bool, exe: &str) -> Result<(), String> {
     let map = config.as_object_mut().ok_or("Claude Code 설정 파일의 형식을 알 수 없습니다.")?;
     let exe = exe.replace('\\', "/");
+    // Git Bash가 없는 PC에서는 PowerShell이 이 명령을 실행하는데, 따옴표로 시작하면 실행하지 않고 글자로 읽는다.
+    let exe = if is_plain(&exe) { exe } else { format!("\"{exe}\"") };
     let Some(line) = map.get_mut("statusLine") else {
         if on {
-            let command = format!("\"{exe}\" {STATUS_ARG}");
+            let command = format!("{exe} {STATUS_ARG}");
             map.insert("statusLine".into(), json!({ "type": "command", "command": command }));
         }
         return Ok(());
@@ -201,7 +380,7 @@ fn edit_claude_settings(config: &mut Value, on: bool, exe: &str) -> Result<(), S
                 map.shift_remove("statusLine");
             }
         }
-        Some(c) if on => line["command"] = format!("\"{exe}\"{joint}{c}").into(),
+        Some(c) if on => line["command"] = format!("{exe}{joint}{c}").into(),
         None if on => return Err("지금 쓰는 상태 표시줄의 형식을 알 수 없어 바꾸지 않았습니다.".into()),
         _ => {}
     }
@@ -209,7 +388,7 @@ fn edit_claude_settings(config: &mut Value, on: bool, exe: &str) -> Result<(), S
 }
 
 fn read_claude_settings() -> Result<Value, String> {
-    match fs::read_to_string(home(r".claude\settings.json")) {
+    match fs::read_to_string(claude_folder().join("settings.json")) {
         Ok(text) => serde_json::from_str(text.trim_start_matches('\u{feff}'))
             .map_err(|e| format!("Claude Code 설정 파일을 읽지 못해 바꾸지 않았습니다: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
@@ -222,10 +401,10 @@ pub fn claude_linked() -> bool {
 }
 
 pub fn link_claude(on: bool) -> Result<(), String> {
-    let path = home(r".claude\settings.json");
+    let path = claude_folder().join("settings.json");
     let mut config = read_claude_settings()?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    edit_claude_settings(&mut config, on, &exe.to_string_lossy())?;
+    edit_claude_settings(&mut config, on, &plain_path(&exe))?;
     if path.exists() {
         fs::copy(&path, settings::dir().join("claude-settings.backup.json")).map_err(|e| e.to_string())?;
     } else if let Some(dir) = path.parent() {
@@ -242,8 +421,8 @@ pub fn link_claude(on: bool) -> Result<(), String> {
 /// 프로그램을 지울 때 부른다. 다른 폴더의 RenewDesk가 연결한 것은 건드리지 않는다.
 pub fn forget_claude() {
     let Ok(exe) = std::env::current_exe() else { return };
-    let exe = exe.to_string_lossy().replace('\\', "/");
-    let ours = read_claude_settings().is_ok_and(|c| c.pointer("/statusLine/command").and_then(Value::as_str).is_some_and(|s| s.contains(&exe)));
+    let names = [exe.to_string_lossy().into_owned(), plain_path(&exe)].map(|p| p.replace('\\', "/"));
+    let ours = read_claude_settings().is_ok_and(|c| c.pointer("/statusLine/command").and_then(Value::as_str).is_some_and(|s| names.iter().any(|n| s.contains(n))));
     if ours {
         let _ = link_claude(false);
     }
@@ -387,10 +566,44 @@ fn read_github(reply: &Value, at: u64) -> Option<Github> {
     })
 }
 
-/// GitHub CLI의 로그인을 빌려 묻는다. CLI가 없거나 로그인하지 않았으면 None.
-fn github() -> Option<Github> {
-    let out = Command::new("gh").args(["api", "graphql", "-f", GITHUB_QUERY]).creation_flags(CREATE_NO_WINDOW.0).output().ok()?;
-    read_github(&serde_json::from_slice(&out.stdout).ok()?, now())
+/// GitHub CLI의 로그인을 빌려 묻는다. 실패하면 `github_state`에 넣을 까닭을 돌려준다.
+fn github() -> Result<Github, &'static str> {
+    let gh = cli::find("gh").ok_or("missing")?;
+    // 로그인을 새로 고치는 중에 끊으면 로그인이 풀릴 수 있어, 오래 걸려도 끝내지 않고 기다린다.
+    let out = cli::command(&gh).args(["api", "graphql", "--hostname", "github.com", "-f", GITHUB_QUERY]).stdin(Stdio::null()).output().map_err(|_| "failed")?;
+    let reply = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    read_github(&reply, now()).ok_or(if needs_login(out.status.code(), &reply) { "login" } else { "failed" })
+}
+/// gh는 로그인하지 않았으면 4로 끝나고, 만료된 로그인은 GitHub이 거절한다.
+fn needs_login(code: Option<i32>, reply: &Value) -> bool {
+    code == Some(4) || text(reply, "/message") == "Bad credentials"
+}
+
+/// GitHub CLI가 없으면 winget으로 설치하고, 이어서 브라우저 로그인을 연다. 둘 다 사용자가 보는 창에서 진행한다.
+pub fn connect_github(app: AppHandle) -> Result<(), String> {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let winget = cli::find("winget");
+    if cli::find("gh").is_none() && winget.is_none() {
+        crate::apps::open_url("https://cli.github.com");
+        return Err("열린 페이지에서 GitHub CLI를 설치한 뒤 다시 눌러 주세요.".into());
+    }
+    if BUSY.swap(true, SeqCst) {
+        return Err("이미 연결하는 중입니다. 열려 있는 창을 확인해 주세요.".into());
+    }
+    std::thread::spawn(move || {
+        let show = |program: &Path, args: &[&str]| {
+            let _ = cli::command(program).args(args).creation_flags(CREATE_NEW_CONSOLE.0).status();
+        };
+        if let (None, Some(winget)) = (cli::find("gh"), winget) {
+            show(&winget, &["install", "--id", "GitHub.cli", "--exact", "--source", "winget"]);
+        }
+        if let Some(gh) = cli::find("gh") {
+            show(&gh, &["auth", "login", "--hostname", "github.com", "--git-protocol", "https", "--web", "--clipboard"]);
+        }
+        BUSY.store(false, SeqCst);
+        refresh_github(&app, 0);
+    });
+    Ok(())
 }
 
 /// 마지막으로 물은 지 `after`초가 지났을 때만 다시 묻는다.
@@ -404,9 +617,12 @@ pub fn refresh_github(app: &AppHandle, after: u64) {
         *asked = Some(Instant::now());
     }
     // 잠깐 끊긴 경우에는 마지막 값을 유지한다.
-    if let Some(found) = github() {
-        update(app, |w| w.github = Some(found));
-    }
+    let found = github();
+    update(app, |w| match found {
+        Ok(g) => (w.github, w.github_state) = (Some(g), "ok"),
+        Err("failed") => w.github_state = "failed",
+        Err(state) => (w.github, w.github_state) = (None, state),
+    });
 }
 
 /* ---------- 감시 ---------- */
@@ -433,11 +649,19 @@ pub fn watch(app: AppHandle) {
             before = after;
         }
     });
+    let github = app.clone();
+    std::thread::spawn(move || loop {
+        refresh_github(&github, 300);
+        std::thread::sleep(Duration::from_secs(20));
+    });
     std::thread::spawn(move || {
         loop {
-            let (claude, codex) = (claude(now()), codex(now()));
-            update(&app, |w| (w.claude, w.codex) = (claude, codex));
-            refresh_github(&app, 300);
+            let ask = settings::uses_widget("ai");
+            // 한쪽이 늦어도 다른 쪽은 바로 보이게 따로 알린다.
+            let found = CLAUDE.read(now(), ask);
+            update(&app, |w| w.claude = found);
+            let found = CODEX.read(now(), ask);
+            update(&app, |w| w.codex = found);
             std::thread::sleep(Duration::from_secs(20));
         }
     });
@@ -481,7 +705,7 @@ mod tests {
     #[test]
     #[ignore = "이 컴퓨터의 실제 기록을 읽는다"]
     fn real_claude_usage() {
-        println!("{:?} {:?}", claude(now()), codex(now()));
+        println!("기록 {:?} {:?}\n물음 {:?} {:?}\n고름 {:?} {:?}", claude_record(now()), codex_record(now()), ask_claude(now()), ask_codex(now()), CLAUDE.read(now(), true), CODEX.read(now(), true));
     }
     #[test]
     fn claude_settings_keep_everything_else() {
@@ -501,7 +725,7 @@ mod tests {
         assert_eq!(c, original);
         for _ in 0..2 {
             edit_claude_settings(&mut c, true, r"C:\r.exe").unwrap();
-            assert_eq!(c["statusLine"]["command"], "\"C:/r.exe\" --claude-status-pass | C:/orca/line.cmd | cat");
+            assert_eq!(c["statusLine"]["command"], "C:/r.exe --claude-status-pass | C:/orca/line.cmd | cat");
         }
         edit_claude_settings(&mut c, false, "").unwrap();
         assert_eq!(c, original);
@@ -531,9 +755,63 @@ mod tests {
         assert_eq!(read_github(&json!({ "message": "Bad credentials" }), 0), None);
     }
     #[test]
+    fn github_login_is_told_apart_from_failures() {
+        assert!(needs_login(Some(4), &Value::Null));
+        assert!(needs_login(Some(1), &json!({ "message": "Bad credentials" })));
+        assert!(!needs_login(Some(1), &Value::Null), "인터넷이 끊긴 것은 로그인 문제가 아니다");
+    }
+    #[test]
+    fn claude_usage_text_is_read() {
+        let now = 1_798_183_800; // 2026-12-25 07:30 UTC
+        let said = "You are currently using your subscription\n\nCurrent session: 13% used · 46m of 5h · resets Dec 25, 11:40am (UTC)\nCurrent week (all models): 39% used · day 3 of 7 · resets Jan 1, 2am (UTC)\nCurrent week (Opus): 90% used · resets Jan 1, 2am (UTC)";
+        let at = |s| utc_seconds(s).unwrap();
+        assert_eq!(usage_text(said, now), [
+            Limit { percent: 13.0, minutes: 300, resets_at: at("2026-12-25T11:40:00Z") },
+            Limit { percent: 39.0, minutes: 10080, resets_at: at("2027-01-01T02:00:00Z") },
+        ]);
+        assert_eq!(reset_time("Dec 25, 12pm (UTC)", now), Some(at("2026-12-25T12:00:00Z")));
+        assert_eq!(reset_time("Dec 26, 12:05am (UTC)", now), Some(at("2026-12-26T00:05:00Z")));
+        assert_eq!(reset_time("Dec 25, 8:40pm (Asia/Seoul)", now), None, "다른 시간대로 답하면 짐작하지 않는다");
+        assert!(usage_text("Total cost: $0.00", now).is_empty());
+    }
+    #[test]
+    fn batch_programs_get_arguments_and_input() {
+        // npm은 claude와 codex를 .cmd로 설치한다.
+        let file = std::env::temp_dir().join(format!("renew desk {}.cmd", std::process::id()));
+        fs::write(&file, "@echo off\r\nset /p line=\r\necho skip\r\necho got %1 [%~2] %3 %line%\r\n").unwrap();
+        let mut c = cli::command(&file);
+        c.args(["/usage", "", "app-server"]);
+        assert_eq!(answer(c, "hello\n", |l| l.starts_with("got")).as_deref(), Some("got /usage [] app-server hello"));
+        fs::remove_file(&file).unwrap();
+    }
+    #[test]
+    fn codex_answer_matches_record() {
+        let reply = json!({ "id": 2, "result": { "rateLimits": { "primary": { "usedPercent": 5, "windowDurationMins": 300, "resetsAt": 500 }, "secondary": null, "planType": "plus" } } });
+        assert_eq!(codex_reply(&reply, 0), Some(Ai { plan: Some("plus".into()), limits: vec![Limit { percent: 5.0, minutes: 300, resets_at: 500 }], missing: false }));
+        assert_eq!(codex_reply(&json!({ "id": 2, "error": { "code": -32600 } }), 0), None);
+    }
+    #[test]
+    fn newest_usage_wins() {
+        let ai = |percent| Ai { limits: vec![Limit { percent, minutes: 300, resets_at: 1000 }], ..Default::default() };
+        let asked = Asked { at: 50, found: ai(2.0), ..Default::default() };
+        assert_eq!(newer(ai(1.0), 40, &asked, 60), ai(2.0));
+        assert_eq!(newer(ai(1.0), 55, &asked, 60), ai(1.0));
+        assert_eq!(newer(Ai::default(), 55, &asked, 60), ai(2.0));
+        assert_eq!(newer(Ai::default(), 0, &asked, 1000), Ai::default(), "초기화된 뒤에는 옛 값을 보이지 않는다");
+    }
+    #[test]
+    fn paths_with_spaces_avoid_quotes() {
+        assert!(is_plain(r"C:\Users\홍길동\r.exe") && !is_plain(r"C:\a b\r.exe") && !is_plain("C:/a&b/r.exe"));
+        let dir = std::env::temp_dir().join(format!("renew desk {}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        println!("{}", plain_path(&dir));
+        assert!(Path::new(&plain_path(&dir)).is_dir());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
     #[ignore = "GitHub CLI 로그인을 쓴다"]
     fn real_github() {
-        let g = github().expect("GitHub 응답 없음");
+        let g = github().unwrap();
         println!("날 {} 첫날 {} 합계 {} 저장소 {} 리뷰 {} 내 PR {}", g.days.len(), g.first, g.total, g.repos.len(), g.review.count, g.mine.count);
     }
 }

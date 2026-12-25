@@ -63,7 +63,7 @@ export const PAGES = {
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
-    ['연결', [sw('claude', 'Claude 사용률 연결', 'Clau 앱을 쓰면 켜지 않아도 됩니다. 켜면 Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
+    ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
     ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
@@ -121,6 +121,19 @@ export function updateRow(u) {
   return `<button class="row" data-act="update-check">${label('업데이트 확인', u.step === 'failed' ? u.error : u.step === 'latest' ? '최신 버전입니다.' : '')}</button>`;
 }
 
+/** GitHub 위젯은 GitHub CLI의 로그인을 빌린다. */
+function githubRow({ github, github_state: state }) {
+  const connect = (title, sub) => `<button class="row" data-act="github-connect">${label(title, sub)}${icons.chevron}</button>`;
+  if (state === 'missing') return connect('GitHub 연결', 'GitHub CLI를 설치하고 브라우저에서 로그인합니다.');
+  if (state === 'login') return connect('GitHub 로그인', '브라우저에서 로그인합니다. 코드는 자동으로 복사됩니다.');
+  return `<div class="row">${label('GitHub', state === 'failed' ? 'GitHub에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' : github ? `${esc(github.login)} 계정으로 연결됨` : '확인하는 중…')}</div>`;
+}
+/** 사용률은 설치된 프로그램에 물어서 받는다. */
+function aiRow(id, data) {
+  const [name, program] = { claude: ['Claude 사용률', 'Claude Code'], codex: ['Codex 사용률', 'Codex'] }[id], { limits = [], missing } = data[id] ?? {};
+  return `<div class="row">${label(name, limits.length ? '연결됨' : missing ? `이 PC에서 ${program}를 찾지 못했습니다.` : `받은 한도가 없습니다. ${program}에 구독 계정으로 로그인했는지 확인해 주세요.`)}</div>`;
+}
+
 function row(r, c, page) {
   const now = c.settings[r.key];
   switch (r.type) {
@@ -138,6 +151,8 @@ function row(r, c, page) {
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
+    case 'github': return githubRow(c.links);
+    case 'ai': return aiRow(r.id, c.links);
     case 'update': return updateRow(c.update);
     case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0)')}<span class="value">${c.version}</span></div>`;
   }
