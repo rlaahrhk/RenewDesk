@@ -95,12 +95,18 @@ fn choose(manager: &GlobalSystemMediaTransportControlsSessionManager, before: Op
     shown.filter(|s| playing(s)).cloned().or_else(|| manager.GetCurrentSession().ok().filter(playing)).or_else(|| all.iter().find(|s| playing(s)).cloned()).or_else(|| shown.cloned())
 }
 
-/// 앨범 사진은 곡이 바뀐 조금 뒤에 오기도 해서 처음 몇 번은 다시 읽는다.
+/// 앨범 사진은 곡이 바뀌고 한참 뒤에 오거나 앞 곡의 것이 잠시 남아 있기도 한다.
+/// 그래서 처음 30초는 1초마다 다시 읽고, 그 뒤에도 사진이 없으면 올 때까지 읽는다.
 #[derive(Default)]
 struct Art {
     song: [String; 4],
     tries: u32,
     data: Option<String>,
+}
+impl Art {
+    fn unsure(&self) -> bool {
+        self.tries < 30 || self.data.is_none()
+    }
 }
 
 fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<Media> {
@@ -110,8 +116,8 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
     if art.song != song {
         *art = Art { song, ..Default::default() };
     }
-    if art.tries < 4 {
-        art.tries += 1;
+    if art.unsure() {
+        art.tries = art.tries.saturating_add(1);
         if let Some(data) = about.Thumbnail().ok().and_then(|t| read_art(&t).ok().flatten()) {
             art.data = Some(data);
         }
@@ -276,6 +282,12 @@ mod tests {
         assert!(!m.same(&Media { playing: false, ..m.clone() }));
         let paused = Media { playing: false, ..m };
         assert!(paused.same(&Media { at: 90_000, ..paused.clone() }));
+    }
+    #[test]
+    fn late_covers_are_still_read() {
+        assert!(Art { tries: 500, ..Default::default() }.unsure());
+        assert!(Art { tries: 5, data: Some("앞 곡의 사진".into()), ..Default::default() }.unsure());
+        assert!(!Art { tries: 30, data: Some(String::new()), ..Default::default() }.unsure());
     }
     #[test]
     fn beat_moves_even_when_music_is_loud() {
