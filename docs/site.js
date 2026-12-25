@@ -11,3 +11,9 @@ new ResizeObserver(() => {
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; tell(); }).observe(hero);
 addEventListener('message', (e) => { if (e.source === demo.contentWindow && e.data === 'demo-ready') { button.hidden = false; tell(); } });
 button.addEventListener('click', () => { paused = !paused; button.textContent = paused ? '데모 재생' : '데모 멈춤'; tell(); });
+
+// 다운로드 단추를 최신 버전의 설치 파일로 바로 잇는다. 확인하지 못하면 원래 링크인 다운로드 페이지가 열린다.
+fetch('https://api.github.com/repos/rlaahrhk/RenewDesk/releases/latest').then((r) => r.json()).then(({ assets }) => {
+  const file = assets.find((a) => a.name.endsWith('-setup.exe'));
+  if (file) for (const a of document.querySelectorAll('a.button[href$="/releases/latest"]')) a.href = file.browser_download_url;
+}).catch(() => {});
