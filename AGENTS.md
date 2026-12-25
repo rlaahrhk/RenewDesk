@@ -26,14 +26,20 @@ src-tauri/src/
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
 ├─ update.rs     # 새 버전 확인·설치, 설치 프로그램이 부르는 종료·정리
+├─ accent.rs    # Windows 강조색(설치 창과 함께 사용)
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
 └─ settings.rs   # 설정 파일, 자동 실행
 src-tauri/windows/hooks.nsh   # 설치·제거 전후 처리(NSIS)
-.github/workflows/release.yml # 시험 → 설치 파일 → GitHub Releases
+installer/                    # 설치 창(별도 실행 파일, 화면은 ui/setup.*)
+├─ build.rs                   # 앱 버전 읽기, NSIS 설치 파일 넣기
+└─ src/                       # main.rs 창과 명령, install.rs 설치·설정 저장
+.github/workflows/release.yml # 시험 → 설치 파일 → 설치 창 → GitHub Releases
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
+├─ defaults.js   # 화면 설정 기본값, 위젯 목록, 강조색 계산(설치 창과 함께 사용)
+├─ setup.*       # 설치 창: 단계별 설정과 바 미리보기
 ├─ island.js     # 가운데 알약: 시계·검색·타이머·이어버드
 ├─ start.js      # 자체 시작 화면: 고정 앱, 모든 앱, 검색
 ├─ tools.js      # 검색에서 바로 답하는 기능과 빠른 명령(추가는 여기)
@@ -80,6 +86,7 @@ ui/
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
+- 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
 - Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs → 설치 → 재실행
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·알림 배너·화면 색 복구
 
@@ -96,6 +103,8 @@ ui/
 
 ### Decisions & Constraints
 - 버전은 `src-tauri/Cargo.toml` 한 곳에만 적기
+- `latest.json`은 설치 창(`-setup.exe`)이 아닌 서명한 NSIS 파일(`-update.exe`)을 가리킴
+- 설치 창은 디버그 빌드에서 설치하지 않고, 앱 소스(accent·image·settings.rs)를 그대로 가져다 씀
 - 업데이트 서명 키는 저장소 비밀 값으로만 두고 `pubkey`는 바꾸지 않기(기존 설치의 업데이트가 끊김)
 - 실행 파일을 바꾸거나 지우기 전에는 `--stop`·`--uninstall`로 정상 종료
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
@@ -114,7 +123,7 @@ ui/
 - 키보드 입력을 받는 화면은 island.js `typing`으로만 켜고 끄기
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
-- 화면 전용 설정의 기본값은 ui/settings.js, Rust도 쓰는 설정은 settings.rs
+- 화면 전용 설정의 기본값은 ui/defaults.js, Rust도 쓰는 설정은 settings.rs
 - AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근
 - 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)
 - Claude·Codex 토큰은 읽지 않고, Claude Code 설정은 스위치를 켤 때만 수정
