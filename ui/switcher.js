@@ -9,7 +9,7 @@ const frame = document.querySelector('#switch-frame'), queryBox = document.query
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const thumbs = new Map(), cards = new Map();
 
-let all = [], shown = [], at = 0, query = '', open = false, hooks = {}, timer;
+let all = [], shown = [], at = 0, query = '', open = false, hooks = {}, timer, round = 0;
 
 export const setup = (h) => { hooks = h; };
 
@@ -81,7 +81,8 @@ function show() {
   hooks.changed();
 }
 
-function start(windows, reverse) {
+function start(windows, reverse, id) {
+  round = id;
   if (!hooks.option('switch_minimized')) windows = windows.filter((w) => !w.minimized);
   clearTimeout(timer);
   open = true; query = ''; all = windows;
@@ -101,7 +102,7 @@ function finish(hwnd) {
   if (!open) return;
   open = false;
   clearTimeout(timer);
-  invoke('window_action', { hwnd: hwnd ?? 0, action: hwnd ? 'switch' : 'end' });
+  invoke('window_action', { hwnd: hwnd ?? 0, action: hwnd ? 'switch' : 'end', round });
   root.classList.remove('open');
   hooks.changed();
   timer = setTimeout(() => { root.hidden = true; hooks.changed(); }, 160);
@@ -131,7 +132,7 @@ function key(name, shift) {
 }
 
 export function onEvent(e) {
-  if (e.type === 'open') start(e.windows, e.reverse);
+  if (e.type === 'open') start(e.windows, e.reverse, e.round);
   else if (e.type === 'thumb') { if (e.image) { thumbs.set(e.hwnd, e.image); paintThumb(e.hwnd); } }
   else if (!open) return;
   else if (e.type === 'key') key(e.key, e.shift);

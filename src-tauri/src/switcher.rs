@@ -1,12 +1,13 @@
 //! Alt+Tab·Alt+Space·Windows 키 후크, 창 목록, 미리보기.
-use crate::{apps, image, system};
+use crate::{apps, image, overlay, system};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -19,8 +20,13 @@ static SEARCH: AtomicBool = AtomicBool::new(false);
 static WIN_KEY: AtomicBool = AtomicBool::new(false);
 /// Windows 키를 누른 뒤 다른 키를 아직 누르지 않았다.
 static TAP: AtomicBool = AtomicBool::new(false);
-static OPEN: AtomicBool = AtomicBool::new(false);
+/// 열려 있는 전환의 번호. 닫혀 있으면 0. 앞번 전환의 늦은 신호가 다음 전환을 닫지 않게 번호로 가린다.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
 static ROUND: AtomicUsize = AtomicUsize::new(0);
+/// Alt를 놓았고, 고른 창으로 아직 옮겨 가는 중이다.
+static SWITCHING: AtomicBool = AtomicBool::new(false);
+/// 전체 화면 위에 보이려고 바 창이 앞에 나와 있다.
+static FRONT: AtomicBool = AtomicBool::new(false);
 static KEYS: OnceLock<Sender<Input>> = OnceLock::new();
 
 #[derive(Debug, PartialEq)]
@@ -29,7 +35,7 @@ enum Input {
     /// Windows 키를 눌렀다. 빈 키를 보태 Windows 시작 메뉴가 열리지 않게 한다.
     Mask,
     Start,
-    Open { reverse: bool },
+    Open { reverse: bool, round: usize },
     Key { key: String, shift: bool },
     Release,
     Cancel,
@@ -38,7 +44,7 @@ enum Input {
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 enum Event {
-    Open { windows: Vec<apps::OpenWindow>, reverse: bool },
+    Open { windows: Vec<apps::OpenWindow>, reverse: bool, round: usize },
     Key { key: String, shift: bool },
     Release,
     Cancel,
@@ -51,16 +57,23 @@ pub fn set_enabled(alt_tab: bool, alt_space: bool, win_key: bool) {
     WIN_KEY.store(win_key, SeqCst);
 }
 pub fn is_open() -> bool {
-    OPEN.load(SeqCst)
+    OPEN.load(SeqCst) != 0
 }
-/// 마우스로 고르거나 바깥을 눌러 끝낸 경우.
-pub fn end() {
-    OPEN.store(false, SeqCst);
+/// `round`번 전환을 끝내고, 고른 창이 있으면 그 창으로 간다.
+pub fn finish(app: &AppHandle, round: usize, chosen: Option<isize>) {
+    let _ = OPEN.compare_exchange(round, 0, SeqCst, SeqCst);
+    if FRONT.swap(false, SeqCst) {
+        overlay::stop_typing(app, chosen.is_none());
+    }
+    if let Some(hwnd) = chosen {
+        apps::switch_to(hwnd);
+    }
+    SWITCHING.store(false, SeqCst);
 }
 
 /// 키 놓침을 놓친 경우(잠금 화면 등)에 전환기가 남지 않게 한다.
 pub fn close_if_alt_released() {
-    if is_open() && unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } >= 0 && OPEN.swap(false, SeqCst) {
+    if is_open() && unsafe { GetAsyncKeyState(VK_MENU.0 as i32) } >= 0 && OPEN.swap(0, SeqCst) != 0 {
         send(Input::Cancel);
     }
 }
@@ -96,8 +109,9 @@ fn handle(vk: VIRTUAL_KEY, down: bool, alt: bool, ctrl: bool, shift: bool) -> bo
     }
     if !is_open() {
         if down && vk == VK_TAB && alt && !ctrl && ENABLED.load(SeqCst) {
-            OPEN.store(true, SeqCst);
-            send(Input::Open { reverse: shift });
+            let round = ROUND.fetch_add(1, SeqCst) + 1;
+            OPEN.store(round, SeqCst);
+            send(Input::Open { reverse: shift, round });
             return true;
         }
         if down && vk == VK_SPACE && alt && !ctrl && !shift && SEARCH.load(SeqCst) {
@@ -109,7 +123,8 @@ fn handle(vk: VIRTUAL_KEY, down: bool, alt: bool, ctrl: bool, shift: bool) -> bo
     match vk {
         VK_MENU | VK_LMENU | VK_RMENU => {
             if !down {
-                OPEN.store(false, SeqCst);
+                OPEN.store(0, SeqCst);
+                SWITCHING.store(true, SeqCst);
                 send(Input::Release);
             }
             false
@@ -118,7 +133,7 @@ fn handle(vk: VIRTUAL_KEY, down: bool, alt: bool, ctrl: bool, shift: bool) -> bo
         _ => {
             if down {
                 if vk == VK_ESCAPE {
-                    OPEN.store(false, SeqCst);
+                    OPEN.store(0, SeqCst);
                     send(Input::Cancel);
                 } else if let Some(key) = key_name(vk) {
                     send(Input::Key { key, shift });
@@ -179,7 +194,7 @@ fn capture(app: AppHandle, windows: Vec<apps::OpenWindow>, round: usize) {
             for _ in 0..4 {
                 s.spawn(|| {
                     system::com();
-                    while is_open() && ROUND.load(SeqCst) == round {
+                    while OPEN.load(SeqCst) == round {
                         let Some(w) = windows.get(next.fetch_add(1, SeqCst)) else { break };
                         if !w.minimized {
                             let image = image::window(HWND(w.hwnd as *mut _), 440, 260);
@@ -190,6 +205,39 @@ fn capture(app: AppHandle, windows: Vec<apps::OpenWindow>, round: usize) {
             }
         });
     });
+}
+
+/// 저수준 후크는 설치한 스레드가 메시지를 계속 처리해야 동작한다. 제때 답하지 못하면 Windows가 키를 그냥 흘려보내
+/// 기본 Alt+Tab이 뜨므로, 게임이나 미리보기 캡처로 바쁠 때도 밀리지 않게 가장 먼저 실행한다.
+fn listen() {
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+        let install = || SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0);
+        let mut installed = match install() {
+            Ok(h) => h,
+            Err(e) => return eprintln!("Alt+Tab을 가로채지 못했습니다: {}", e.message()),
+        };
+        // 몇 번 늦으면 Windows가 알리지 않고 후크를 떼어 버리므로 10초마다 다시 건다.
+        SetTimer(None, 0, 10_000, None);
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if msg.message == WM_TIMER && !is_open() {
+                if let Ok(new) = install() {
+                    let _ = UnhookWindowsHookEx(installed);
+                    installed = new;
+                }
+            }
+        }
+    }
+}
+
+/// 앞번에 고른 창으로 다 옮겨 간 뒤에 목록을 만들어야, 빠르게 연타해도 순서가 맞는다.
+fn wait_for_switch() {
+    let start = Instant::now();
+    while SWITCHING.load(SeqCst) && start.elapsed() < Duration::from_millis(200) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    SWITCHING.store(false, SeqCst);
 }
 
 pub fn start(app: AppHandle) {
@@ -212,11 +260,15 @@ pub fn start(app: AppHandle) {
                     let _ = app.emit("start", ());
                     continue;
                 }
-                Input::Open { reverse } => {
+                Input::Open { reverse, round } => {
                     apps::press(&[DUMMY]);
+                    wait_for_switch();
                     let windows = apps::open_windows();
-                    capture(app.clone(), windows.clone(), ROUND.fetch_add(1, SeqCst) + 1);
-                    Event::Open { windows, reverse }
+                    capture(app.clone(), windows.clone(), round);
+                    if overlay::over_fullscreen(&app) {
+                        FRONT.store(true, SeqCst);
+                    }
+                    Event::Open { windows, reverse, round }
                 }
                 Input::Key { key, shift } => Event::Key { key, shift },
                 Input::Release => Event::Release,
@@ -225,15 +277,7 @@ pub fn start(app: AppHandle) {
             let _ = app.emit("switcher", event);
         }
     });
-    // 저수준 후크는 설치한 스레드가 메시지를 계속 처리해야 동작한다.
-    std::thread::spawn(|| unsafe {
-        if let Err(e) = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), None, 0) {
-            eprintln!("Alt+Tab을 가로채지 못했습니다: {}", e.message());
-            return;
-        }
-        let mut msg = MSG::default();
-        while GetMessageW(&mut msg, None, 0, 0).as_bool() {}
-    });
+    std::thread::spawn(listen);
 }
 
 #[cfg(test)]
@@ -253,7 +297,7 @@ mod tests {
         assert!(!down(VK_TAB, false, false, false));
         assert!(!down(VK_TAB, true, true, false), "Ctrl+Alt+Tab은 건드리지 않는다");
         assert!(down(VK_TAB, true, false, true));
-        assert_eq!(rx.try_recv().unwrap(), Input::Open { reverse: true });
+        assert_eq!(rx.try_recv().unwrap(), Input::Open { reverse: true, round: OPEN.load(SeqCst) });
         assert!(down(VK_S, true, false, false));
         assert_eq!(rx.try_recv().unwrap(), Input::Key { key: "S".into(), shift: false });
         assert!(!handle(VK_LMENU, false, false, false, false), "Alt 놓음은 앱에도 전달한다");
@@ -261,6 +305,16 @@ mod tests {
         assert!(!down(VK_S, false, false, false), "닫힌 뒤에는 글자를 가로채지 않는다");
         assert!(down(VK_TAB, true, false, false) && down(VK_ESCAPE, true, false, false));
         assert!(!is_open());
+        // 연타: 첫 전환이 끝났다는 신호가 두 번째 전환이 열린 뒤에 와도 두 번째는 열려 있어야 한다.
+        assert!(down(VK_TAB, true, false, false));
+        let first = OPEN.load(SeqCst);
+        handle(VK_LMENU, false, false, false, false);
+        assert!(SWITCHING.load(SeqCst));
+        assert!(down(VK_TAB, true, false, false));
+        assert!(OPEN.compare_exchange(first, 0, SeqCst, SeqCst).is_err() && is_open());
+        handle(VK_LMENU, false, false, false, false);
+        wait_for_switch();
+        assert!(!is_open() && !SWITCHING.load(SeqCst), "답이 없어도 기다림은 끝난다");
         while rx.try_recv().is_ok() {}
         watch_win(VK_LWIN, true, true);
         watch_win(DUMMY, true, false);
@@ -281,5 +335,38 @@ mod tests {
     fn keypad_digits_and_unknown_keys() {
         assert_eq!(key_name(VK_NUMPAD3).as_deref(), Some("3"));
         assert_eq!(key_name(VK_F5), None);
+    }
+    #[test]
+    #[ignore = "아무 앱도 쓰지 않는 키를 보내 후크가 답하는 시간을 잰다"]
+    fn real_hook_latency() {
+        std::thread::spawn(listen);
+        std::thread::sleep(Duration::from_millis(300));
+        let measure = |name: &str| {
+            let (mut took, start) = (Vec::new(), Instant::now());
+            while start.elapsed() < Duration::from_secs(6) {
+                let t = Instant::now();
+                apps::press(&[DUMMY]);
+                took.push(t.elapsed().as_micros());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            took.sort();
+            println!("{name}: {}번, 중간 {}us, 99% {}us, 최대 {}us", took.len(), took[took.len() / 2], took[took.len() * 99 / 100], took[took.len() - 1]);
+        };
+        measure("쉬는 중");
+        let busy = AtomicBool::new(true);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    system::com();
+                    while busy.load(SeqCst) {
+                        for w in apps::open_windows().iter().filter(|w| !w.minimized) {
+                            let _ = image::window(HWND(w.hwnd as *mut _), 440, 260);
+                        }
+                    }
+                });
+            }
+            measure("미리보기 캡처 중");
+            busy.store(false, SeqCst);
+        });
     }
 }

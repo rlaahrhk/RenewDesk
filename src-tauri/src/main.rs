@@ -85,14 +85,11 @@ fn app_action(id: String, action: String) {
 
 /// 전환기에서 창을 고르거나(`switch`) 닫거나(`close`) 그만둘 때(`end`) 부른다.
 #[tauri::command(async)]
-fn window_action(hwnd: isize, action: String) {
+fn window_action(app: AppHandle, hwnd: isize, action: String, round: Option<usize>) {
     match action.as_str() {
-        "switch" => {
-            switcher::end();
-            apps::switch_to(hwnd);
-        }
+        "switch" => switcher::finish(&app, round.unwrap_or(0), Some(hwnd)),
         "close" => apps::close(hwnd),
-        _ => switcher::end(),
+        _ => switcher::finish(&app, round.unwrap_or(0), None),
     }
 }
 

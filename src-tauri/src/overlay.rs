@@ -9,6 +9,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
+use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_RUNNING_D3D_FULL_SCREEN};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 화면 가장자리에 확보하는 높이와 패널까지 담는 창 높이(논리 픽셀). ui/style.css와 맞춘다.
@@ -62,11 +63,25 @@ pub fn start_typing(app: &AppHandle) {
     set_style(me, WS_EX_NOACTIVATE, false);
     unsafe {
         let _ = ShowWindow(me, SW_SHOWNOACTIVATE);
+        // 게임도 항상 위 창일 수 있으므로 그중에서도 맨 앞으로 올린다.
+        let _ = SetWindowPos(me, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
     apps::switch_to(hwnd.0 as isize);
     // 창 다음에 웹 화면까지 옮겨야 글자를 받는다. 창 라이브러리의 set_focus는 직접 띄운 창을 무시한다.
     let webview: &tauri::Webview = window.as_ref();
     let _ = webview.set_focus();
+}
+
+/// 전체 화면을 쓰는 중이면 바 창을 그 앞으로 가져온다. 화면을 독차지하는 게임은 앞자리를 내줘야만 다른 창이 보인다.
+/// 가져왔으면 true이고, 끝날 때 `stop_typing`으로 돌려놓아야 한다.
+pub fn over_fullscreen(app: &AppHandle) -> bool {
+    let Some(me) = app.get_webview_window("bar").and_then(|w| w.hwnd().ok()).map(|h| HWND(h.0)) else { return false };
+    let alone = unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| s == QUNS_RUNNING_D3D_FULL_SCREEN);
+    if TYPING.load(SeqCst) || !(alone || fullscreen(me, monitor())) {
+        return false;
+    }
+    start_typing(app);
+    true
 }
 
 /// `restore`면 검색 전에 쓰던 창으로 돌아간다.
