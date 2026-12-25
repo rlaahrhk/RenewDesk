@@ -45,6 +45,7 @@ ui/
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)
 ├─ media.js      # 음악 알약과 재생 카드
+├─ sky.js        # 날씨 자료, 날씨·세계 시각 알약의 자세한 카드
 ├─ picker.js     # 날씨·세계 시각 도시 고르기 카드
 ├─ places.js     # 도시 목록과 검색(도시 추가는 여기)
 ├─ dong.js       # 전국 행정동 좌표(자료만, 도시를 고를 때 불러옴)
@@ -70,7 +71,7 @@ ui/
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
-- 날씨·세계 시각 알약, 설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
+- 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - Clau 앱의 `usage.json`(없으면 `--claude-status(-pass)`)·Codex 세션 기록·`gh api` → widgets.rs → `widgets` 이벤트
