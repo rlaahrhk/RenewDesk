@@ -13,6 +13,7 @@ mod files;
 mod glass;
 mod image;
 mod jump;
+mod location;
 mod media;
 mod network;
 mod notify;
@@ -157,6 +158,12 @@ fn open_result(kind: String, value: String) {
         "window" => apps::switch_to(value.parse().unwrap_or(0)),
         _ => apps::search_web(&value),
     }
+}
+
+#[tauri::command(async)]
+fn locate() -> Result<location::Spot, &'static str> {
+    system::com();
+    location::find()
 }
 
 #[tauri::command(async)]
@@ -322,6 +329,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "open-sound" => apps::launch("ms-settings:sound"),
         "open-power" => apps::launch("ms-settings:powersleep"),
         "open-notifications" => apps::launch("ms-settings:notifications"),
+        "open-location" => apps::launch("ms-settings:privacy-location"),
         "open-background" => apps::launch("ms-settings:personalization-background"),
         "open-settings" => apps::launch("ms-settings:"),
         _ if name.starts_with("ms-settings:") => apps::launch(&name),
@@ -399,7 +407,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin, locate
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

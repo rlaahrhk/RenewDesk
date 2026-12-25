@@ -194,7 +194,7 @@ function choose(i) {
   const p = found[i];
   if (!p) return;
   const { name, region, lat, lon, zone } = p;
-  s = { ...s, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon }) };
+  s = { ...s, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon, auto_city: false }) };
   preview();
   leaveCity();
 }

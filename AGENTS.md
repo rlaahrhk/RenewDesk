@@ -9,6 +9,7 @@ src-tauri/src/
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
 ├─ jump.rs       # 앱 우클릭 메뉴: 점프 목록, 관리자 실행·창 조절·작업 끝내기
+├─ location.rs   # Windows 위치 서비스로 지금 위치 읽기
 ├─ cli.rs        # gh·claude·codex를 PC마다 다른 설치 자리에서 찾아 실행
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
@@ -56,8 +57,8 @@ ui/
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)
 ├─ media.js      # 음악 알약과 재생 카드
-├─ sky.js        # 날씨 자료, 날씨·세계 시각 알약의 자세한 카드
 ├─ lyrics.js     # Spotify 가사 찾기(LRCLIB)와 시각 해석
+├─ sky.js        # 날씨 자료, 날씨·세계 시각 알약의 자세한 카드
 ├─ picker.js     # 날씨·세계 시각 도시 고르기 카드
 ├─ places.js     # 도시 목록과 검색(도시 추가는 여기)
 ├─ dong.js       # 전국 행정동 좌표(자료만, 도시를 고를 때 불러옴)
@@ -86,8 +87,9 @@ ui/
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
-- 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
 - Spotify 곡 → media.js `look` → lyrics.js → LRCLIB → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
+- 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
+- "현재 위치 자동 인식" → main.js `locate` → location.rs → places.js `placeAt`(앱 안의 행정동) → 날씨 지역 저장
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
@@ -107,9 +109,9 @@ ui/
 - 통계청 SGIS·vuski/admdongkor(CC BY 4.0): 행정동 좌표(출처 표기 필요)
 - Natural Earth: 지구본 지도(world.webp, 퍼블릭 도메인)
 - open.er-api.com: 환율(출처 표기 필요)
+- LRCLIB: Spotify 가사(시각 포함)
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
-- LRCLIB: Spotify 가사(시각 포함)
 ### Decisions & Constraints
 - 버전은 `src-tauri/Cargo.toml` 한 곳에만 적기
 - `latest.json`은 설치 창(`-setup.exe`)이 아닌 서명한 NSIS 파일(`-update.exe`)을 가리킴
@@ -139,4 +141,5 @@ ui/
 - AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근
 - 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)
 - Claude·Codex 토큰은 읽지 않고, Claude Code 설정은 스위치를 켤 때만 수정
+- 위치 좌표는 밖으로 보내지 않고, 날씨에는 동네 가운데 좌표만 사용
 - 날짜·시간은 `Asia/Seoul` 고정(세계 시각 위젯만 예외)

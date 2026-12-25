@@ -730,6 +730,9 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .sky-place { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
 .sky-place b { font-size: 18px; flex: none; max-width: 70%; }
 .sky-place > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sky-here { flex: none; align-self: center; color: var(--accent-light); }
+.sky-here svg { display: block; width: 15px; height: 15px; }
+.sky-lost { margin-top: 6px; }
 .sky-now { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
 .sky-icon { display: grid; color: var(--accent-light); }
 .sky-icon svg { width: 40px; height: 40px; }

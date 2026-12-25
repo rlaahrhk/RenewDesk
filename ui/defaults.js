@@ -16,7 +16,7 @@ export const DEFAULTS = {
   start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24, app_preview: true, preview_peek: true,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
-  world_city: null, city_region: '', city_zone: null,
+  world_city: null, city_region: '', city_zone: null, auto_city: false,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   lyrics: 'all', memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
   widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,

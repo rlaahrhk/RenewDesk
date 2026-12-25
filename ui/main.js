@@ -11,6 +11,7 @@ import * as github from './github.js';
 import * as jump from './jump.js';
 import * as media from './media.js';
 import * as picker from './picker.js';
+import { placeAt } from './places.js';
 import * as sky from './sky.js';
 import * as devices from './devices.js';
 import * as start from './start.js';
@@ -541,6 +542,7 @@ function apply(old) {
   if (!old || ['latitude', 'longitude', 'show_weather', 'weather_minutes'].some((k) => old[k] !== settings[k])) {
     loadWeather();
   }
+  if (!old || ['auto_city', 'show_weather'].some((k) => old[k] !== settings[k])) locate();
   drawWeather();
   if (old && old.position !== settings.position) enterBar();
 }
@@ -566,7 +568,31 @@ function pickCity(kind, anchor, then) {
   closePanel(); hideMenu(); island.close(false); closeCards();
   picker.open(kind, anchor, then);
 }
-const saveCity = (kind, { name, region, lat, lon, zone }) => store({ ...settings, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon }) });
+const saveCity = (kind, { name, region, lat, lon, zone }) => store({ ...settings, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon, auto_city: false }) });
+
+/* ---------- 날씨 위치 자동 인식 ---------- */
+const LOST = { off: 'Windows 위치 서비스가 꺼져 있습니다. 설정 → 날씨 → Windows 위치 설정에서 켜 주세요.', lost: '현재 위치를 찾지 못했습니다. 5분 뒤에 다시 찾습니다.' };
+/** 켜져 있는 동안 30분마다 지금 있는 동네로 날씨 지역을 바꾼다. */
+async function locate() {
+  clearTimeout(locate.timer);
+  const mine = locate.turn = {}, on = () => settings.auto_city && settings.show_weather && locate.turn === mine;
+  locate.error = '';
+  if (!on()) return;
+  let wait = 30;
+  try {
+    const { name, region, lat, lon, zone } = await placeAt(await invoke('locate'));
+    if (!on()) return;
+    if (name !== settings.city || lat !== settings.latitude || lon !== settings.longitude) await store({ ...settings, city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon });
+  } catch (e) {
+    if (!on()) return;
+    locate.error = LOST[e] ?? LOST.lost;
+    wait = 5;
+    if (open && view.startsWith('weather')) { notice = locate.error; drawPanel(); }
+  }
+  sky.refresh();
+  locate.timer = setTimeout(locate, wait * 60e3);
+}
+
 
 async function reset() {
   if (!resetting) { resetting = true; drawPanel(); return; }
@@ -594,7 +620,7 @@ document.addEventListener('click', (e) => {
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
   if (!e.composedPath().some((n) => n.matches?.('#city, [data-city], [data-place]'))) picker.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], [data-locate], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
   if (!t) return;
   if (t.dataset.app) { preview.close(); motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -604,6 +630,7 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.set) save(t.dataset.set);
   else if (t.dataset.pick) save(t.dataset.pick, config.optionValue(t.dataset.pick, t.dataset.at));
   else if (t.dataset.reset != null) reset();
+  else if (t.dataset.locate != null) save('auto_city', true);
   else if (t.id === 'status') open ? closePanel() : openPanel();
   else if (t.id === 'clock') island.openSearch();
   else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
@@ -616,7 +643,7 @@ document.addEventListener('click', (e) => {
 motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
-sky.setup({ changed: moved, top: isTop, settings: () => settings, loaded: () => drawWeather() });
+sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
 media.setup({ changed: moved, top: isTop, option: (key) => settings?.[key], redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });

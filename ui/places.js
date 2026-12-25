@@ -117,11 +117,25 @@ export const loadDongs = () => (loadDongs.once ??= import('./dong.js').then(({ d
     const [full, list] = line.split('|'), region = shorten(full);
     const all = list.split(';').map((d) => { const [name, lat, lon] = d.split(','); return { name, region, full, plain: plain(name), lat: +lat, lon: +lon, zone: 'Asia/Seoul' }; });
     const cut = region.lastIndexOf(' '), own = region.slice(cut + 1), mean = (k) => +(all.reduce((s, d) => s + d[k], 0) / all.length).toFixed(3);
-    return cut < 0 ? all : [{ name: own, region: region.slice(0, cut), full, plain: own, lat: mean('lat'), lon: mean('lon'), zone: 'Asia/Seoul' }, ...all];
+    return cut < 0 ? all : [{ whole: true, name: own, region: region.slice(0, cut), full, plain: own, lat: mean('lat'), lon: mean('lon'), zone: 'Asia/Seoul' }, ...all];
   });
 }));
 /** '역삼1동'은 '역삼동'으로도, '종로1.2.3.4가동'은 '종로가동'으로도 찾는다. */
 const plain = (name) => name.replace(/제?[\d.·,]+(?=[동가])/g, '');
+
+/** 두 곳 사이의 거리(km). 가까운 곳끼리 견주는 데만 쓴다. */
+export const apart = (a, b) => Math.hypot((a.lat - b.lat) * 111.2, (a.lon - b.lon) * 111.2 * Math.cos(a.lat * Math.PI / 180));
+/** 좌표에서 가장 가까운 동네. 오차가 크면 시·군·구까지만, 우리나라 밖이면 가까운 도시로 답한다. */
+export async function placeAt(spot) {
+  await loadDongs();
+  const closest = (list) => list.reduce((best, p) => { const far = apart(spot, p); return far < best.far ? { p, far } : best; }, { p: null, far: Infinity });
+  const { p: dong, far } = closest(dongs.filter((d) => !d.whole));
+  if (far < 25) return spot.accuracy > 1000 ? dongs.find((d) => d.whole && d.full === dong.full) ?? dong : dong;
+  const town = closest(PLACES);
+  // 이름은 가까운 도시를 빌리고, 날씨는 1km쯤으로 뭉갠 지금 자리의 것을 본다.
+  const lat = +spot.lat.toFixed(2), lon = +spot.lon.toFixed(2);
+  return town.far < 80 ? { ...town.p, lat, lon } : { name: '현재 위치', region: '', lat, lon, zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+}
 
 /** '강남 역삼동'처럼 지역을 앞에 붙여도 된다. 가장 뒤 낱말이 동네 이름이다. */
 export function hood(query) {

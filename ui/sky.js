@@ -7,7 +7,7 @@ import { popover } from './popover.js';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 let hooks;
-/** changed, top: 카드 공통. settings(): 지금 설정, loaded(): 새 날씨를 받음. */
+/** changed, top: 카드 공통. settings(): 지금 설정, lost(): 위치를 찾지 못한 까닭, loaded(): 새 날씨를 받음. */
 export const setup = (h) => { hooks = h; };
 
 const TEXT = [[0, '맑음'], [1, '대체로 맑음'], [2, '구름 조금'], [3, '흐림'], [48, '안개'], [57, '이슬비'], [67, '비'], [77, '눈'], [82, '소나기'], [86, '눈'], [99, '천둥 번개']];
@@ -54,7 +54,7 @@ function keep(kind) {
 /* ---------- 카드 공통 ---------- */
 const foot = (kind, label) => {
   const g = now(kind), minutes = g?.data ? Math.floor((Date.now() - g.at) / 60e3) : 0;
-  return `<div class="gh-foot"><button class="gh-open" data-place="${kind}">${label}</button>${g?.data ? `<span class="sub">Open-Meteo · ${minutes ? `${minutes}분 전` : '방금'} 갱신</span>` : ''}</div>`;
+  return `<div class="gh-foot"><button class="gh-open" data-place="${kind}">${label}</button>${kind === 'weather' && !hooks.settings().auto_city ? '<button class="gh-open" data-locate title="Windows 위치 서비스로 지금 있는 동네를 찾습니다.">현재 위치</button>' : ''}${g?.data ? `<span class="sub">Open-Meteo · ${minutes ? `${minutes}분 전` : '방금'} 갱신</span>` : ''}</div>`;
 };
 const missing = (kind) => `<p class="sub sky-none" role="status">${now(kind)?.failed ? '날씨를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' : '날씨를 불러오는 중…'}</p>`;
 const format = (zone, o, at = Date.now()) => new Intl.DateTimeFormat('ko-KR', { timeZone: zone, ...o }).format(at);
@@ -80,10 +80,10 @@ function forecast({ current, hourly, daily, timezone: zone }) {
         <span class="sub num">${deg(min)}</span><span class="sky-range"><i style="left:${((min - low) / span * 100).toFixed(1)}%;right:${(100 - (max - low) / span * 100).toFixed(1)}%"></i></span><b class="num">${deg(max)}</b></div>`;
     }).join('')}</section>`;
 }
-const heading = (p) => `<div class="sky-place"><b>${esc(p.name)}</b><span class="sub">${esc(p.region)}</span></div>`;
+const heading = (p, here) => `<div class="sky-place"><b>${esc(p.name)}</b>${here ? `<i class="sky-here" title="현재 위치 자동 인식">${icons.pin}</i>` : ''}<span class="sub">${esc(p.region)}</span></div>`;
 function drawSky() {
   const data = weather();
-  morph(sky.root, `<header>날씨</header>${heading(place('weather'))}${data ? forecast(data) : missing('weather')}${foot('weather', '지역 바꾸기')}`);
+  morph(sky.root, `<header>날씨</header>${heading(place('weather'), hooks.settings().auto_city)}${hooks.settings().auto_city && hooks.lost() ? `<p class="sub sky-lost" role="status">${hooks.lost()}</p>` : ''}${data ? forecast(data) : missing('weather')}${foot('weather', '지역 바꾸기')}`);
 }
 
 /* ---------- 세계 시각 ---------- */
@@ -120,6 +120,8 @@ function redraw(kind) {
   const [card, draw] = CARDS[kind];
   if (card.opened()) draw();
 }
+/** 위치를 새로 찾았거나 찾지 못했을 때 열린 카드에 반영한다. */
+export const refresh = () => { redraw('weather'); hooks.changed(); };
 export function toggle(kind, anchor) {
   const [card] = CARDS[kind];
   if (!card.opened()) { if (now(kind)?.failed) load(kind); else keep(kind); }

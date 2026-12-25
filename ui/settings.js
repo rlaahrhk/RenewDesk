@@ -46,7 +46,7 @@ export const PAGES = {
     ['날짜', [sw('clock_date', '날짜 표시'), sw('clock_month', '월도 함께 표시', '날짜를 표시할 때만 보입니다.'), sw('clock_weekday', '요일 표시')]],
   ] },
   weather: { icon: 'cloud', title: '날씨', sub: '지역, 온도 단위', groups: [
-    ['', [sw('show_weather', '날씨 표시'), city('city', '지역', 'weather'), seg('temp_unit', '온도 단위', [['C', '°C'], ['F', '°F']]), seg('weather_minutes', '새로 고침', [[15, '15분'], [30, '30분'], [60, '1시간']])]],
+    ['', [sw('show_weather', '날씨 표시'), sw('auto_city', '현재 위치 자동 인식', 'Windows 위치 서비스로 동네를 찾고 30분마다 확인합니다. 지역을 직접 고르면 꺼집니다.'), city('city', '지역', 'weather'), seg('temp_unit', '온도 단위', [['C', '°C'], ['F', '°F']]), seg('weather_minutes', '새로 고침', [[15, '15분'], [30, '30분'], [60, '1시간']]), go('open-location', 'Windows 위치 설정')]],
   ] },
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
