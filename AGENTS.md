@@ -15,6 +15,7 @@ src-tauri/src/
 ├─ preview.rs    # 앱 창 미리보기 그림, 고른 창 비추기(DWM)
 ├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
 ├─ notify.rs     # Windows 알림 읽기·누르기, 앱별 배너 끄기·복구
+├─ center.rs     # 알림 센터를 열어 알림을 대신 누르기(Discord 등)
 ├─ files.rs      # 파일 이름 색인·검색, 휴지통 비우기
 ├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
 ├─ bluetooth.rs # 블루투스 기기 목록·연결·페어링
@@ -80,7 +81,7 @@ ui/
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - Windows 키·시작 단추 → `start` 이벤트 → ui/start.js → `start_pins`·`recent_files`·`open_result`
 - 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
-- Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action`
+- Windows 알림 → notify.rs → `notices` 이벤트 → ui/notices.js → `notice_action` → 앱에 직접 전달, 안 되면 center.rs
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
@@ -115,6 +116,7 @@ ui/
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김
 - 알림 배너는 원래 값을 `banners.json`에 저장한 뒤에만 끄고, 끄기·종료 때 복구
 - 알림 데이터베이스는 읽기 전용으로만 열기
+- 누름 값이 없는 알림은 창만 띄우지 말고 center.rs로 누르기(Windows가 눌러야 채팅방 등으로 이동)
 - 되돌릴 수 없는 빠른 명령은 두 번 눌러야 실행
 - 점프 목록의 비공개 COM 인터페이스는 알려진 IID가 맞을 때만 부르고, 없으면 목록만 빼기
 - 바의 고정·제거는 `bar_pins`·`bar_unpins`에만 저장(Windows의 고정은 바꾸지 않음)

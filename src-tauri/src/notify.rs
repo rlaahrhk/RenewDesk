@@ -1,5 +1,5 @@
 //! Windows 알림을 읽어 자체 카드로 띄우고, 그동안 Windows 배너만 끈다. 알림 센터에는 그대로 쌓인다.
-use crate::{apps, image, settings, system};
+use crate::{apps, center, image, settings, system};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap};
@@ -360,7 +360,7 @@ pub fn open(id: u32, button: Option<usize>) -> Result<(), String> {
             let (app, args) = (HSTRING::from(&notice.app), HSTRING::from(&action.args));
             if notice.app.starts_with("Microsoft.MicrosoftEdge.") {
                 open_in_edge(&notice.launch.args)
-            } else if notice.app.contains('!') {
+            } else if notice.app.contains('!') || action.args.is_empty() {
                 false
             } else {
                 activator(&notice.app)
@@ -373,7 +373,10 @@ pub fn open(id: u32, button: Option<usize>) -> Result<(), String> {
         if button.is_some() {
             return Err(format!("{}에 전달하지 못했습니다.", notice.name));
         }
-        // 누름을 대신 전할 수 없는 앱은 창을 앞으로 가져온다.
+        // 직접 전할 수 없으면 Windows 알림 센터에서 누르고, 그것도 안 되면 창만 앞으로 가져온다.
+        if center::press(&notice.name, &notice.title, &notice.body) {
+            return Ok(());
+        }
         apps::show_app(&notice.app);
     }
     remove(id);
@@ -469,6 +472,12 @@ pub fn watch(app: AppHandle) {
             }
         }
     });
+}
+
+#[cfg(test)]
+pub fn texts_for_test() -> Vec<(String, String, String)> {
+    let l = UserNotificationListener::Current().unwrap();
+    fetch(&l, &mut HashMap::new()).unwrap().into_iter().map(|n| (n.name, n.title, n.body)).collect()
 }
 
 #[cfg(test)]

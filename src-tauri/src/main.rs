@@ -6,6 +6,7 @@ mod avatar;
 mod bluetooth;
 mod buds;
 mod call;
+mod center;
 mod cli;
 mod controls;
 mod files;
