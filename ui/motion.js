@@ -28,34 +28,39 @@ export function say(e, text) {
   swap(e);
 }
 
-/** 시계 숫자처럼 바뀐 글자만 흐려졌다 나타나게 한다. */
+/** 시각의 숫자는 바뀐 자리만 위로 굴러 올라간다. 옛 숫자는 위로 나가고 새 숫자가 아래에서 들어온다. */
 export function digits(e, text) {
-  if (e.dataset.text === text) return;
   const old = e.dataset.text;
+  if (old === text) return;
   e.dataset.text = text;
-  if (still() || old?.length !== text.length) {
+  if (still() || !old || !/\d/.test(text) || !/\d/.test(old)) {
     e.replaceChildren(...[...text].map(digit));
     if (old) swap(e);
     return;
   }
-  [...text].forEach((c, i) => {
-    if (c === old[i]) return;
-    const next = digit(c), gone = digit(old[i]);
-    e.children[i].replaceWith(next);
-    gone.className = 'gone';
-    // 새 글자가 투명한 동안에도 옛 글자의 색은 남긴다.
-    gone.style.color = getComputedStyle(e).color;
-    next.append(gone);
-    next.animate([{ color: 'transparent' }, {}], { duration: TEXT, delay: WAIT, easing: EASE, fill: 'backwards' });
-    gone.animate([{ opacity: 1 }, { opacity: 0 }], { duration: TEXT, easing: EASE, fill: 'forwards' }).onfinish = () => gone.remove();
+  // 9:59 → 10:00처럼 길이가 달라지면 앞의 "오전"은 앞에서, 나머지는 뒤에서부터 맞춘다.
+  const was = [...e.children], more = text.length - old.length;
+  let same = 0;
+  while (same < Math.min(text.length, old.length) && text[same] === old[same]) same++;
+  const next = [...text].map((c, i) => {
+    const at = i < same ? i : i - more, before = at >= Math.min(i, same) ? old[at] : undefined;
+    if (before === c) return was[at];
+    const cell = digit(c), moving = cell.firstChild;
+    if (before) moving.append(Object.assign(document.createElement('i'), { className: 'gone', textContent: before }));
+    moving.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: SPRING }).onfinish = () => moving.querySelector('.gone')?.remove();
+    return cell;
   });
+  if (more) e.replaceChildren(...next);
+  else next.forEach((cell, i) => { if (cell !== was[i]) was[i].replaceWith(cell); });
 }
 function digit(c) {
   const e = document.createElement('span');
   e.className = 'digit';
-  e.textContent = c;
+  e.append(Object.assign(document.createElement('i'), { textContent: c }));
   return e;
 }
+/** data-roll에 적힌 시각을 숫자로 채운다. */
+const fillRolls = (n) => { for (const e of [n, ...n.querySelectorAll('[data-roll]')]) if (e.dataset.roll != null) digits(e, e.dataset.roll); };
 
 /* ---------- 바뀐 부분만 고치기 ---------- */
 const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range', 'dev', 'id'];
@@ -74,6 +79,7 @@ function patch(old, next) {
     if (next.data.trim() && !old.parentElement.closest('.num')) swap(old.parentElement);
     return;
   }
+  if (next.dataset.roll != null) { digits(old, next.dataset.roll); return; }
   if (old.matches('svg:not(.ring, .spark)')) {
     if (old.outerHTML !== next.outerHTML) { old.replaceWith(next); pop(next); }
     return;
@@ -92,6 +98,7 @@ function merge(old, next) {
     while (hit && keyOf(hit) !== keyOf(n)) hit = hit.nextSibling;
     if (!hit) {
       old.insertBefore(n, at);
+      if (n.nodeType === 1) fillRolls(n);
       if (n.nodeType === 1) (n.matches('svg, img') ? pop : rise)(n);
       continue;
     }

@@ -105,7 +105,7 @@ function drawZone() {
   const there = dateKey(p.zone, at), here = dateKey(mine, at);
   const day = there === here ? '오늘' : there > here ? '내일' : '어제';
   const line = (zone) => format(zone, { month: 'long', day: 'numeric', weekday: 'short' }, at);
-  const row = (name, zone, note) => `<div class="zone-row"><span><b>${name}</b><span class="sub">${format(zone, { timeZoneName: 'long' }, at).replace(/^[\d.\s]+/, '')}</span></span><span><b class="num">${timeAt(zone, h24)}</b><span class="sub num">${note}${line(zone)}</span></span></div>`;
+  const row = (name, zone, note) => `<div class="zone-row"><span><b>${name}</b><span class="sub">${format(zone, { timeZoneName: 'long' }, at).replace(/^[\d.\s]+/, '')}</span></span><span><b class="num" data-roll="${timeAt(zone, h24)}"></b><span class="sub num">${note}${line(zone)}</span></span></div>`;
   const min = data?.daily.temperature_2m_min[0], max = data?.daily.temperature_2m_max[0];
   morph(zone.root, `<header>세계 시각</header>${heading(p)}<p class="zone-gap">${compare(p.zone, mine, at)}</p>
     <div class="zone-rows">${row(esc(p.name), p.zone, `${day} · `)}${row('이 PC', mine, '')}</div>

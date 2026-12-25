@@ -344,8 +344,10 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 @property --p { syntax: "<number>"; inherits: true; initial-value: 1; }
 :root { transition: --accent .4s, --accent-light .4s; }
 .pill > * { flex: none; }
-.digit { position: relative; display: inline-block; white-space: pre; }
-.digit .gone { position: absolute; left: 0; top: 0; }
+/* 숫자 한 자리. 굴러가는 동안 칸 밖은 보이지 않는다. */
+.digit { display: inline-block; white-space: pre; clip-path: inset(0 -2px); }
+.digit i { position: relative; display: block; font-style: normal; }
+.digit .gone { position: absolute; left: 50%; top: -100%; translate: -50%; }
 
 /* 알약에 커서를 올리면 살짝 커졌다가 되튄다. 커지기만 해야 가장자리에서 커서가 들락거리지 않는다. */
 .pill { --bounce: cubic-bezier(.3, var(--kick, 2.4), .5, 1); transition: background .6s, scale .42s var(--bounce); }

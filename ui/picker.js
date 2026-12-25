@@ -2,7 +2,7 @@
 import { icons } from './icons.js';
 import { typing } from './island.js';
 import { globe } from './globe.js';
-import { morph, say } from './motion.js';
+import { digits, morph, say } from './motion.js';
 import { chosen, far, join, loadDongs, near, popular, timeAt as clock } from './places.js';
 import { popover } from './popover.js';
 
@@ -29,7 +29,7 @@ function drawList() {
 function caption(p) {
   say($('.city-name'), p.name);
   say($('.city-sub'), kind === 'world' ? [p.region, dayAt(p.zone)].filter(Boolean).join(' · ') : p.region);
-  say($('.city-time'), kind === 'world' ? timeAt(p.zone) : '');
+  digits($('.city-time'), kind === 'world' ? timeAt(p.zone) : '');
 }
 /** 고르기 전에도 가리킨 도시로 지구본이 돌아간다. */
 function show(p, zoom) {
