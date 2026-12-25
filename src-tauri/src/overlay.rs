@@ -1,5 +1,5 @@
 //! 모니터마다 하나씩 두는 바 창의 위치, 클릭 통과, 전체 화면 감지, 작업 표시줄 감시.
-use crate::{apps, glass, image, preview, settings, switcher, system, taskbar, timer};
+use crate::{apps, glass, image, preview, settings, switcher, system, taskbar, timer, tray};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering::SeqCst};
@@ -319,7 +319,7 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
         let Some(main) = screens().first().copied().and_then(|s| Bar::new(window, s)) else { return };
         let (mut bars, mut number) = (vec![main], 1);
         let mut was_down = false;
-        let mut tray = None;
+        let mut explorer = None;
         // 모니터를 켜고 끌 때는 목록이 잠깐 출렁이므로, 1초 동안 그대로일 때만 바를 만들거나 없앤다.
         let mut seen: (Vec<Screen>, Instant) = (Vec::new(), Instant::now());
         let mut slow = Instant::now() - Duration::from_secs(1);
@@ -340,13 +340,17 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                 } else {
                     taskbar::restore();
                 }
-                if now_tray != tray {
+                if now_tray != explorer {
                     // 탐색기가 다시 시작되면 숨김 상태와 자리 확보가 모두 사라진다. 처음 켤 때도 지난번에
                     // 강제로 끝나 상태 파일만 남았을 수 있으므로 자동 숨김을 다시 건다.
                     if replace && now_tray.is_some() {
                         taskbar::rehide();
                     }
-                    tray = now_tray;
+                    // 새 탐색기가 뜰 때 앱들이 다시 등록한 것 중 놓친 것까지 받는다.
+                    if now_tray.is_some() {
+                        tray::announce();
+                    }
+                    explorer = now_tray;
                     relayout();
                 }
                 let mut now = screens();
@@ -373,15 +377,17 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                         relayout();
                     }
                 }
-                if checked.elapsed() >= Duration::from_secs(1) {
+                // 자리 확보는 앱들이 트레이 아이콘을 다시 등록하는 몇 초를 피한다(tray.rs).
+                let quiet = !tray::gathering();
+                if quiet && checked.elapsed() >= Duration::from_secs(1) {
                     checked = Instant::now();
-                    let settling = placed.elapsed() < Duration::from_secs(6);
+                    let settling = placed.elapsed() < Duration::from_secs(10);
                     for bar in bars.iter_mut().filter(|b| b.lost() || (settling && b.shifted())) {
                         taskbar::release(bar.me);
                         bar.place();
                     }
                 }
-                if RELAYOUT.swap(false, SeqCst) {
+                if quiet && RELAYOUT.swap(false, SeqCst) {
                     release();
                     bars.iter_mut().for_each(Bar::place);
                     (placed, checked) = (Instant::now(), Instant::now());
