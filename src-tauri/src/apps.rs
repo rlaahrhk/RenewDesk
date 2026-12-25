@@ -1,7 +1,9 @@
 //! 고정된 앱과 실행 중인 창 목록, 앱 전환.
 use crate::image;
 use serde::Serialize;
-use std::{collections::HashMap, path::Path, sync::Mutex};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+use std::{collections::HashMap, sync::Mutex};
 use windows::core::{w, Interface, BOOL, BSTR, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
@@ -55,7 +57,10 @@ pub struct App {
 }
 
 static APPS: Mutex<Vec<App>> = Mutex::new(Vec::new());
-static CACHE: Mutex<Option<HashMap<String, (String, Option<String>)>>> = Mutex::new(None);
+/// 원본 → 이름, 아이콘, 읽은 때
+static CACHE: Mutex<Option<HashMap<String, (String, Option<String>, Instant)>>> = Mutex::new(None);
+/// 읽지 못한 아이콘이나 고정된 앱은 이만큼 지난 뒤 다시 읽는다. 로그인 직후에는 셸이 아직 준비되지 않았을 수 있다.
+const AGAIN: Duration = Duration::from_secs(10);
 
 fn aumid_of(store: &IPropertyStore) -> String {
     unsafe { store.GetValue(&PKEY_AppUserModel_ID) }
@@ -104,7 +109,9 @@ pub fn link_target(link: &Path) -> Option<String> {
 fn pins() -> Vec<Pin> {
     let s = crate::settings::get();
     let mut list: Vec<Pin> = windows_pins().into_iter().filter(|p| !s.bar_unpins.contains(&p.id)).collect();
-    list.extend(s.bar_pins.iter().filter_map(|source| own_pin(source)));
+    // 바에서 고정한 뒤 Windows에도 고정한 앱이 두 번 나오지 않게 한다.
+    let own: Vec<Pin> = s.bar_pins.iter().filter(|source| !list.iter().any(|p| p.id == **source)).filter_map(|source| own_pin(source)).collect();
+    list.extend(own);
     list
 }
 
@@ -135,7 +142,10 @@ pub fn toggle_pin(id: &str) -> Option<(Vec<String>, Vec<String>)> {
     let (app, s) = (find(id)?, crate::settings::get());
     let (mut own, mut hidden) = (s.bar_pins, s.bar_unpins);
     if app.pinned {
-        if own.contains(&app.id) { own.retain(|p| *p != app.id) } else { hidden.push(app.id) }
+        own.retain(|p| *p != app.id);
+        if windows_pins().iter().any(|p| p.id == app.id) && !hidden.contains(&app.id) {
+            hidden.push(app.id);
+        }
         return Some((own, hidden));
     }
     // 바에서 뺐던 Windows 고정이면 원래 자리로 되돌린다.
@@ -179,6 +189,80 @@ fn folder_id(exe: &str) -> Option<String> {
     })
 }
 
+/// 작업 표시줄에 고정된 항목. 스토어 앱은 바로 가기 파일 없이 앱 ID로만 고정된다. 파일이 고정 폴더 밖에 있을 수도 있다.
+#[derive(Clone, Debug)]
+enum Fixed {
+    Link(PathBuf),
+    App(Pin),
+}
+
+/// 고정 목록에서 항목의 셸 주소(ITEMIDLIST)를 차례로 꺼낸다. 항목은 0, 길이 4바이트, 주소로 되어 있고 0xFF로 끝난다.
+fn split_favorites(mut data: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut found = Vec::new();
+    loop {
+        match data.split_first()? {
+            (0xFF, _) => return Some(found),
+            (0, rest) => {
+                let (len, rest) = rest.split_first_chunk::<4>()?;
+                let len = u32::from_le_bytes(*len) as usize;
+                let list = rest.get(..len)?;
+                if !is_id_list(list) {
+                    return None;
+                }
+                found.push(list);
+                data = &rest[len..];
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// 길이가 앞에 붙은 조각들이 버퍼 안에서 0으로 끝나는지. 깨진 값을 셸에 넘기지 않게 한다.
+fn is_id_list(mut data: &[u8]) -> bool {
+    while let Some((len, _)) = data.split_first_chunk::<2>() {
+        match u16::from_le_bytes(*len) as usize {
+            0 => return true,
+            1 => return false,
+            len => match data.get(len..) {
+                Some(rest) => data = rest,
+                None => return false,
+            },
+        }
+    }
+    false
+}
+
+fn read_fixed(list: &[u8]) -> Option<Fixed> {
+    unsafe {
+        let item: IShellItem = SHCreateItemFromIDList(list.as_ptr() as *const _).ok()?;
+        let text = |kind| {
+            let raw = item.GetDisplayName(kind).ok()?;
+            let s = raw.to_string().ok();
+            CoTaskMemFree(Some(raw.0 as *const _));
+            s
+        };
+        if let Some(path) = text(SIGDN_FILESYSPATH) {
+            return Some(Fixed::Link(path.into()));
+        }
+        own_pin(&format!("{APPS_FOLDER}{}", text(SIGDN_PARENTRELATIVEPARSING)?)).map(Fixed::App)
+    }
+}
+
+/// Windows의 고정 목록. 읽을 수 없는 형식이면 비어 있다.
+fn favorites(data: &[u8]) -> Vec<Fixed> {
+    static LAST: Mutex<Option<(Vec<u8>, Vec<Fixed>, bool, Instant)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    if let Some((known, list, whole, at)) = &*last {
+        if known == data && (*whole || at.elapsed() < AGAIN) {
+            return list.clone();
+        }
+    }
+    let lists = split_favorites(data).unwrap_or_default();
+    let found: Vec<Fixed> = lists.iter().filter_map(|l| read_fixed(l)).collect();
+    *last = Some((data.to_vec(), found.clone(), found.len() == lists.len(), Instant::now()));
+    found
+}
+
 /// Windows 작업 표시줄에 고정된 순서대로 돌려준다.
 fn windows_pins() -> Vec<Pin> {
     let dir = Path::new(&std::env::var_os("APPDATA").unwrap_or_default())
@@ -188,17 +272,32 @@ fn windows_pins() -> Vec<Pin> {
         .and_then(|k| k.get_value("Favorites"))
         .map(|v| v.to_vec())
         .unwrap_or_default();
+    let fixed = favorites(&order);
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let place = |file: &str| fixed.iter().position(|f| matches!(f, Fixed::Link(p) if name(p) == file));
     let mut list: Vec<(usize, Pin)> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")))
         .filter_map(|e| {
-            let file: Vec<u8> = e.file_name().to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
-            let at = order.windows(file.len()).position(|w| w == file).unwrap_or(usize::MAX);
+            // 목록을 읽지 못해도 파일 이름이 나오는 차례로 순서를 맞춘다.
+            let raw = || {
+                let file: Vec<u8> = e.file_name().to_string_lossy().encode_utf16().flat_map(u16::to_le_bytes).collect();
+                order.windows(file.len()).position(|w| w == file).map(|at| fixed.len() + at)
+            };
+            let at = place(&name(&e.path())).or_else(raw).unwrap_or(usize::MAX);
             Some((at, read_pin(&e.path())?))
         })
         .collect();
+    let here: Vec<String> = list.iter().map(|(_, p)| name(Path::new(&p.lnk))).collect();
+    list.extend(fixed.iter().enumerate().filter_map(|(at, f)| match f {
+        Fixed::App(pin) => Some((at, pin.clone())),
+        Fixed::Link(path) if here.contains(&name(path)) => None,
+        // 시작 메뉴처럼 다른 폴더에 있는 바로 가기를 가리키는 고정도 있다.
+        Fixed::Link(path) if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) => path.is_file().then(|| read_pin(path)).flatten().map(|p| (at, p)),
+        Fixed::Link(path) => own_pin(&path.to_string_lossy()).map(|p| (at, p)),
+    }));
     list.sort_by_key(|(at, _)| *at);
     list.into_iter().map(|(_, p)| p).collect()
 }
@@ -258,9 +357,18 @@ fn windows_in_z_order() -> Vec<Win> {
     all.into_iter().filter(|h| is_app_window(*h)).filter_map(describe).collect()
 }
 
+fn same_id(pin: &Pin, win: &Win) -> bool {
+    !pin.aumid.is_empty() && (pin.aumid == win.aumid || pin.aumid == win.package)
+}
+
+/// 창이 속한 고정. 앱 ID가 같은 것이 먼저다. 브라우저로 설치한 웹 앱은 실행 파일이 브라우저와 같다.
+fn pin_of<'a>(pins: &'a [Pin], win: &Win) -> Option<&'a Pin> {
+    pins.iter().find(|p| same_id(p, win)).or_else(|| pins.iter().find(|p| matches(p, win)))
+}
+
 fn matches(pin: &Pin, win: &Win) -> bool {
     let (exe, target) = (win.exe.to_lowercase(), pin.target.to_lowercase());
-    if (!target.is_empty() && exe == target) || (!pin.aumid.is_empty() && pin.aumid == win.aumid) {
+    if (!target.is_empty() && exe == target) || same_id(pin, win) {
         return true;
     }
     // Discord처럼 바깥 폴더의 실행기가 하위 폴더의 같은 이름(또는 인자로 준) 파일을 여는 경우
@@ -300,7 +408,15 @@ fn shell_name(path: &str) -> Option<String> {
 
 fn cached(source: &str, name: impl Fn() -> String) -> (String, Option<String>) {
     let mut guard = CACHE.lock().unwrap();
-    guard.get_or_insert_with(HashMap::new).entry(source.into()).or_insert_with(|| (name(), image::icon(source))).clone()
+    let all = guard.get_or_insert_with(HashMap::new);
+    if let Some((name, icon, at)) = all.get(source) {
+        if icon.is_some() || at.elapsed() < AGAIN {
+            return (name.clone(), icon.clone());
+        }
+    }
+    let found = (name(), image::icon(source));
+    all.insert(source.into(), (found.0.clone(), found.1.clone(), Instant::now()));
+    found
 }
 
 /// 실행 파일의 이름과 아이콘. 설명이 없으면 파일 이름을 쓴다.
@@ -328,7 +444,7 @@ pub fn refresh() -> Vec<App> {
     let id_of = |w: &Win| if w.package.is_empty() { w.exe.to_lowercase() } else { w.package.clone() };
     wins.sort_by_key(|w| (previous.iter().position(|p| *p == id_of(w)).unwrap_or(usize::MAX), w.hwnd));
     for win in &wins {
-        let id = match pins.iter().find(|p| matches(p, win)) {
+        let id = match pin_of(&pins, win) {
             Some(p) => p.id.clone(),
             None => id_of(win),
         };
@@ -643,6 +759,55 @@ mod tests {
         let windows = std::env::var("WINDIR").unwrap();
         assert_eq!(folder_id(&format!(r"{windows}\notepad.exe")).unwrap(), r"{F38BF404-1D43-42F2-9305-67DE0B28FC23}\notepad.exe");
         assert_eq!(folder_id(r"D:\tools\a.exe"), None);
+    }
+    #[test]
+    fn favorites_are_split_into_lists() {
+        let data = [0, 6, 0, 0, 0, 4, 0, 9, 9, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0xFF, 1, 2];
+        assert_eq!(split_favorites(&data).unwrap(), [&[4, 0, 9, 9, 0, 0][..], &[0, 0][..]]);
+        assert_eq!(split_favorites(&[0xFF]).unwrap(), Vec::<&[u8]>::new());
+        // 중간에 잘렸거나, 길이가 버퍼를 넘거나, 모르는 형식
+        assert!(split_favorites(&data[..18]).is_none());
+        assert!(split_favorites(&[0, 200, 0, 0, 0, 4, 0]).is_none());
+        assert!(split_favorites(&[0, 4, 0, 0, 0, 9, 0, 0, 0, 0xFF]).is_none());
+        assert!(split_favorites(&[0, 2, 0, 0, 0, 1, 0, 0xFF]).is_none());
+        assert!(split_favorites(&[7]).is_none());
+        assert!(split_favorites(&[]).is_none());
+    }
+    #[test]
+    fn app_id_wins_over_the_browser_exe() {
+        let exe = r"C:\Chrome\chrome.exe";
+        let browser = Pin { id: "browser".into(), target: exe.into(), aumid: "Chrome".into(), ..Default::default() };
+        let site = Pin { id: "site".into(), target: r"C:\Chrome\chrome_proxy.exe".into(), aumid: "Chrome._crx_a".into(), ..Default::default() };
+        let pins = [browser, site];
+        assert_eq!(pin_of(&pins, &win(exe, "Chrome._crx_a")).unwrap().id, "site");
+        assert_eq!(pin_of(&pins, &win(exe, "Chrome")).unwrap().id, "browser");
+        assert_eq!(pin_of(&pins, &win(exe, "")).unwrap().id, "browser");
+    }
+    #[test]
+    fn store_pin_matches_the_package_id() {
+        let pin = Pin { aumid: "A_1!App".into(), ..Default::default() };
+        assert!(matches(&pin, &Win { package: "A_1!App".into(), ..win(r"C:\a.exe", "other") }));
+        assert!(!matches(&pin, &win(r"C:\a.exe", "")));
+    }
+    /// 이 PC에 고정된 앱을 모두 찾는지 본다.
+    #[test]
+    #[ignore]
+    fn real_pins_are_all_found() {
+        crate::system::com();
+        let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband").unwrap();
+        let data = key.get_value("Favorites").unwrap().to_vec();
+        let lists = split_favorites(&data).unwrap();
+        println!("목록 {}개, 읽음 {}개", lists.len(), favorites(&data).len());
+        for f in favorites(&data) {
+            println!("  {}", match f { Fixed::Link(p) => format!("파일 {} 있음 {}", p.file_name().unwrap().to_string_lossy(), p.exists()), Fixed::App(p) => format!("앱 {}", p.aumid) });
+        }
+        for p in windows_pins() {
+            println!("고정 {} / 아이콘 {}", p.name, image::icon(&p.lnk).is_some());
+        }
+        assert_eq!(windows_pins().len(), lists.len());
+        let now = Instant::now();
+        windows_pins();
+        println!("다시 읽기 {:?}", now.elapsed());
     }
     #[test]
     fn empty_pin_matches_nothing() {
