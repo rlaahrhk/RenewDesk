@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>RenewDesk 설치</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header data-tauri-drag-region><b data-tauri-drag-region>RenewDesk 설치</b><span id="trial" class="sub" hidden>시험 모드, 실제로 설치하지 않습니다</span>
+  <button id="min" aria-label="최소화"></button><button id="shut" aria-label="닫기"></button></header>
+<div id="desk">
+  <div id="dock" aria-hidden="true"><div class="side left"></div><div class="pill" id="p-weather"></div><div class="pill" id="p-clock"></div><div class="pill" id="p-apps"></div><div class="side right"></div><div class="pill" id="p-status"></div></div>
+  <div id="old-bar" aria-hidden="true"></div>
+  <main class="card" id="sheet">
+    <div id="title"><h1 tabindex="-1"></h1><p class="sub"></p></div>
+    <div id="page" class="scroll"></div>
+    <footer><span id="dots" aria-hidden="true"></span><span class="buttons" id="foot"></span></footer>
+  </main>
+</div>
+<script type="module" src="setup.js"></script>
+</body>
+</html>

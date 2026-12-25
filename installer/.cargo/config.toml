@@ -1,0 +1,3 @@
+# 앱과 같은 라이브러리를 두 번 빌드하지 않는다.
+[build]
+target-dir = "../src-tauri/target"

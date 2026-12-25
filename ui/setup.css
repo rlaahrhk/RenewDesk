@@ -1,0 +1,93 @@
+/* 설치 창. 알약, 줄, 스위치 같은 부품은 style.css 것을 그대로 쓴다. */
+body { display: flex; flex-direction: column; background: #10100e; }
+header { flex: none; display: flex; align-items: center; gap: 12px; height: 34px; padding-left: 14px; background: #10100e; }
+header b { font-size: 12px; }
+header #trial { color: #f4d94a; }
+header button { width: 44px; height: 34px; display: grid; place-items: center; }
+header button svg { width: 14px; height: 14px; }
+#min { margin-left: auto; }
+header button:hover { background: rgb(255 255 255 / .12); }
+#shut:hover { background: #c42b1c; }
+header button:disabled { opacity: .3; pointer-events: none; }
+
+/* 고른 설정이 바로 보이는 작은 바탕 화면 */
+#desk { position: relative; flex: 1; min-height: 0; overflow: hidden; background: rgb(var(--tint, 38 40 46)) center / cover; }
+#dock { position: absolute; left: 50%; bottom: 6px; display: flex; gap: 7px; width: max-content; transform-origin: 50% 100%; translate: -50% 0; transition: translate .5s var(--spring); }
+#desk.old #dock { translate: -50% -34px; }
+#desk.top #dock { bottom: auto; top: 6px; transform-origin: 50% 0; translate: -50% 0; }
+#dock .side { display: flex; gap: 7px; }
+#dock .pill { pointer-events: none; }
+#dock .pill:not([hidden]) { transition: background .3s; }
+.glass #dock .pill { backdrop-filter: blur(22px) saturate(1.3); }
+#p-weather svg { width: 17px; height: 17px; }
+#p-clock { min-width: 132px; justify-content: center; }
+#p-apps { gap: 10px; }
+#p-apps svg { width: 22px; height: 22px; }
+#p-apps .own { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); transition: background .3s; }
+#p-apps .own svg { width: 14px; height: 14px; }
+#old-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; justify-content: center; gap: 12px; background: rgb(28 28 30 / .94); translate: 0 100%; transition: translate .4s cubic-bezier(.2, .9, .3, 1); }
+#old-bar svg { width: 18px; height: 18px; }
+#old-bar i { width: 16px; height: 16px; border-radius: 4px; background: rgb(255 255 255 / .22); }
+#desk.old #old-bar { translate: 0; }
+
+/* 가운데 카드 */
+#sheet { inset: 56px 0 86px; margin: auto; width: 540px; height: fit-content; max-height: calc(100% - 142px); padding: 22px 22px 16px; border-radius: 26px; display: flex; flex-direction: column; transition: translate .5s var(--spring); }
+#desk.top #sheet { translate: 0 18px; }
+.glass #sheet { backdrop-filter: blur(34px) saturate(1.3); }
+#sheet { word-break: keep-all; }
+#title { flex: none; padding: 0 6px 14px; }
+h1 { font-size: 21px; font-weight: 600; line-height: 1.3; outline: 0; }
+#title .sub { margin-top: 4px; font-size: 13px; line-height: 1.5; }
+#page { flex: 0 1 auto; min-height: 0; }
+#page .group .row { min-height: 50px; }
+#page .group:last-child { margin-bottom: 2px; }
+footer:has(> #dots[hidden] + #foot:empty) { display: none; }
+footer { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 4px 0; min-height: 50px; }
+#dots { display: flex; gap: 6px; }
+#dots i { width: 6px; height: 6px; border-radius: 3px; background: rgb(255 255 255 / .25); transition: width .35s var(--spring), background .2s; }
+#dots i.on { width: 20px; background: var(--accent-light); }
+#foot { margin-left: auto; }
+#foot button { height: 34px; padding: 0 18px; border-radius: 17px; font-size: 13px; transition: background .2s, scale .22s var(--spring); }
+#foot button.primary, .glass #foot button.primary:not(:hover) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+#foot button.primary:hover { background: var(--accent-light); color: #000; }
+#sheet .swatches button { width: 22px; height: 22px; }
+#sheet .segment button { height: 28px; padding: 0 14px; }
+/* 스크롤 상자가 자르지 않게 초점 테두리를 안쪽에 그린다. */
+#page .row:focus-visible, #page input:focus-visible { outline-offset: -2px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 7px; padding: 4px 14px 14px; }
+.chips button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 16px; background: rgb(255 255 255 / .09); font-size: 13px; transition: background .2s, color .2s, scale .22s var(--spring); }
+.chips button:hover { background: rgb(255 255 255 / .17); }
+.chips button:active { scale: .94; }
+.chips [aria-pressed=true], .chips [aria-pressed=true]:hover { background: var(--accent); color: var(--on-accent); }
+.chips svg { width: 14px; height: 14px; }
+.lead { padding: 12px 14px 8px; }
+.lead .sub { display: block; }
+
+/* 환영과 완료 */
+.logo-mark { display: flex; align-items: center; gap: 5px; width: 92px; height: 40px; margin: 2px 6px 18px; padding: 0 9px; border-radius: 20px; background: #050505; box-shadow: 0 4px 16px rgb(0 0 0 / .4); }
+.logo-mark i { height: 22px; flex: 1; border-radius: 11px; background: #f4d94a; }
+.logo-mark u { width: 22px; height: 22px; border-radius: 50%; background: #fff; }
+.facts { margin: 0; padding: 0 6px; list-style: none; line-height: 1.75; font-size: 13px; }
+.facts li { display: flex; gap: 9px; }
+.facts svg { width: 15px; height: 15px; margin-top: 4px; color: var(--accent-light); }
+
+/* 설치하는 중 */
+.steps { list-style: none; padding: 0 6px 6px; }
+.steps li { display: flex; align-items: center; gap: 12px; height: 40px; font-size: 14px; color: var(--dim); transition: color .3s; }
+.steps li.now, .steps li.done { color: var(--ink); }
+.steps li > i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 2px solid rgb(255 255 255 / .22); }
+.steps li.now > i { border-color: rgb(255 255 255 / .22); border-top-color: var(--accent-light); animation: spin .8s linear infinite; }
+.steps li.done > i { border: 0; background: var(--accent); color: var(--on-accent); }
+.steps li svg { width: 13px; height: 13px; }
+@keyframes spin { to { rotate: 1turn; } }
+/* 움직임을 줄여도 멈춘 것처럼 보이지 않게 천천히 깜빡인다. */
+.calm .steps li.now > i { animation: wait 2s ease-in-out infinite !important; }
+@keyframes wait { 50% { opacity: .35; } }
+
+/* 동네 찾기 */
+#sheet .start-find { margin: 0 0 8px; }
+#sheet .results { padding: 0; }
+#sheet .results::before { display: none; }
+#sheet .result:hover, #sheet .result.on { background: var(--tile-hi); }
+#sheet .result > i svg { width: 16px; height: 16px; }

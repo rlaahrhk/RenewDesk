@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RenewDesk Setup",
+  "identifier": "kr.renewdesk.setup",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost https://geocoding-api.open-meteo.com https://photon.komoot.io"
+    }
+  },
+  "bundle": { "active": false, "publisher": "RenewDesk", "icon": ["../src-tauri/icons/icon.ico"] }
+}
