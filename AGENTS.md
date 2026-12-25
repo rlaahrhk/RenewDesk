@@ -8,6 +8,7 @@ src-tauri/src/
 ├─ glass.rs      # 알약 뒤 배경 블러(Windows 합성)
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
+├─ jump.rs       # 앱 우클릭 메뉴: 점프 목록, 관리자 실행·창 조절·작업 끝내기
 ├─ cli.rs        # gh·claude·codex를 PC마다 다른 설치 자리에서 찾아 실행
 ├─ widgets.rs    # 메모리·CPU·사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
@@ -59,6 +60,7 @@ ui/
 ├─ globe.js      # 지구본(WebGL), 지도 그림은 world.webp
 ├─ popover.js    # 위젯 카드 공통: 열고 닫기, 자리(새 카드는 main.js `POPS`에도 등록)
 ├─ editor.js     # 바 위 위젯 편집 카드: 끌기, 빼기, 넣기
+├─ jump.js       # 앱 아이콘 우클릭 메뉴 화면
 ├─ switcher.js   # 창 전환기 선택·검색·배치
 ├─ preview.js    # 앱 아이콘에 커서를 올리면 뜨는 창 미리보기
 ├─ overscroll.js # 목록이 위·아래 끝에 닿을 때 튕기는 움직임(모든 목록에 자동)
@@ -72,6 +74,7 @@ ui/
 - ui/main.js → `invoke` 명령 → main.rs → apps·system·settings
 - Alt+Tab 후크 → `switcher` 이벤트 → ui/switcher.js → `window_action`
 - 앱 아이콘에 커서 → ui/preview.js → `app_windows`·`window_shot`·`peek_window` → 고르면 `window_action`
+- 앱 아이콘 우클릭 → ui/jump.js → `app_menu`·`app_menu_act`·`toggle_pin` → jump.rs·apps.rs
 - Alt+Space·시계 클릭 → ui/island.js → `installed_apps`·`open_result`·`timer_action`
 - Windows 키·시작 단추 → `start` 이벤트 → ui/start.js → `start_pins`·`recent_files`·`open_result`
 - 검색어 → island.js `find` → tools.js `answers` → calc.js·`find_files`·`open_windows`·환율·날씨
@@ -111,6 +114,8 @@ ui/
 - 알림 배너는 원래 값을 `banners.json`에 저장한 뒤에만 끄고, 끄기·종료 때 복구
 - 알림 데이터베이스는 읽기 전용으로만 열기
 - 되돌릴 수 없는 빠른 명령은 두 번 눌러야 실행
+- 점프 목록의 비공개 COM 인터페이스는 알려진 IID가 맞을 때만 부르고, 없으면 목록만 빼기
+- 바의 고정·제거는 `bar_pins`·`bar_unpins`에만 저장(Windows의 고정은 바꾸지 않음)
 - 통화 음소거는 앱의 단추로만 하고 Windows 마이크는 끄지 않음
 - 바 높이는 overlay.rs `BAR_HEIGHT`와 style.css를 함께 변경
 - 마우스를 받는 요소에는 `hit` 클래스 필수

@@ -11,6 +11,7 @@ mod controls;
 mod files;
 mod glass;
 mod image;
+mod jump;
 mod media;
 mod network;
 mod notify;
@@ -82,6 +83,30 @@ fn app_action(id: String, action: String) {
         "close" => apps::close_all(&id),
         _ => {}
     }
+}
+
+/// 앱 아이콘의 우클릭 메뉴에 보일 것.
+#[tauri::command(async)]
+fn app_menu(id: String) -> Option<jump::Menu> {
+    system::com();
+    jump::menu(&id)
+}
+
+/// key가 있으면 점프 목록의 항목을, 없으면 앱이나 창을 다룬다.
+#[tauri::command(async)]
+fn app_menu_act(id: String, action: String, key: Option<String>) -> Result<(), String> {
+    system::com();
+    match key {
+        Some(key) => jump::item(&id, key, action),
+        None => jump::act(&id, action),
+    }
+}
+
+/// 고정하거나 뺀 뒤의 설정값.
+#[tauri::command(async)]
+fn toggle_pin(id: String) -> Option<Value> {
+    system::com();
+    apps::toggle_pin(&id).map(|(pins, unpins)| json!({ "bar_pins": pins, "bar_unpins": unpins }))
 }
 
 /// 전환기에서 창을 고르거나(`switch`) 닫거나(`close`) 그만둘 때(`end`) 부른다.
@@ -373,7 +398,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin
         ])
         .setup(|app| {
             let window = app.get_webview_window("bar").ok_or("바 창이 없습니다.")?;

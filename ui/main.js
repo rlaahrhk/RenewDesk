@@ -8,6 +8,7 @@ import * as editor from './editor.js';
 import * as motion from './motion.js';
 import * as ai from './ai.js';
 import * as github from './github.js';
+import * as jump from './jump.js';
 import * as media from './media.js';
 import * as picker from './picker.js';
 import * as sky from './sky.js';
@@ -416,23 +417,29 @@ $('#panel').addEventListener('pointerdown', (e) => {
 
 /* ---------- 메뉴 ---------- */
 function showMenu(anchor, items, keep) {
+  const html = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
+  placeMenu(anchor, html, (t) => { const i = t.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } }, keep);
+}
+/** html이 null이면 내용은 두고 자리만 다시 잡는다. again: 열린 메뉴 안에서 화면만 바꾼다. */
+function placeMenu(anchor, html, click, keep, again) {
   preview.close();
   if (!keep) closeCards();
   const m = $('#menu');
   // 블러는 창 뒤만 흐리므로, 시작 화면 위에 겹치는 메뉴는 비치지 않게 한다.
   m.classList.toggle('solid', !!keep);
-  m.innerHTML = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
-  m.onclick = (e) => { const i = e.target.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } };
+  if (html != null) m.innerHTML = html;
+  m.onclick = (e) => click(e.target);
   clearTimeout(hideMenu.timer);
   m.classList.remove('closing');
   m.hidden = false;
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
   m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
   m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
-  motion.stagger(m.children, (e, delay) => motion.rise(e, delay, isTop() ? -8 : 8), 16);
+  if (!again) motion.stagger(m.children, (e, delay) => motion.rise(e, delay, isTop() ? -8 : 8), 16);
   moved();
 }
 function hideMenu() {
+  jump.cancel();
   const m = $('#menu');
   if (m.hidden || m.classList.contains('closing')) return;
   m.classList.add('closing');
@@ -442,6 +449,7 @@ function hideMenu() {
 
 document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
+  if (jump.context(e.target) || e.target.closest('#menu')) return;
   const icon = e.target.closest('[data-tray]');
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
   const more = island.moreOf(e.target);
@@ -450,10 +458,10 @@ document.addEventListener('contextmenu', (e) => {
   if (e.target.closest('#start')) { start.menu(e.target); return; }
   const button = e.target.closest('[data-app]');
   if (button) {
-    const app = apps.find((a) => a.id === button.dataset.app);
-    const run = (action) => () => invoke('app_action', { id: app.id, action });
     closePanel();
-    showMenu(button, [[app.windows.length ? '새 창 열기' : '열기', run('new')], ...(app.windows.length ? [[app.windows.length > 1 ? '모든 창 닫기' : '창 닫기', run('close')]] : [])]);
+    preview.close();
+    hideMenu();
+    jump.open(button, apps.find((a) => a.id === button.dataset.app), e.shiftKey);
   } else if (e.target.closest('.pill') && !e.target.closest('#search')) {
     closePanel();
     showMenu(e.target.closest('.pill'), [['위젯 편집', openEditor], ['알림 보기', () => openPanel('alerts')], ['RenewDesk 설정', () => openPanel('settings')], ['작업 표시줄 10초 동안 보기', () => act('peek')], ['RenewDesk 종료', () => act('quit')]]);
@@ -581,7 +589,7 @@ document.addEventListener('dblclick', (e) => {
 });
 
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('#menu')) hideMenu();
+  if (!e.composedPath().some((n) => n.id === 'menu')) hideMenu();
   for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
@@ -623,6 +631,7 @@ switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
 call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
+jump.setup({ show: (anchor, html, click, again) => placeMenu(anchor, html, click, false, again), hide: hideMenu, save: (pins) => store({ ...settings, ...pins }) });
 preview.setup({ apps: () => apps, ready: () => !open && $('#menu').hidden && $('#switcher').hidden && $('#start').hidden && $('#editor').hidden, option: (key) => settings?.[key], changed: moved, calm: calmNow });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;

@@ -5,7 +5,7 @@ use std::{collections::HashMap, path::Path, sync::Mutex};
 use windows::core::{w, Interface, BOOL, BSTR, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
-use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Com::*;
@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 #[derive(Clone, Debug, Default)]
 struct Pin {
+    id: String,
     name: String,
     lnk: String,
     target: String,
@@ -41,8 +42,16 @@ pub struct App {
     pub icon: Option<String>,
     pub active: bool,
     pub windows: Vec<isize>,
+    pub pinned: bool,
     #[serde(skip)]
     launch: String,
+    /// 점프 목록과 메뉴에서 쓰는 정보. 창이 있으면 창의 것이 먼저다.
+    #[serde(skip)]
+    pub aumid: String,
+    #[serde(skip)]
+    pub exe: String,
+    #[serde(skip)]
+    pub packaged: bool,
 }
 
 static APPS: Mutex<Vec<App>> = Mutex::new(Vec::new());
@@ -66,6 +75,7 @@ fn read_pin(path: &Path) -> Option<Pin> {
         let _ = link.GetArguments(&mut args);
         let text = |b: &[u16]| String::from_utf16_lossy(&b[..b.iter().position(|c| *c == 0).unwrap_or(b.len())]);
         let mut pin = Pin {
+            id: lnk.clone(),
             name: path.file_stem()?.to_string_lossy().to_string(),
             lnk,
             target: text(&target),
@@ -90,8 +100,87 @@ pub fn link_target(link: &Path) -> Option<String> {
     read_pin(link).map(|p| p.target).filter(|t| !t.is_empty())
 }
 
-/// 작업 표시줄에 고정된 순서대로 돌려준다.
+/// 바에 고정한 앱. Windows 작업 표시줄의 고정에서 뺀 것을 빼고, 바에서 직접 고정한 것을 뒤에 붙인다.
 fn pins() -> Vec<Pin> {
+    let s = crate::settings::get();
+    let mut list: Vec<Pin> = windows_pins().into_iter().filter(|p| !s.bar_unpins.contains(&p.id)).collect();
+    list.extend(s.bar_pins.iter().filter_map(|source| own_pin(source)));
+    list
+}
+
+const APPS_FOLDER: &str = r"shell:AppsFolder\";
+
+fn own_pin(source: &str) -> Option<Pin> {
+    let mut pin = Pin { id: source.into(), lnk: source.into(), ..Default::default() };
+    match source.strip_prefix(APPS_FOLDER) {
+        Some(id) => {
+            let item: IShellItem2 = unsafe { SHCreateItemFromParsingName(&HSTRING::from(source), None) }.ok()?;
+            pin.aumid = id.into();
+            pin.target = unsafe { item.GetString(&PKEY_Link_TargetParsingPath).map(|s| { let t = s.to_string().unwrap_or_default(); CoTaskMemFree(Some(s.0 as *const _)); t }) }.unwrap_or_default();
+            pin.name = shell_name(source)?;
+        }
+        None => {
+            if !Path::new(source).is_file() {
+                return None;
+            }
+            pin.target = source.into();
+            pin.name = describe_exe(source).0;
+        }
+    }
+    Some(pin)
+}
+
+/// 고정하거나 뺀 뒤의 `bar_pins`와 `bar_unpins`. 저장은 화면이 한다.
+pub fn toggle_pin(id: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let (app, s) = (find(id)?, crate::settings::get());
+    let (mut own, mut hidden) = (s.bar_pins, s.bar_unpins);
+    if app.pinned {
+        if own.contains(&app.id) { own.retain(|p| *p != app.id) } else { hidden.push(app.id) }
+        return Some((own, hidden));
+    }
+    // 바에서 뺐던 Windows 고정이면 원래 자리로 되돌린다.
+    let win = Win { hwnd: 0, exe: app.exe.clone(), package: String::new(), aumid: app.aumid.clone() };
+    match windows_pins().iter().find(|p| hidden.contains(&p.id) && matches(p, &win)) {
+        Some(pin) => hidden.retain(|p| *p != pin.id),
+        // 실행 파일 자리는 업데이트하면 바뀔 수 있어 시작 메뉴에 등록된 앱이면 그쪽을 쓴다.
+        None => {
+            let listed = format!("{APPS_FOLDER}{}", app.aumid);
+            let source = if !app.aumid.is_empty() && own_pin(&listed).is_some() { listed } else { app.launch };
+            if !own.contains(&source) { own.push(source) }
+        }
+    }
+    Some((own, hidden))
+}
+
+/// Windows가 점프 목록을 저장할 때 썼을 앱 ID 후보. 앞의 것이 더 확실하다.
+pub fn list_ids(app: &App) -> Vec<String> {
+    let mut ids = vec![app.aumid.clone()];
+    if app.exe.to_lowercase().ends_with(r"\explorer.exe") {
+        ids.push("Microsoft.Windows.Explorer".into());
+    }
+    if !app.packaged {
+        ids.extend(folder_id(&app.exe));
+        ids.push(app.exe.clone());
+    }
+    ids.retain(|id| !id.is_empty());
+    ids.dedup();
+    ids
+}
+
+/// 앱 ID를 정하지 않은 프로그램은 경로가 ID가 되고, 잘 알려진 폴더는 GUID로 바뀐다.
+fn folder_id(exe: &str) -> Option<String> {
+    [FOLDERID_ProgramFilesX64, FOLDERID_ProgramFilesX86, FOLDERID_System, FOLDERID_Windows].iter().find_map(|id| unsafe {
+        let raw = SHGetKnownFolderPath(id, KF_FLAG_DEFAULT, None).ok()?;
+        let folder = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0 as *const _));
+        let folder = folder?;
+        let inside = exe.get(..folder.len()).is_some_and(|start| start.eq_ignore_ascii_case(&folder)) && exe[folder.len()..].starts_with('\\');
+        inside.then(|| format!("{{{id:?}}}{}", &exe[folder.len()..]))
+    })
+}
+
+/// Windows 작업 표시줄에 고정된 순서대로 돌려준다.
+fn windows_pins() -> Vec<Pin> {
     let dir = Path::new(&std::env::var_os("APPDATA").unwrap_or_default())
         .join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar");
     let order = windows_registry::CURRENT_USER
@@ -229,7 +318,8 @@ pub fn refresh() -> Vec<App> {
     for pin in &pins {
         let source = if pin.name == "파일 탐색기" { &pin.target } else { &pin.lnk };
         let (name, icon) = cached(source, || pin.name.clone());
-        apps.push(App { id: pin.lnk.clone(), name, icon, active: false, windows: vec![], launch: pin.lnk.clone() });
+        let packaged = pin.target.is_empty() && !pin.aumid.is_empty();
+        apps.push(App { id: pin.id.clone(), name, icon, active: false, windows: vec![], pinned: true, launch: pin.lnk.clone(), aumid: pin.aumid.clone(), exe: pin.target.clone(), packaged });
     }
     let mut wins = windows_in_z_order();
     // 새 창은 핸들 순서로 붙여서 z 순서가 바뀌어도 아이콘 자리가 흔들리지 않게 한다.
@@ -239,7 +329,7 @@ pub fn refresh() -> Vec<App> {
     wins.sort_by_key(|w| (previous.iter().position(|p| *p == id_of(w)).unwrap_or(usize::MAX), w.hwnd));
     for win in &wins {
         let id = match pins.iter().find(|p| matches(p, win)) {
-            Some(p) => p.lnk.clone(),
+            Some(p) => p.id.clone(),
             None => id_of(win),
         };
         let index = apps.iter().position(|a| a.id == id).unwrap_or_else(|| {
@@ -251,10 +341,18 @@ pub fn refresh() -> Vec<App> {
                     .or(stem)
                     .unwrap_or_default()
             });
-            apps.push(App { id, name, icon, active: false, windows: vec![], launch: source });
+            apps.push(App { id, name, icon, active: false, windows: vec![], pinned: false, launch: source, aumid: String::new(), exe: String::new(), packaged: false });
             apps.len() - 1
         });
-        apps[index].windows.push(win.hwnd);
+        let app = &mut apps[index];
+        app.windows.push(win.hwnd);
+        if app.windows.len() == 1 {
+            app.exe = win.exe.clone();
+            app.packaged = !win.package.is_empty();
+            if !win.aumid.is_empty() {
+                app.aumid = win.aumid.clone();
+            }
+        }
         apps[index].active |= win.hwnd == foreground;
     }
     for app in &mut apps {
@@ -264,7 +362,7 @@ pub fn refresh() -> Vec<App> {
     apps
 }
 
-fn find(id: &str) -> Option<App> {
+pub fn find(id: &str) -> Option<App> {
     APPS.lock().unwrap().iter().find(|a| a.id == id).cloned()
 }
 
@@ -539,6 +637,12 @@ mod tests {
     #[test]
     fn web_query_is_encoded() {
         assert_eq!(percent_encode("가 a&b"), "%EA%B0%80%20a%26b");
+    }
+    #[test]
+    fn known_folders_become_ids() {
+        let windows = std::env::var("WINDIR").unwrap();
+        assert_eq!(folder_id(&format!(r"{windows}\notepad.exe")).unwrap(), r"{F38BF404-1D43-42F2-9305-67DE0B28FC23}\notepad.exe");
+        assert_eq!(folder_id(r"D:\tools\a.exe"), None);
     }
     #[test]
     fn empty_pin_matches_nothing() {
