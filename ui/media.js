@@ -85,8 +85,8 @@ function follow() {
   }
   const key = keyOf(media);
   if (song.key !== key || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
-  // 3초마다 1초씩 곡 이름 대신 알린다.
-  const tell = !!lacking() && (Date.now() - song.at) % 3000 >= 2000;
+  // 곡 이름 3초, 안내 1초를 번갈아 보인다.
+  const tell = !!lacking() && (Date.now() - song.at) % 4000 >= 3000;
   if (tell !== !!song.tell) { song.tell = tell; hooks.redraw(); }
   const lines = timed(), line = lines ? lyrics.indexAt(lines, place(media) + LEAD) : -1;
   if (line === song.line) return;
