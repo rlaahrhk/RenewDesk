@@ -479,10 +479,16 @@ pub fn act(id: &str, action: String) -> Result<(), String> {
         "size" => system(SC_SIZE),
         "end" if !app.exe.to_lowercase().ends_with(r"\explorer.exe") => {
             let mut ids: Vec<u32> = app.windows.iter().map(|h| process_of(HWND(*h as *mut _))).collect();
+            ids.sort();
             ids.dedup();
             for pid in ids.into_iter().filter(|p| *p != 0 && *p != std::process::id()) {
                 unsafe {
-                    let process = OpenProcess(PROCESS_TERMINATE, false, pid).map_err(|_| "권한이 없어 끝내지 못했습니다. 관리자 권한으로 실행한 앱일 수 있습니다.")?;
+                    let process = match OpenProcess(PROCESS_TERMINATE, false, pid) {
+                        Ok(process) => process,
+                        // 앞의 프로세스를 끝내면서 함께 끝났다.
+                        Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => continue,
+                        Err(_) => return Err("권한이 없어 끝내지 못했습니다. 관리자 권한으로 실행한 앱일 수 있습니다.".into()),
+                    };
                     let done = TerminateProcess(process, 1);
                     let _ = CloseHandle(process);
                     done.map_err(|e| e.message())?;
