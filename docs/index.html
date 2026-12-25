@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RenewDesk - Windows 11 작업 표시줄을 새롭게</title>
+<meta name="description" content="Windows 11 작업 표시줄을 알약 모양 바와 퀵패널로 바꿔 주는 무료 프로그램입니다.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="RenewDesk">
+<meta property="og:description" content="Windows 11 작업 표시줄을 알약 모양 바와 퀵패널로 바꿔 주는 무료 프로그램입니다.">
+<meta property="og:image" content="https://rlaahrhk.github.io/RenewDesk/images/hero.webp">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="704">
+<link rel="icon" href="images/icon.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<header class="nav glass">
+  <a class="brand" href="./"><img src="images/icon.png" alt="" width="30" height="30">RenewDesk</a>
+  <nav aria-label="주 메뉴">
+    <a href="#features">기능</a>
+    <a href="#widgets">위젯</a>
+    <a href="#install">설치</a>
+    <a href="https://github.com/rlaahrhk/RenewDesk">GitHub</a>
+  </nav>
+  <a class="button small" href="https://github.com/rlaahrhk/RenewDesk/releases/latest">다운로드</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="stage" role="img" aria-label="RenewDesk 사용 예시. 커서가 바의 위젯을 눌러 음악, 검색, 퀵패널, 알림, 통화, 시작 화면, 창 전환기를 차례로 열어 보인다."><iframe src="demo/index.html" title="RenewDesk 사용 예시" tabindex="-1" inert></iframe></div>
+    <div class="intro">
+      <h1>작업 표시줄을 새롭게</h1>
+      <div class="pitch">
+      <p class="lead">RenewDesk는 Windows 11 작업 표시줄을 반투명한 알약 모양 바와 퀵패널로 바꿔 주는 무료 프로그램입니다.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/rlaahrhk/RenewDesk/releases/latest">Windows용 다운로드</a>
+        <a class="button ghost" href="#features">기능 살펴보기</a>
+      </div>
+      <p class="fine">Windows 11 64비트 <button class="pause" type="button" hidden>데모 멈춤</button></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>자주 쓰는 기능을 바 가까이에</h2>
+    <div class="feature panel">
+      <div class="caps" aria-hidden="true"><i class="coral"></i><i class="lemon"></i></div>
+      <div class="ui" style="--w:320;--h:461;--r:24"><img src="images/panel.webp" alt="Wi-Fi, 블루투스, 밝기, 소리, 배터리, 바로 가기 단추와 트레이가 모인 퀵패널" width="640" height="922" loading="lazy"></div>
+      <div class="note glass"><h3>한 번에 여는 퀵패널</h3><p>네트워크, 블루투스, 소리, 밝기, 전원, 트레이와 알림을 한곳에서 확인하고 바꿉니다.</p></div>
+    </div>
+    <div class="feature search">
+      <div class="caps" aria-hidden="true"><i class="cobalt"></i><i class="lemon"></i></div>
+      <div class="ui" style="--w:480;--h:634;--r:24"><img src="images/search.webp" alt="계산기, 환율, 단위 변환, 타이머, 날씨 등 검색에서 쓸 수 있는 기능 목록" width="960" height="1268" loading="lazy"></div>
+      <div class="note glass"><h3>답까지 바로 나오는 검색</h3><p><kbd>Alt</kbd> <kbd>Space</kbd>를 누르고 입력하세요. 앱과 파일을 찾고 계산, 환율, 날씨, 타이머도 바로 처리합니다.</p></div>
+    </div>
+    <div class="feature switch">
+      <div class="caps" aria-hidden="true"><i class="cobalt"></i><i class="coral"></i><i class="lemon"></i></div>
+      <div class="ui" style="--w:898;--h:400;--r:24"><img src="images/switch.webp" alt="열린 창 여섯 개를 미리보기로 보여 주는 창 전환기" width="1796" height="800" loading="lazy"></div>
+      <div class="note glass"><h3>미리 보고 고르는 창 전환기</h3><p><kbd>Alt</kbd> <kbd>Tab</kbd>으로 열린 창을 미리 봅니다. 창 이름을 입력해 찾거나 숫자 키로 바로 이동할 수 있습니다.</p></div>
+    </div>
+  </section>
+
+  <section id="widgets">
+    <div class="caps" aria-hidden="true"><i class="azure"></i><i class="coral"></i><i class="white"></i></div>
+    <h2>필요한 정보만 골라 담으세요</h2>
+    <p class="lead">메모리, CPU, 음악, 날씨, 세계 시각, GitHub, AI 사용률을 바에 놓고 순서도 바꿀 수 있습니다.</p>
+    <div class="cards">
+      <div>
+        <article><div class="ui" style="--w:340;--h:412;--r:24"><img src="images/call.webp" alt="통화 시간, 참가자, 마이크와 스피커가 나오는 통화 카드" width="680" height="824" loading="lazy"></div><h3>통화</h3><p>통화 시간과 참가자를 보고, 마이크를 끄거나 통화방에서 나갑니다.</p></article>
+        <article><div class="ui" style="--w:400;--h:146;--r:28"><img src="images/buds.webp" alt="이어버드 모델과 왼쪽, 오른쪽, 케이스 배터리가 나오는 연결 카드" width="800" height="292" loading="lazy"></div><h3>갤럭시 버즈</h3><p>연결하면 양쪽 이어버드와 케이스의 배터리를 보여 줍니다.</p></article>
+      </div>
+      <div>
+        <article><div class="ui" style="--w:340;--h:218;--r:24"><img src="images/media.webp" alt="앨범 그림과 재생 단추가 있는 음악 카드" width="680" height="436" loading="lazy"></div><h3>음악</h3><p>재생 중인 곡을 확인하고, 다음 곡으로 넘기거나 원하는 위치로 옮깁니다.</p></article>
+        <article><div class="ui" style="--w:340;--h:89;--r:20"><img src="images/toast1.webp" alt="Discord에서 온 메시지 알림 카드" width="680" height="178" loading="lazy"></div><div class="ui" style="--w:340;--h:129;--r:20"><img src="images/toast2.webp" alt="일정 보기와 답장 단추가 있는 Outlook 알림 카드" width="680" height="258" loading="lazy"></div><h3>알림</h3><p>Windows 알림을 바와 어울리는 카드로 띄웁니다.</p></article>
+      </div>
+      <div>
+        <article><div class="ui" style="--w:400;--h:320;--r:24"><img src="images/ai.webp" alt="Claude와 Codex의 남은 사용 한도 카드" width="800" height="640" loading="lazy"></div><h3>AI 사용 한도</h3><p>Claude와 Codex의 남은 한도와 초기화 시각을 보여 줍니다.</p></article>
+        <article><div class="ui" style="--w:486;--h:229;--r:24"><img src="images/github.webp" alt="최근 1년의 GitHub 기여 기록 카드" width="972" height="458" loading="lazy"></div><h3>GitHub</h3><p>기여 기록과 PR, 저장소의 검사 상태를 확인합니다.</p></article>
+      </div>
+    </div>
+    <p class="fine">실제 앱 화면에 예시 데이터를 넣어 촬영했습니다. 화면 속 이름과 곡은 지어낸 것입니다. 배경 진하기는 설정에서 바꿀 수 있습니다.</p>
+  </section>
+
+  <section class="trust">
+    <h2>끄면 원래대로 돌아옵니다</h2>
+    <div class="caps" aria-hidden="true"><i class="cobalt"></i><i class="coral"></i></div>
+    <dl class="glass">
+      <div><dt>Windows 설정 복구</dt><dd>종료하거나 제거하면 숨긴 작업 표시줄과 알림 배너를 되돌립니다.</dd></div>
+      <div><dt>사용 기록을 모으지 않음</dt><dd>설정은 내 컴퓨터에만 저장합니다. 날씨와 환율처럼 필요한 기능만 <a href="https://github.com/rlaahrhk/RenewDesk#개인정보">외부 서비스</a>에 접속합니다.</dd></div>
+      <div><dt>자동 업데이트</dt><dd>새 버전을 미리 받아 두고 컴퓨터를 쓰지 않을 때 설치합니다. 설정에서 끌 수 있습니다.</dd></div>
+    </dl>
+  </section>
+
+  <section id="install" class="install">
+    <div class="caps" aria-hidden="true"><i class="lemon"></i><i class="white"></i></div>
+    <h2>지금 RenewDesk를 써 보세요</h2>
+    <p class="lead">설치 파일을 받아 실행하세요. 관리자 권한 없이 내 계정에만 설치됩니다.</p>
+    <a class="button" href="https://github.com/rlaahrhk/RenewDesk/releases/latest">Windows용 다운로드</a>
+    <p class="fine">아직 코드 서명 인증서가 없어 “Windows의 PC 보호” 창이 나올 수 있습니다. GitHub Releases에서 받은 파일이 맞다면 <b>추가 정보 → 실행</b>을 누르세요.</p>
+  </section>
+</main>
+
+<footer>
+  <a class="brand" href="./"><img src="images/icon.png" alt="" width="26" height="26">RenewDesk</a>
+  <nav aria-label="바닥글 메뉴">
+    <a href="https://github.com/rlaahrhk/RenewDesk">GitHub</a>
+    <a href="https://github.com/rlaahrhk/RenewDesk/releases">버전 기록</a>
+    <a href="https://github.com/rlaahrhk/RenewDesk/issues">문의</a>
+  </nav>
+  <div class="credits">
+    <p>화면에 나온 앱 이름과 아이콘은 각 소유자의 상표입니다.</p>
+  </div>
+</footer>
+<script src="site.js"></script>
+</body>
+</html>

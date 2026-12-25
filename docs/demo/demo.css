@@ -1,0 +1,21 @@
+/* 홈페이지 데모에만 쓰는 모양. 앱의 모양은 style.css에 있다. */
+html, body { pointer-events: none; }
+.pill, .card, #island:is([data-view=search], [data-view=buds]) { backdrop-filter: blur(20px) saturate(1.2); }
+#panel:not(.open) { backdrop-filter: none; }
+#cursor { position: fixed; left: 0; top: 0; z-index: 9; width: 26px; height: 26px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .4)); }
+#cursor svg { width: 26px; height: 26px; transform-origin: 4px 3px; transition: scale .1s; }
+#cursor.down svg { scale: .82; }
+.caps { position: fixed; inset: 0; mask: linear-gradient(#000 calc(100% - 110px), transparent); }
+.caps i { position: absolute; border-radius: 999px; rotate: -32deg; }
+.caps .cobalt { width: 1240px; height: 390px; right: -130px; bottom: -40px; background: linear-gradient(90deg, #1550cf, #5a97ff); }
+.caps .lemon { width: 560px; height: 170px; right: 40px; bottom: 60px; background: linear-gradient(90deg, #ffc61a, #ffe27a); }
+.caps .coral { width: 760px; height: 230px; left: -90px; bottom: 0; background: linear-gradient(90deg, #ff7a52, #ffb59b); }
+@media (max-width: 1450px) { .caps i { scale: .6; } .caps .cobalt { right: -420px; bottom: 0; } .caps .coral { left: -340px; } }
+/* 소개 글을 가리지 않도록 시작 화면을 낮춘다. */
+#start { height: 460px; }
+/* 휴대폰에서는 검색창이 펼쳐질 자리를 남긴다. */
+#island { flex-shrink: 0; }
+@media (max-width: 1000px) { #weather, .app:nth-child(n + 5) { display: none; } }
+/* 통화 알약이 왼쪽 구석에 나오는 동안 겹치는 위젯은 잠깐 비운다. */
+#w-memory { transition: opacity .3s, scale .18s; }
+body:has(#call.open) #w-memory { opacity: 0; }

@@ -36,6 +36,8 @@ installer/                    # 설치 창(별도 실행 파일, 화면은 ui/se
 ├─ build.rs                   # 앱 버전 읽기, NSIS 설치 파일 넣기
 └─ src/                       # main.rs 창과 명령, latest.rs 최신 버전 받기, install.rs 설치·설정 저장
 .github/workflows/release.yml # 시험 → 설치 파일 → 설치 창 → GitHub Releases
+docs/                         # 소개 홈페이지(GitHub Pages), 화면 사진은 images/
+└─ demo/       # 첫 화면에서 도는 데모. ui/를 바꾸면 build.ps1로 다시 묶기(예시 자료 data.js, 시나리오 demo.js)
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
 ├─ settings.js   # 설정 분류·항목 정의와 설정 화면(항목 추가는 여기)
