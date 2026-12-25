@@ -27,9 +27,10 @@ const toggle = () => button('toggle', media.playing ? icons.pause : icons.play, 
 
 export function pill() {
   if (!media) return null;
-  const lines = hooks.option('lyrics') === 'all' && timed(), words = lines && media.playing && lines[song.line]?.text;
-  // 줄마다 알약 너비가 바뀌면 옆 위젯이 흔들려, 가사가 나오는 곡은 너비를 고정한다.
-  return [`${cover('m-thumb')}<b class="m-title${lines ? ' sung' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
+  const lines = hooks.option('lyrics') === 'all' && timed(), missing = lacking();
+  const words = lines ? media.playing && lines[song.line]?.text : missing && song.tell && missing;
+  // 줄마다 알약 너비가 바뀌면 옆 위젯이 흔들려, 가사가 나오는 곡은 너비를 고정한다. 가사가 없다고 알리는 곡도 같다.
+  return [`${cover('m-thumb')}<b class="m-title${lines ? ' sung' : missing ? ' missing' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
 }
 
 const card = popover(document.querySelector('#media'), draw, '.m-top, .m-seek, .m-keys, .m-lyrics, .m-note', () => hooks);
@@ -70,6 +71,13 @@ const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
 const wanted = () => !!media && (hooks.option('lyrics') ?? 'off') !== 'off' && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
 const timed = () => (wanted() && song.key === keyOf(media) && song.data?.lines.length ? song.data.lines : null);
 
+/** 바에 가사를 보이는데 곡에 가사가 없으면 알릴 말. 움직임을 줄였거나 멈춰 있으면 알리지 않는다. */
+function lacking() {
+  if (hooks.option('lyrics') !== 'all' || still() || !wanted() || !media.playing || song.key !== keyOf(media)) return '';
+  if (song.state === 'none') return '가사를 찾을 수 없습니다.';
+  return song.data?.instrumental && !song.data.lines.length ? '가사가 없는 연주곡입니다.' : '';
+}
+
 function follow() {
   if (!wanted()) {
     if (song.key) { song = { key: '', state: 'none', line: -1 }; changed(); }
@@ -77,6 +85,9 @@ function follow() {
   }
   const key = keyOf(media);
   if (song.key !== key || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
+  // 3초마다 1초씩 곡 이름 대신 알린다.
+  const tell = !!lacking() && (Date.now() - song.at) % 3000 >= 2000;
+  if (tell !== !!song.tell) { song.tell = tell; hooks.redraw(); }
   const lines = timed(), line = lines ? lyrics.indexAt(lines, place(media) + LEAD) : -1;
   if (line === song.line) return;
   song.line = line;

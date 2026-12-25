@@ -681,6 +681,8 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .m-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
 /* 가사 줄은 너비를 고정하고, 길면 안쪽 글자가 흐른다. */
 .m-title.sung { width: 200px; max-width: none; text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
+/* 곡 이름과 "가사를 찾을 수 없습니다."가 번갈아 나와도 알약 너비가 그대로다. */
+.m-title.missing { width: 150px; }
 .m-title > span { display: inline-block; white-space: nowrap; }
 .m-title.sung > span { padding-right: 12px; }
 #w-media .wave { height: 16px; }
