@@ -17,8 +17,8 @@ const github={login:'chiko',url:'',total:days.reduce((a,b)=>a+b),first:new Date(
 const lim=(percent,minutes,left)=>({percent,minutes,resets_at:sec+left});
 const widgets={claude:{plan:'pro',limits:[lim(32,300,9000),lim(41,10080,320000)]},codex:{plan:'plus',limits:[lim(18,300,12000),lim(27,10080,410000)]},github};
 const buds={name:'Galaxy Buds3 Pro',left:92,right:88,case:74,single:null};
-// Discord 알림에 나오는 프로필 사진. 데모용으로 그린 그림이다.
-const face=svg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><rect width="96" height="96" fill="#ffc9d6"/><path d="M14 96q4-24 34-24t34 24z" fill="#f4f0ea"/><ellipse cx="48" cy="50" rx="30" ry="27" fill="#fffaf3"/><path d="M27 27Q10 24 9 44q0 18 10 20 9-4 11-22zM69 27q17-3 18 17 0 18-10 20-9-4-11-22z" fill="#c98a55"/><circle cx="36" cy="49" r="4.500" fill="#33241c"/><circle cx="60" cy="49" r="4.500" fill="#33241c"/><circle cx="37.500" cy="47.500" r="1.500" fill="#fff"/><circle cx="61.500" cy="47.500" r="1.500" fill="#fff"/><ellipse cx="29" cy="58" rx="5" ry="3" fill="#ffb3b3"/><ellipse cx="67" cy="58" rx="5" ry="3" fill="#ffb3b3"/><path d="M44 63h8v5q-4 6-8 0z" fill="#ff7f8c"/><path d="M39 60q4.500 6 9 1 4.500 5 9-1" fill="none" stroke="#33241c" stroke-width="2.400" stroke-linecap="round"/><ellipse cx="48" cy="56" rx="4.500" ry="3.300" fill="#33241c"/></svg>');
+// Discord 알림에 나오는 프로필 사진. 6장이 반복되는 움직이는 그림이다.
+const face='face.svg';
 const N=(id,app,title,body,ago,buttons=[],picture=null)=>({id,app,name:NAMES[app],title,body,at:now-ago,picture,buttons});
 const tray=['discord','steam','spotify'].map(id=>({id,tip:NAMES[id],image:I(id)}));
 // 창 번호는 아래 wins의 순서(1부터)다.
