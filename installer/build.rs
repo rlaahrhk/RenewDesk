@@ -17,7 +17,12 @@ fn main() {
     println!("cargo:rerun-if-changed={APP}");
     println!("cargo:rerun-if-changed={}", payload.display());
     println!("cargo:rustc-env=APP_VERSION={version}");
-    // 파일 속성에 보이는 버전도 앱과 같게 한다.
-    env::set_var("TAURI_CONFIG", format!(r#"{{"version":"{version}"}}"#));
+    // 파일 속성의 버전, 새 버전을 확인할 주소와 서명 키도 앱의 것을 그대로 쓴다.
+    const CONFIG: &str = "../src-tauri/tauri.conf.json";
+    println!("cargo:rerun-if-changed={CONFIG}");
+    let app: serde_json::Value = serde_json::from_str(&fs::read_to_string(CONFIG).expect("앱 설정을 읽지 못했습니다.")).expect("앱 설정이 올바르지 않습니다.");
+    let config = serde_json::json!({ "version": version, "plugins": { "updater": app["plugins"]["updater"] } }).to_string();
+    println!("cargo:rustc-env=TAURI_CONFIG={config}");
+    env::set_var("TAURI_CONFIG", config);
     tauri_build::build()
 }

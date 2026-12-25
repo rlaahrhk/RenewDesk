@@ -6,6 +6,7 @@ mod accent;
 #[path = "../../src-tauri/src/image.rs"]
 mod image;
 mod install;
+mod latest;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/settings.rs"]
 mod settings;
@@ -42,28 +43,57 @@ fn start_info() -> Value {
     })
 }
 
-/// values에는 바꾼 설정만 온다. 나머지는 파일에 있던 값을 그대로 둔다.
-#[tauri::command(async)]
-fn run_install(app: AppHandle, values: Map<String, Value>, autostart: bool, desktop: bool) -> Result<(), String> {
+/// 이 파일보다 새 버전이 있는지. 확인하지 못하면 오류.
+#[tauri::command]
+async fn check_latest(app: AppHandle) -> Result<Value, String> {
+    let latest = latest::check(&app).await.map_err(|e| e.to_string())?;
+    let version = latest.as_deref().unwrap_or(install::VERSION);
+    Ok(json!({ "latest": latest, "newer": install::installed().is_some_and(|f| install::newer(&f.version, version)) }))
+}
+
+/// values에는 바꾼 설정만 온다. 나머지는 파일에 있던 값을 그대로 둔다. 설치한 버전과, 최신 버전을 받지 못해 안에 든 것을 썼는지를 돌려준다.
+#[tauri::command]
+async fn run_install(app: AppHandle, values: Map<String, Value>, autostart: bool, desktop: bool) -> Result<Value, String> {
     if BUSY.swap(true, SeqCst) {
         return Err("이미 설치하고 있습니다.".into());
     }
-    let step = |name: &str| drop(app.emit("step", name));
-    let done = if install::PAYLOAD.is_empty() {
-        for name in ["files", "settings"] {
-            step(name);
-            std::thread::sleep(Duration::from_millis(1500));
-        }
-        Ok(())
-    } else {
-        step("files");
-        install::files().and_then(|exe| {
-            step("settings");
-            install::apply(&exe, values, autostart, desktop)
-        })
-    };
+    let done = install_all(app, values, autostart, desktop).await;
     BUSY.store(false, SeqCst);
     done
+}
+
+async fn install_all(app: AppHandle, values: Map<String, Value>, autostart: bool, desktop: bool) -> Result<Value, String> {
+    let (mut fresh, mut missed) = (None, false);
+    if let Some(update) = latest::found() {
+        let _ = app.emit("step", "download");
+        let version = update.version.clone();
+        match latest::download(update, |percent| drop(app.emit("progress", percent))).await {
+            Ok(bytes) => fresh = Some((bytes, version)),
+            Err(e) => {
+                eprintln!("최신 버전을 받지 못했습니다: {e}");
+                missed = true;
+            }
+        }
+    }
+    if missed && install::installed().is_some_and(|f| install::newer(&f.version, install::VERSION)) {
+        return Err("최신 버전을 받지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.".into());
+    }
+    let work = move || {
+        let step = |name: &str| drop(app.emit("step", name));
+        let (bytes, version) = fresh.as_ref().map_or((install::PAYLOAD, install::VERSION), |(b, v)| (b, v));
+        step("files");
+        if install::PAYLOAD.is_empty() {
+            std::thread::sleep(Duration::from_millis(1500));
+            step("settings");
+            std::thread::sleep(Duration::from_millis(1500));
+        } else {
+            let exe = install::files(bytes, version)?;
+            step("settings");
+            install::apply(&exe, values, autostart, desktop)?;
+        }
+        Ok(json!({ "version": version, "missed": missed }))
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command(async)]
@@ -75,9 +105,9 @@ fn launch() -> Result<(), String> {
 }
 
 fn main() {
-    // 배포 확인과 자동 설치용. 설정을 묻지 않고 파일만 설치한다.
+    // 배포 확인과 자동 설치용. 설정을 묻지 않고 안에 든 버전만 설치한다.
     if std::env::args().any(|a| a.eq_ignore_ascii_case("/S")) {
-        std::process::exit(install::files().is_err() as i32);
+        std::process::exit(install::files(install::PAYLOAD, install::VERSION).is_err() as i32);
     }
     // 설치 창을 그릴 WebView2가 없으면 원래 설치 화면을 연다. 그쪽이 WebView2까지 받아 준다.
     if tauri::webview_version().is_err() {
@@ -97,7 +127,8 @@ fn main() {
     let data = std::env::temp_dir().join(format!("renewdesk-setup-view-{}", std::process::id()));
     let folder = data.clone();
     let app = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![start_info, run_install, launch])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![start_info, check_latest, run_install, launch])
         .setup(move |app| {
             WebviewWindowBuilder::new(app, "setup", WebviewUrl::App("setup.html".into()))
                 .title("RenewDesk 설치")

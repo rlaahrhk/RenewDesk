@@ -34,7 +34,7 @@ src-tauri/src/
 src-tauri/windows/hooks.nsh   # 설치·제거 전후 처리(NSIS)
 installer/                    # 설치 창(별도 실행 파일, 화면은 ui/setup.*)
 ├─ build.rs                   # 앱 버전 읽기, NSIS 설치 파일 넣기
-└─ src/                       # main.rs 창과 명령, install.rs 설치·설정 저장
+└─ src/                       # main.rs 창과 명령, latest.rs 최신 버전 받기, install.rs 설치·설정 저장
 .github/workflows/release.yml # 시험 → 설치 파일 → 설치 창 → GitHub Releases
 ui/
 ├─ main.js       # 바·퀵패널·메뉴 동작
@@ -89,7 +89,7 @@ ui/
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
-- 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
+- 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
 - Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs → 설치 → 재실행
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·알림 배너·화면 색 복구
 

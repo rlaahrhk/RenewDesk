@@ -31,14 +31,14 @@ pub fn newer(a: &str, b: &str) -> bool {
 }
 
 /// 내려받은 파일이 섞이지 않는 새 폴더에 설치 파일을 꺼내 실행하고 지운다.
-fn run(arguments: &[&str]) -> Result<(), String> {
-    if PAYLOAD.is_empty() {
+fn run(payload: &[u8], arguments: &[&str]) -> Result<(), String> {
+    if payload.is_empty() {
         return Err("시험용 빌드에는 설치 파일이 없습니다.".into());
     }
     let dir = env::temp_dir().join(format!("renewdesk-setup-{}", std::process::id()));
     fs::create_dir(&dir).map_err(|e| format!("임시 폴더를 만들지 못했습니다. ({e})"))?;
     let file = dir.join("RenewDesk_setup.exe");
-    let done = fs::write(&file, PAYLOAD)
+    let done = fs::write(&file, payload)
         .map_err(|e| format!("설치 파일을 꺼내지 못했습니다. 디스크 공간을 확인해 주세요. ({e})"))
         .and_then(|_| Command::new(&file).args(arguments).status().map_err(|e| format!("설치 파일을 실행하지 못했습니다. ({e})")))
         .and_then(|status| status.success().then_some(()).ok_or_else(|| format!("파일을 설치하지 못했습니다. (코드 {})", status.code().unwrap_or(-1))));
@@ -47,15 +47,15 @@ fn run(arguments: &[&str]) -> Result<(), String> {
 }
 
 /// 묻지 않고 설치한 뒤 실행 파일 위치를 돌려준다. 실행 중인 RenewDesk는 NSIS가 먼저 정상 종료한다.
-pub fn files() -> Result<PathBuf, String> {
-    run(&["/S"])?;
+pub fn files(payload: &[u8], version: &str) -> Result<PathBuf, String> {
+    run(payload, &["/S"])?;
     let found = installed().ok_or("설치한 파일을 찾지 못했습니다.")?;
-    (found.version == VERSION).then_some(found.exe).ok_or("새 버전으로 바뀌지 않았습니다. 더 새로운 버전이 설치돼 있는지 확인해 주세요.".into())
+    (found.version == version).then_some(found.exe).ok_or("새 버전으로 바뀌지 않았습니다. 더 새로운 버전이 설치돼 있는지 확인해 주세요.".into())
 }
 
 /// NSIS의 원래 설치 화면을 연다.
 pub fn plain() -> Result<(), String> {
-    run(&[])
+    run(PAYLOAD, &[])
 }
 
 pub fn desktop_link() -> Option<PathBuf> {

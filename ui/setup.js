@@ -13,6 +13,9 @@ const root = document.documentElement.style, desk = $('#desk'), page = $('#page'
 
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let s, before, info, autostart, desktop;
+/** 최신 버전 확인: wait 확인 중, new 받을 것이 있음, same 이 파일이 최신, offline 확인하지 못함 */
+let check = 'wait', checking, percent = 0;
+const blocked = () => check !== 'wait' && info.newer;
 const calm = () => !s || s.calm || reduced.matches;
 motion({ calm, follow() {} });
 
@@ -23,17 +26,21 @@ const seg = (key, title, options) => `<div class="row"><span>${title}</span><spa
 const group = (...rows) => `<div class="group">${rows.join('')}</div>`;
 const place = (kind, title) => row(`data-act="city:${kind}"`, title, '', `<span class="value">${esc(chosen(kind, s).name)}${icons.chevron}</span>`);
 const facts = (list) => `<ul class="facts">${list.map((t) => `<li>${icons.check}<span>${t}</span></li>`).join('')}</ul>`;
+const VERSIONS = {
+  wait: () => '최신 버전을 확인하고 있습니다.', new: () => `최신 ${esc(info.latest)} 버전을 받아 설치합니다.`, same: () => `최신 ${esc(info.version)} 버전을 설치합니다.`,
+  offline: () => `최신 버전을 확인하지 못해 이 파일에 든 ${esc(info.version)} 버전을 설치합니다.`,
+};
 const LOGO = '<div class="logo-mark" aria-hidden="true"><i></i><u></u></div>';
 const uses = (id) => ['left', 'right'].some((side) => s.widget_layout[side].includes(id));
 
 const PAGES = {
   welcome: {
-    title: () => (info.newer ? '이미 더 새로운 버전이 있습니다' : info.installed ? 'RenewDesk를 다시 설정하고 설치합니다' : 'RenewDesk를 설치합니다'),
-    sub: () => (info.newer ? `지금 ${esc(info.installed)} 버전을 쓰고 있어서 ${esc(info.version)} 버전은 설치하지 않습니다.`
+    title: () => (blocked() ? '이미 더 새로운 버전이 있습니다' : info.installed ? 'RenewDesk를 다시 설정하고 설치합니다' : 'RenewDesk를 설치합니다'),
+    sub: () => (blocked() ? `지금 ${esc(info.installed)} 버전을 쓰고 있어서 ${esc(info.latest ?? info.version)} 버전은 설치하지 않습니다.`
       : info.installed ? `지금 ${esc(info.installed)} 버전을 쓰고 있습니다. 쓰던 설정이 미리 골라져 있으니 바꿀 것만 바꾸면 됩니다.`
         : 'Windows 11 작업 표시줄을 알약 모양 바와 퀵패널로 바꿉니다.'),
-    body: () => LOGO + (info.newer ? '' : facts(['고르는 대로 이 창의 바탕 화면에 바로 보입니다.', '관리자 권한 없이 내 계정에만 설치합니다.', '모든 설정은 나중에 퀵패널의 설정에서 바꿀 수 있습니다.'])),
-    foot: () => (info.newer ? [['shut', '닫기', 1]] : [['install', info.installed ? '설정 그대로 설치' : '기본 설정으로 설치'], ['next', '설정 고르기', 1]]),
+    body: () => LOGO + (blocked() ? '' : facts([VERSIONS[check](), '고르는 대로 이 창의 바탕 화면에 바로 보입니다.', '관리자 권한 없이 내 계정에만 설치합니다.', '모든 설정은 나중에 퀵패널의 설정에서 바꿀 수 있습니다.'])),
+    foot: () => (blocked() ? [['shut', '닫기', 1]] : [['install', info.installed ? '설정 그대로 설치' : '기본 설정으로 설치'], ['next', '설정 고르기', 1]]),
   },
   bar: {
     step: true, title: () => '바와 Windows', sub: () => 'Windows 기능 가운데 무엇을 RenewDesk로 바꿀지 고릅니다. 종료하거나 제거하면 모두 되돌립니다.',
@@ -57,7 +64,7 @@ const PAGES = {
   },
   work: { title: () => '설치하고 있습니다', sub: () => (info.installed ? '실행 중인 RenewDesk는 잠시 종료됩니다.' : '잠시만 기다려 주세요.'), body: () => progress(), foot: () => [] },
   done: {
-    title: () => '설치했습니다', sub: () => `RenewDesk ${esc(info.version)} 버전을 쓸 수 있습니다.`,
+    title: () => '설치했습니다', sub: () => `RenewDesk ${esc(result.version)} 버전을 쓸 수 있습니다.${result.missed ? ' 최신 버전은 받지 못해 이 파일에 든 버전을 설치했습니다.' : ''}`,
     body: () => LOGO + facts([...(s.replace_taskbar ? ['실행하면 Windows 작업 표시줄이 사라지고 바가 나타납니다.'] : []), '바 오른쪽 끝을 누르면 퀵패널과 설정이 열립니다.', ...(s.alt_space ? ['Alt+Space로 앱과 파일을 찾습니다.'] : [])]),
     foot: () => [['shut', '닫기'], ['launch', 'RenewDesk 실행', 1]],
   },
@@ -65,10 +72,10 @@ const PAGES = {
   city: { title: () => (kind === 'world' ? '세계 시각 도시' : '날씨를 볼 동네'), sub: () => '', body: () => `<label class="start-find">${icons.search}<input type="text" spellcheck="false" autocomplete="off" maxlength="60" aria-label="도시 검색" placeholder="${kind === 'world' ? '도시 검색 (예: 도쿄)' : '도시나 동네 검색 (예: 역삼동)'}"></label><div class="results" role="listbox"></div>`, foot: () => [['leave', '취소']] },
 };
 const STEPS = Object.keys(PAGES).filter((id) => PAGES[id].step);
-let at = 'welcome', problem = '', phase = '', kind = 'weather';
+let at = 'welcome', problem = '', result = {}, phase = '', kind = 'weather';
 
 const progress = () => {
-  const list = [['files', info.installed ? '파일 바꾸기' : '파일 설치'], ['settings', '설정 저장']], now = list.findIndex(([id]) => id === phase);
+  const list = [...(['wait', 'new'].includes(check) ? [['download', `최신 버전 받기${percent ? `<span class="dim num">${percent}%</span>` : ''}`]] : []), ['files', info.installed ? '파일 바꾸기' : '파일 설치'], ['settings', '설정 저장']], now = list.findIndex(([id]) => id === phase);
   return `<ol class="steps">${list.map(([id, name], i) => `<li data-id="${id}" class="${i < now ? 'done' : i === now ? 'now' : ''}"><i>${i < now ? icons.check : ''}</i>${name}</li>`).join('')}</ol>`;
 };
 
@@ -201,10 +208,12 @@ const changes = () => {
   return out;
 };
 async function install() {
-  phase = 'files';
+  phase = ['wait', 'new'].includes(check) ? 'download' : 'files'; percent = 0;
   go('work');
   try {
-    await invoke('run_install', { values: changes(), autostart, desktop });
+    await checking;
+    if (blocked()) { go('welcome'); return; }
+    result = await invoke('run_install', { values: changes(), autostart, desktop });
     go('done');
   } catch (e) { problem = String(e); go('failed'); }
 }
@@ -257,6 +266,7 @@ $('#min').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 $('#shut').innerHTML = icons.close;
 $('#old-bar').innerHTML = icons.windows + '<i></i>'.repeat(4);
 listen('step', ({ payload }) => { phase = payload; if (at === 'work') draw(); });
+listen('progress', ({ payload }) => { percent = payload; if (at === 'work') draw(); });
 info = await invoke('start_info');
 ({ autostart, desktop } = info);
 before = complete({ ...info.defaults, ...info.saved });
@@ -268,4 +278,5 @@ await document.fonts.ready;
 preview();
 document.body.classList.add('ready');
 go('welcome');
+checking = invoke('check_latest').then((r) => { Object.assign(info, r); check = r.latest ? 'new' : 'same'; }, () => { check = 'offline'; }).then(() => { if (at === 'welcome') draw(); });
 setInterval(() => { digits($('#p-clock b'), timeAt('Asia/Seoul', s.clock_24)); if (uses('world')) preview(); }, 5000);
