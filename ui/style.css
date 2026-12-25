@@ -679,6 +679,10 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .blank { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
 .m-thumb svg { width: 14px; height: 14px; }
 .m-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+/* 가사 줄은 너비를 고정하고, 길면 안쪽 글자가 흐른다. */
+.m-title.sung { width: 200px; max-width: none; text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
+.m-title > span { display: inline-block; white-space: nowrap; }
+.m-title.sung > span { padding-right: 12px; }
 #w-media .wave { height: 16px; }
 #w-media .wave i { background: var(--accent-light); transition-duration: .09s; }
 #w-media .m-toggle { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .14); transition: background .2s, scale .22s var(--spring); }
@@ -708,6 +712,14 @@ kbd { font: 600 11px Pretendard; color: #cfcec6; background: #26251f; border-rad
 .m-keys button:active:enabled, #w-media .m-toggle:active { scale: .88; }
 .m-keys button:disabled { opacity: .3; }
 .m-keys .m-toggle, .m-keys .m-toggle:hover:enabled { width: 46px; height: 46px; background: #fff; color: #000; }
+.m-lyrics { height: 190px; margin: 12px -6px 0; overflow: hidden auto; scrollbar-width: none; position: relative; mask-image: linear-gradient(transparent, #000 28px calc(100% - 28px), transparent); }
+.m-lyrics > div { padding: 80px 0; }
+.m-lyrics > div:has(.m-plain) { padding: 24px 0; }
+.m-line { display: block; width: 100%; padding: 5px 10px; border-radius: 10px; text-align: left; font-size: 14.5px; font-weight: 600; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; opacity: .42; transition: opacity .3s, background .2s; }
+.m-line:hover:enabled { background: var(--tile-hi); opacity: .8; }
+.m-line.now { opacity: 1; }
+.m-plain { padding: 0 10px; white-space: pre-line; font-size: 14px; line-height: 1.6; word-break: keep-all; }
+.m-note { margin-top: 12px; text-align: center; }
 
 
 /* 날씨와 세계 시각 카드 */

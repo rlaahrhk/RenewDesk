@@ -50,6 +50,7 @@ export const PAGES = {
   ] },
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
+    ['음악', [seg('lyrics', 'Spotify 가사', [['off', '끄기'], ['card', '카드에만'], ['all', '바와 카드']], '곡 이름, 가수, 길이를 LRCLIB에 보내 가사를 찾습니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
     ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
@@ -142,7 +143,7 @@ function row(r, c, page) {
     case 'github': return githubRow(c.links);
     case 'ai': return aiRow(r.id, c.links);
     case 'update': return updateRow(c.update);
-    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0)')}<span class="value">${c.version}</span></div>`;
+    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0) · 가사: LRCLIB')}<span class="value">${c.version}</span></div>`;
   }
 }
 

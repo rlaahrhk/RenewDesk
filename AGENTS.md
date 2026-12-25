@@ -57,6 +57,7 @@ ui/
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)
 ├─ media.js      # 음악 알약과 재생 카드
 ├─ sky.js        # 날씨 자료, 날씨·세계 시각 알약의 자세한 카드
+├─ lyrics.js     # Spotify 가사 찾기(LRCLIB)와 시각 해석
 ├─ picker.js     # 날씨·세계 시각 도시 고르기 카드
 ├─ places.js     # 도시 목록과 검색(도시 추가는 여기)
 ├─ dong.js       # 전국 행정동 좌표(자료만, 도시를 고를 때 불러옴)
@@ -86,6 +87,7 @@ ui/
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
 - 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
+- Spotify 곡 → media.js `look` → lyrics.js → LRCLIB → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
@@ -107,6 +109,7 @@ ui/
 - open.er-api.com: 환율(출처 표기 필요)
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
+- LRCLIB: Spotify 가사(시각 포함)
 ### Decisions & Constraints
 - 버전은 `src-tauri/Cargo.toml` 한 곳에만 적기
 - `latest.json`은 설치 창(`-setup.exe`)이 아닌 서명한 NSIS 파일(`-update.exe`)을 가리킴

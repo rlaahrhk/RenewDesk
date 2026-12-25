@@ -27,6 +27,7 @@ Windows 11 64비트가 필요합니다. WebView2가 없으면 설치하면서 �
 - 퀵패널: 네트워크, 블루투스, 소리, 밝기, 전원, 트레이, 알림
 - 검색(`Alt+Space`): 앱, 파일, 계산, 환율, 날씨, 타이머
 - 창 전환기(`Alt+Tab`), 시작 화면(`Windows` 키)
+- 음악: 재생 조절, Spotify로 듣는 곡의 실시간 가사
 - 통화 알약, 갤럭시 버즈 연결 카드
 
 ## Windows에서 바꾸는 것
@@ -53,6 +54,7 @@ Windows 11 64비트가 필요합니다. WebView2가 없으면 설치하면서 �
 | Photon(OpenStreetMap) | 지역 검색어 |
 | open.er-api.com | 환율 요청 |
 | GitHub | 새 버전 확인. GitHub 위젯은 GitHub CLI(`gh`)의 로그인을 빌려 사용(설정 → 위젯에서 연결) |
+| LRCLIB | Spotify로 듣는 곡의 이름, 가수, 길이(가사를 찾을 때. 설정 → 위젯에서 끌 수 있음) |
 
 ## 개발
 
@@ -92,3 +94,4 @@ GitHub Actions가 시험하고 설치 파일을 만들어 Releases에 올립니�
 - 지구본 지도: [Natural Earth](https://www.naturalearthdata.com)
 - 환율: [Rates By Exchange Rate API](https://www.exchangerate-api.com)
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard)([SIL OFL 1.1](ui/fonts/LICENSE.txt))
+- 가사: [LRCLIB](https://lrclib.net)

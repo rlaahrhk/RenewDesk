@@ -618,7 +618,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
-media.setup({ changed: moved, top: isTop });
+media.setup({ changed: moved, top: isTop, option: (key) => settings?.[key], redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
 const POWER = [['잠금', 'lock'], ['절전', 'sleep'], ['로그아웃', 'signout'], ['다시 시작', 'restart'], ['시스템 종료', 'shutdown']];
