@@ -16,6 +16,7 @@ import * as notices from './notices.js';
 import * as tools from './tools.js';
 import * as call from './call.js';
 import * as preview from './preview.js';
+import './overscroll.js';
 
 const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;

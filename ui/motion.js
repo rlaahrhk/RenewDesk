@@ -6,7 +6,7 @@ let hooks = { calm: () => true, follow() {} };
 /** calm: 움직임을 줄일지, follow(ms): 알약이 움직이는 동안 블러가 따라오게 한다. */
 export const setup = (h) => { hooks = h; };
 
-const still = () => hooks.calm() || document.hidden || !document.body.classList.contains('ready');
+export const still = () => hooks.calm() || document.hidden || !document.body.classList.contains('ready');
 export function play(e, frames, duration, easing = SMOOTH, more) {
   if (still() || !e?.animate) return null;
   if (e.matches('.pill, .card')) hooks.follow(duration + (more?.delay ?? 0));
