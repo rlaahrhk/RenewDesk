@@ -152,8 +152,9 @@ function drawClock() {
   island.layout();
 }
 function runClock() {
-  drawClock();
+  // 그리다 오류가 나도 시계가 멈추지 않게 다음 차례를 먼저 잡는다.
   setTimeout(runClock, 1000 - (Date.now() % 1000));
+  drawClock();
 }
 
 async function loadWeather() {
@@ -505,23 +506,24 @@ async function act(name) {
 
 /** 값이 없으면 켜고 끄는 항목으로 보고 뒤집는다. "목록:이름"은 목록에 넣고 뺀다. */
 async function save(key, value) {
-  const next = { ...settings }, [list, id] = key.split(':');
-  let auto = autostart;
+  const [list, id] = key.split(':');
   notice = '';
   if (key === 'claude') {
     try { await invoke('link_claude', { on: !claudeLinked }); claudeLinked = !claudeLinked; } catch (e) { notice = String(e); }
     drawPanel();
     return;
   }
-  if (key === 'autostart') auto = !auto;
-  else if (id) next[list] = settings[list].includes(id) ? settings[list].filter((x) => x !== id) : [...settings[list], id];
-  else next[key] = value ?? !next[key];
-  await store(next, auto);
+  if (key === 'autostart') await store({}, true);
+  else if (id) await store((now) => ({ [list]: now[list].includes(id) ? now[list].filter((x) => x !== id) : [...now[list], id] }));
+  else await store((now) => ({ [key]: value ?? !now[key] }));
   if (key === 'timer_sound' && !notice) invoke('timer_action', { action: 'preview', ms: 0 });
 }
 
-async function store(next, auto = autostart) {
-  const old = settings;
+/** 바꿀 값(또는 지금 설정으로 그 값을 만드는 함수)만 받는다. 잇따라 바꿔도 앞의 것이 지워지지 않게 차례로 저장한다. */
+let storing = Promise.resolve();
+const store = (change, flip = false) => (storing = storing.then(() => commit(change, flip)).catch(console.error));
+async function commit(change, flip) {
+  const old = settings, next = { ...old, ...(typeof change === 'function' ? change(old) : change) }, auto = flip ? !autostart : autostart;
   try {
     await invoke('save_settings', { value: next, autostart: auto });
     settings = next; autostart = auto;
@@ -580,7 +582,7 @@ function pickCity(kind, anchor, then) {
   closePanel(); hideMenu(); island.close(false); closeCards();
   picker.open(kind, anchor, then);
 }
-const saveCity = (kind, { name, region, lat, lon, zone }) => store({ ...settings, ...(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon, auto_city: false }) });
+const saveCity = (kind, { name, region, lat, lon, zone }) => store(kind === 'world' ? { world_zone: zone, world_city: { name, region, lat, lon, zone } } : { city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon, auto_city: false });
 
 /* ---------- 날씨 위치 자동 인식 ---------- */
 const LOST = { off: 'Windows 위치 서비스가 꺼져 있습니다. 설정 → 날씨 → Windows 위치 설정에서 켜 주세요.', lost: '현재 위치를 찾지 못했습니다. 5분 뒤에 다시 찾습니다.' };
@@ -596,7 +598,7 @@ async function locate() {
   try {
     const { name, region, lat, lon, zone } = await placeAt(await invoke('locate'));
     if (!on()) return;
-    if (name !== settings.city || lat !== settings.latitude || lon !== settings.longitude) await store({ ...settings, city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon });
+    if (name !== settings.city || lat !== settings.latitude || lon !== settings.longitude) await store({ city: name, city_region: region, city_zone: zone, latitude: lat, longitude: lon });
   } catch (e) {
     if (!on()) return;
     locate.error = LOST[e] ?? LOST.lost;
@@ -672,7 +674,7 @@ switcher.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); island.
 island.setup({ opened: () => { closeCards(); hideMenu(); closePanel(); }, changed: () => { if (settings) drawWeather(); moved(); }, menu: showMenu, glow: () => accentNow().light, calm: calmNow, option: (key) => settings?.[key], engine: () => config.optionName('search_engine', settings.search_engine) });
 notices.setup({ changed: moved, option: (key) => settings[key], draw: () => { if (open && !dragging) drawPanel(); }, close: closePanel, fail: (text) => { notice = text; openPanel('alerts').then(() => { notice = text; drawPanel(); }); } });
 call.setup({ changed: moved, top: isTop, before: () => { closeCards(); closePanel(); hideMenu(); island.close(false); }, on: () => !SUB && !!settings?.show_call, settings: () => openPanel('call'), fail: (text) => openPanel('call').then(() => { notice = text; drawPanel(); }) });
-jump.setup({ show: (anchor, html, click, again) => placeMenu(anchor, html, click, false, again), hide: hideMenu, save: (pins) => store({ ...settings, ...pins }) });
+jump.setup({ show: (anchor, html, click, again) => placeMenu(anchor, html, click, false, again), hide: hideMenu, save: store });
 preview.setup({ apps: () => apps, ready: () => !open && $('#menu').hidden && $('#switcher').hidden && $('#start').hidden && $('#editor').hidden, option: (key) => settings?.[key], changed: moved, calm: calmNow });
 tools.setup({ act, panel: openPanel, start: () => start.toggle(), settings: config.entries, option: (key) => settings[key] });
 $('#clock .hint').innerHTML = `${icons.search}클릭하여 검색`;
@@ -707,13 +709,13 @@ await Promise.all([
   on('widgets', (e) => { if (widgets.setData(e.payload)) syncHits(); if (open && !dragging && view === 'widgets') drawPanel(); }),
   on('buds', (e) => {
     buds = e.payload.device;
-    if (!buds) island.hideBuds(); else if (e.payload.fresh && settings.buds_card && !SUB) island.showBuds(buds);
+    if (!buds) island.hideBuds(); else if (e.payload.fresh && settings?.buds_card && !SUB) island.showBuds(buds);
     if (open && !dragging && (view === 'main' || view === 'buds' || view === 'bt')) drawPanel();
   }),
   on('bt-found', (e) => devices.onFound(e.payload)),
   on('bt-pin', (e) => devices.onPin(e.payload)),
   on('notices', (e) => {
-    notices.receive(SUB ? { ...e.payload, fresh: [] } : e.payload, open && view === 'alerts');
+    notices.receive(SUB || !settings ? { ...e.payload, fresh: [] } : e.payload, open && view === 'alerts');
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
   on('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
