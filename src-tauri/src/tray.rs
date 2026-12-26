@@ -1,5 +1,5 @@
 //! 시스템 트레이: 앱이 작업 표시줄로 보내는 아이콘 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
-use crate::{apps, image, settings, sound, taskbar};
+use crate::{apps, image, settings, sound, system, taskbar};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -65,7 +65,20 @@ pub struct Shown {
     id: String,
     tip: String,
     image: Option<String>,
+    /// 누르는 방법을 받지 못해 프로그램으로 대신 보이는 것
+    stand_in: bool,
 }
+
+/// 탐색기에는 있는데 등록을 받지 못한 아이콘.
+#[derive(Clone, PartialEq, Debug)]
+struct Missed {
+    id: String,
+    hwnd: isize,
+    exe: String,
+}
+
+/// 끝까지 다시 등록하지 않는 앱. 아이콘 대신 프로그램을 보이고, 누르면 그 프로그램을 연다.
+static STAND_INS: Mutex<Vec<Missed>> = Mutex::new(Vec::new());
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -161,24 +174,33 @@ fn windows_by_exe() -> HashMap<String, Vec<isize>> {
 }
 
 /// Windows가 기억하는 트레이 앱 가운데 탐색기에는 있는데 이 앱이 놓친 아이콘.
-fn missed() -> Vec<String> {
+fn missed() -> Vec<Missed> {
     let known: HashSet<String> = ICONS.lock().unwrap().iter().filter(|i| i.callback != 0).map(|i| i.id.clone()).collect();
     let Ok(root) = CURRENT_USER.open(r"Control Panel\NotifyIconSettings") else { return Vec::new() };
     let Ok(keys) = root.keys() else { return Vec::new() };
     let (windows, mut found) = (windows_by_exe(), Vec::new());
+    let mut add = |id: String, hwnd: isize| {
+        // 탐색기의 아이콘은 대신 열 프로그램이 없다.
+        if let Some(exe) = sound::exe_of(owner(hwnd)).filter(|exe| file_name(exe) != "explorer.exe") {
+            found.push(Missed { id, hwnd, exe });
+        }
+    };
     for key in keys.filter_map(|k| root.open(k).ok()) {
         if let Ok(text) = key.get_string("IconGuid") {
             let Ok(guid) = GUID::try_from(text.trim_matches(['{', '}'])) else { continue };
             let guid = unsafe { std::mem::transmute::<GUID, [u32; 4]>(guid) };
             let id = guid_id(&guid);
             if !BUILT_IN.contains(&guid[0]) && !known.contains(&id) && registered(0, 0, Some(guid)) {
-                found.push(id);
+                let path = key.get_string("ExecutablePath").unwrap_or_default();
+                if let Some(hwnd) = windows.get(&file_name(&path)).and_then(|list| list.first()) {
+                    add(id, *hwnd);
+                }
             }
         } else if let (Ok(path), Ok(uid)) = (key.get_string("ExecutablePath"), key.get_u32("UID")) {
             for hwnd in windows.get(&file_name(&path)).into_iter().flatten() {
                 let id = format!("{}:{uid}", *hwnd as u32);
                 if !known.contains(&id) && registered(*hwnd, uid, None) {
-                    found.push(id);
+                    add(id, *hwnd);
                 }
             }
         }
@@ -186,15 +208,30 @@ fn missed() -> Vec<String> {
     found
 }
 
-/// 놓친 아이콘이 있으면 다시 등록해 달라고 알린다. 답하지 않는 앱도 있으므로 아이콘마다 한 번만 한다.
+/// 놓친 아이콘이 있으면 다시 등록해 달라고 알린다. 답하지 않는 앱도 있으므로 아이콘마다 한 번만 하고,
+/// 그동안에는 프로그램으로 대신 보인다. 등록이 오면 저절로 진짜 아이콘으로 바뀐다.
 fn watch() {
+    system::com();
     let mut asked = HashSet::new();
+    // 처음에는 켤 때의 등록이 끝날 만큼만 기다린다.
+    let mut wait = Duration::from_secs(8);
     loop {
-        std::thread::sleep(Duration::from_secs(30));
+        std::thread::sleep(wait);
         if gathering() {
+            wait = Duration::from_secs(1);
             continue;
         }
-        let new = missed().into_iter().filter(|id| asked.insert(id.clone())).count();
+        wait = Duration::from_secs(30);
+        let now = missed();
+        let new = now.iter().filter(|m| asked.insert(m.id.clone())).count();
+        let before = list();
+        *STAND_INS.lock().unwrap() = now;
+        let after = list();
+        if before != after {
+            if let Some(app) = APP.get() {
+                let _ = app.emit("tray", after);
+            }
+        }
         if new > 0 {
             announce();
         }
@@ -259,12 +296,31 @@ fn apply(list: &mut Vec<Icon>, message: NOTIFY_ICON_MESSAGE, d: &IconData, draw:
 
 /// 지금 누를 수 있는 아이콘. 비정상 종료한 앱의 것은 치운다.
 pub fn list() -> Vec<Shown> {
+    let alive = |hwnd: isize| unsafe { IsWindow(Some(HWND(hwnd as *mut _))) }.as_bool();
+    let stand_ins: Vec<_> = STAND_INS.lock().unwrap().iter().filter(|m| alive(m.hwnd)).map(|m| (m.clone(), apps::describe_exe(&m.exe))).collect();
     let mut icons = ICONS.lock().unwrap();
-    icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as *mut _))) }.as_bool());
+    icons.retain(|i| alive(i.hwnd));
+    arrange(&icons, stand_ins)
+}
+
+/// stand_ins는 대신 보일 프로그램과 그 이름·그림이다.
+fn arrange(icons: &[Icon], stand_ins: Vec<(Missed, (String, Option<String>))>) -> Vec<Shown> {
     let mut shown: Vec<&Icon> = icons.iter().filter(|i| !i.hidden && i.callback != 0 && i.image.is_some()).collect();
     // 등록 순서는 켤 때마다 달라지므로 자리가 바뀌지 않게 정렬한다.
     shown.sort_by_key(|i| (i.hwnd, i.uid));
-    shown.into_iter().map(|i| Shown { id: i.id.clone(), tip: i.tip.clone(), image: i.image.clone() }).collect()
+    let mut all: Vec<Shown> = shown.into_iter().map(|i| Shown { id: i.id.clone(), tip: i.tip.clone(), image: i.image.clone(), stand_in: false }).collect();
+    for (missed, (name, image)) in stand_ins {
+        // 누르는 방법 없이 그림만 바꾼 적이 있으면 그 그림을 쓴다.
+        let part = icons.iter().find(|i| i.id == missed.id);
+        if part.is_some_and(|i| i.hidden || i.callback != 0) {
+            continue;
+        }
+        let image = part.and_then(|i| i.image.clone()).or(image);
+        if image.is_some() {
+            all.push(Shown { id: missed.id, tip: name, image, stand_in: true });
+        }
+    }
+    all
 }
 
 /// 앱에 보낼 (wParam, lParam). 버전 4부터 자리와 번호의 위치가 바뀐다.
@@ -277,8 +333,30 @@ fn message_params(icon: &Icon, event: u32, x: i32, y: i32) -> (usize, isize) {
     }
 }
 
+/// 트레이만 맡는 프로그램은 다시 실행해도 창이 없으므로 본래 앱을 연다.
+fn open_program(exe: &str) {
+    if file_name(exe) == "nvcontainer.exe" {
+        let app = format!(r"{}\NVIDIA Corporation\NVIDIA App\CEF\NVIDIA App.exe", std::env::var("ProgramFiles").unwrap_or_default());
+        if std::path::Path::new(&app).is_file() {
+            apps::show_exe(&app);
+        } else {
+            apps::launch_installed("NVIDIACorp.NVIDIAControlPanel_56jybvy8sckqj!NVIDIACorp.NVIDIAControlPanel");
+        }
+    } else {
+        apps::show_exe(exe);
+    }
+}
+
 pub fn click(id: &str, button: &str) {
-    let Some(icon) = ICONS.lock().unwrap().iter().find(|i| i.id == id).cloned() else { return };
+    let Some(icon) = ICONS.lock().unwrap().iter().find(|i| i.id == id && i.callback != 0).cloned() else {
+        let missed = STAND_INS.lock().unwrap().iter().find(|m| m.id == id).cloned();
+        // 두 번 누르면 left 뒤에 double이 또 오므로 한 번만 연다.
+        if let Some(missed) = missed.filter(|_| button == "left") {
+            apps::claim_foreground();
+            open_program(&missed.exe);
+        }
+        return;
+    };
     let events: &[u32] = match button {
         "right" => &[WM_RBUTTONDOWN, WM_RBUTTONUP, WM_CONTEXTMENU],
         "double" => &[WM_LBUTTONDBLCLK, WM_LBUTTONUP],
@@ -423,6 +501,15 @@ mod tests {
         assert!(!text.contains("계정 이름"), "설명은 파일에 남기지 않는다");
         icon.tip.clear();
         assert_eq!(serde_json::from_str::<Vec<Icon>>(&text).unwrap(), [icon]);
+    }
+    #[test]
+    fn unanswered_icons_are_shown_as_programs() {
+        let missed = |id: &str| (Missed { id: id.into(), hwnd: 1, exe: "a.exe".into() }, ("앱".to_string(), Some("exe".to_string())));
+        let icon = |id: &str, callback, hidden| Icon { id: id.into(), callback, hidden, image: Some("own".into()), ..Default::default() };
+        let icons = [icon("real", 5, false), icon("part", 0, false), icon("hidden", 0, true)];
+        let all = arrange(&icons, ["real", "part", "hidden", "new"].map(missed).to_vec());
+        let seen: Vec<_> = all.iter().map(|s| (s.id.as_str(), s.image.as_deref().unwrap(), s.stand_in)).collect();
+        assert_eq!(seen, [("real", "own", false), ("part", "own", true), ("new", "exe", true)]);
     }
     #[test]
     fn guid_from_windows_matches_message() {

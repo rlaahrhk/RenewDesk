@@ -464,6 +464,8 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (jump.context(e.target) || e.target.closest('#menu')) return;
   const icon = e.target.closest('[data-tray]');
+  // 앱의 메뉴를 부를 방법을 모르는 아이콘은 여는 것만 할 수 있다.
+  if (icon && tray.find((t) => t.id === icon.dataset.tray)?.stand_in) { showMenu(icon, [['열기', () => invoke('tray_click', { id: icon.dataset.tray, button: 'left' })]], true); return; }
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
   const more = island.moreOf(e.target);
   if (more) { showMenu(e.target.closest('.result'), [more], true); return; }
