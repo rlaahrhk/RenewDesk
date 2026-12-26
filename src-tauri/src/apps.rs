@@ -7,10 +7,12 @@ use std::{collections::HashMap, sync::Mutex};
 use windows::core::{w, Interface, BOOL, BSTR, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::*;
+use windows::Win32::Security::{TOKEN_DUPLICATE, TOKEN_QUERY};
 use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath};
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Com::*;
+use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::PropertiesSystem::*;
@@ -378,7 +380,7 @@ fn matches(pin: &Pin, win: &Win) -> bool {
     (target.ends_with(&format!("\\{file}")) || pin.args.to_lowercase().contains(file)) && exe.starts_with(&format!("{dir}\\"))
 }
 
-fn file_description(exe: &str) -> Option<String> {
+pub fn file_description(exe: &str) -> Option<String> {
     unsafe {
         let path = HSTRING::from(exe);
         let size = GetFileVersionInfoSizeW(&path, None);
@@ -406,17 +408,21 @@ fn shell_name(path: &str) -> Option<String> {
     }
 }
 
+/// 읽는 동안에는 잠그지 않는다. 느린 네트워크 파일 하나 때문에 앱 목록과 창 전환기까지 멈추지 않게 한다.
 fn cached(source: &str, name: impl Fn() -> String) -> (String, Option<String>) {
-    let mut guard = CACHE.lock().unwrap();
-    let all = guard.get_or_insert_with(HashMap::new);
-    if let Some((name, icon, at)) = all.get(source) {
-        if icon.is_some() || at.elapsed() < AGAIN {
-            return (name.clone(), icon.clone());
-        }
+    let known = CACHE.lock().unwrap().get_or_insert_with(HashMap::new).get(source).cloned();
+    let fresh = known.as_ref().is_some_and(|(_, icon, at)| icon.is_some() || at.elapsed() < AGAIN);
+    let (old, mut icon, mut at) = known.unwrap_or_else(|| (String::new(), None, Instant::now()));
+    if fresh && !old.is_empty() {
+        return (old, icon);
     }
-    let found = (name(), image::icon(source));
-    all.insert(source.into(), (found.0.clone(), found.1.clone(), Instant::now()));
-    found
+    // 아이콘만 먼저 읽은 것(검색, 시작 화면)에는 이름이 비어 있다.
+    let name = Some(name()).filter(|n| !n.is_empty()).unwrap_or(old);
+    if !fresh {
+        (icon, at) = (image::icon(source), Instant::now());
+    }
+    CACHE.lock().unwrap().get_or_insert_with(HashMap::new).insert(source.into(), (name.clone(), icon.clone(), at));
+    (name, icon)
 }
 
 /// 실행 파일의 이름과 아이콘. 설명이 없으면 파일 이름을 쓴다.
@@ -497,9 +503,46 @@ pub fn windows_start_open() -> bool {
     }
 }
 
-pub fn launch(target: &str) {
+/// 켠 뒤에 바뀐 환경 변수(PATH 등)를 받아 온다. 탐색기와 달리 저절로 바뀌지 않아, 여는 앱이 옛 값을 물려받는다.
+pub fn fresh_environment() {
     unsafe {
-        ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL);
+        let mut token = HANDLE::default();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &mut token).is_err() {
+            return;
+        }
+        let mut block = std::ptr::null_mut();
+        if CreateEnvironmentBlock(&mut block, Some(token), false).is_ok() {
+            let mut at = block as *const u16;
+            while *at != 0 {
+                let line = PCWSTR(at);
+                at = at.add(line.len() + 1);
+                let Ok(line) = line.to_string() else { continue };
+                // "=C:=..."처럼 =로 시작하는 것은 셸이 안에서만 쓰는 값이다.
+                if let Some((name, value)) = line.split_once('=').filter(|(name, _)| !name.is_empty()) {
+                    if std::env::var(name).as_deref() != Ok(value) {
+                        std::env::set_var(name, value);
+                    }
+                }
+            }
+            let _ = DestroyEnvironmentBlock(block);
+        }
+        let _ = CloseHandle(token);
+    }
+}
+
+/// 프로그램을 시작할 폴더. 자기 폴더의 파일을 찾는 프로그램이 있다. 바로 가기는 안에 적힌 폴더를 쓴다.
+fn home_of(target: &str) -> Option<&Path> {
+    let path = Path::new(target);
+    let link = path.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk"));
+    (path.is_absolute() && !link && path.is_file()).then(|| path.parent()).flatten()
+}
+
+pub fn launch(target: &str) {
+    fresh_environment();
+    let folder = home_of(target).map(HSTRING::from);
+    let folder = folder.as_ref().map_or(PCWSTR::null(), |f| PCWSTR(f.as_ptr()));
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, folder, SW_SHOWNORMAL);
     }
 }
 
@@ -721,6 +764,28 @@ mod tests {
     use super::*;
     fn win(exe: &str, aumid: &str) -> Win {
         Win { hwnd: 1, exe: exe.into(), package: String::new(), aumid: aumid.into() }
+    }
+    #[test]
+    fn name_is_read_even_if_icon_came_first() {
+        crate::system::com();
+        let exe = format!(r"{}\System32\notepad.exe", std::env::var("WINDIR").unwrap());
+        assert_eq!(cached(&exe, String::new).0, "");
+        assert_eq!(cached(&exe, || "메모장".into()).0, "메모장");
+        assert_eq!(cached(&exe, String::new).0, "메모장", "이름 없이 다시 물어도 지우지 않는다");
+    }
+    #[test]
+    fn programs_start_in_their_own_folder() {
+        let windir = std::env::var("WINDIR").unwrap();
+        assert_eq!(home_of(&format!(r"{windir}\explorer.exe")), Some(Path::new(&windir)));
+        for other in ["ms-settings:", "https://example.com/", r"shell:AppsFolder\App", r"C:\없는 폴더\a.exe"] {
+            assert_eq!(home_of(other), None);
+        }
+    }
+    #[test]
+    fn environment_is_read_again() {
+        std::env::set_var("OS", "옛 값");
+        fresh_environment();
+        assert_eq!(std::env::var("OS").as_deref(), Ok("Windows_NT"));
     }
     #[test]
     fn search_url_follows_engine_and_encodes_query() {

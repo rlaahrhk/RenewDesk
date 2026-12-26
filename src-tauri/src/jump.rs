@@ -334,14 +334,16 @@ pub fn menu(id: &str) -> Option<Menu> {
             }
         }
     });
-    let mut groups = match parts.recv_timeout(PATIENCE) {
-        Ok(Part::Groups(groups)) => groups,
-        _ => Vec::new(),
-    };
-    let end = Instant::now() + ICON_PATIENCE;
+    let mut groups: Vec<Group> = Vec::new();
+    let mut end = Instant::now() + PATIENCE;
     while let Ok(part) = parts.recv_timeout(end.saturating_duration_since(Instant::now())) {
-        if let Part::Icon(g, i, icon) = part {
-            groups[g].items[i].icon = Some(icon);
+        match part {
+            Part::Groups(found) => (groups, end) = (found, Instant::now() + ICON_PATIENCE),
+            Part::Icon(g, i, icon) => {
+                if let Some(item) = groups.get_mut(g).and_then(|g| g.items.get_mut(i)) {
+                    item.icon = Some(icon);
+                }
+            }
         }
     }
     let front = app.windows.first().map(|h| HWND(*h as *mut _));
@@ -382,6 +384,7 @@ fn execute(verb: PCWSTR, file: PCWSTR, args: PCWSTR, dir: PCWSTR, list: *mut cor
     let mut info = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, lpVerb: verb, lpFile: file, lpParameters: args, lpDirectory: dir, nShow: SW_SHOWNORMAL.0, ..Default::default() };
     info.fMask = if !list.is_null() { SEE_MASK_IDLIST } else if verb.is_null() { 0 } else { SEE_MASK_INVOKEIDLIST };
     info.lpIDList = list;
+    apps::fresh_environment();
     unsafe { ShellExecuteExW(&mut info) }
 }
 

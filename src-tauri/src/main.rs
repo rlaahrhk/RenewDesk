@@ -408,6 +408,10 @@ fn main() {
         eprintln!("복구 프로세스를 시작하지 못해 종료합니다: {e}");
         return;
     }
+    // 작업 스케줄러가 켜면 System32에서 시작하는데, 여는 앱들이 이 폴더를 물려받는다.
+    if let Some(home) = std::env::var_os("USERPROFILE") {
+        let _ = std::env::set_current_dir(home);
+    }
     tray::listen();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
