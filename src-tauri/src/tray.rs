@@ -1,15 +1,18 @@
 //! 시스템 트레이: 앱이 작업 표시줄로 보내는 아이콘 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
-use crate::{apps, image, taskbar};
-use serde::Serialize;
+use crate::{apps, image, settings, sound, taskbar};
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
-use windows::core::w;
+use windows::core::{w, GUID, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows_registry::CURRENT_USER;
 
 /// 셸이 주고받는 32비트 배치의 NOTIFYICONDATAW.
 #[repr(C)]
@@ -40,20 +43,17 @@ const MAGIC: u32 = 0x3475_3423;
 /// 소리·네트워크·전원. 퀵패널에 이미 있어 숨긴다.
 const BUILT_IN: [u32; 3] = [0x7820_ae73, 0x7820_ae74, 0x7820_ae75];
 
-#[derive(Clone, Serialize, PartialEq, Debug)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
 pub struct Icon {
     id: String,
     tip: String,
     image: Option<String>,
-    #[serde(skip)]
     hidden: bool,
-    #[serde(skip)]
     hwnd: isize,
-    #[serde(skip)]
+    pid: u32,
     uid: u32,
-    #[serde(skip)]
+    guid: Option<[u32; 4]>,
     callback: u32,
-    #[serde(skip)]
     version: u32,
 }
 
@@ -76,6 +76,117 @@ pub fn announce() {
     }
 }
 
+fn owner(hwnd: isize) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(HWND(hwnd as *mut _), Some(&mut pid)) };
+    pid
+}
+
+fn guid_id(guid: &[u32; 4]) -> String {
+    format!("{guid:x?}")
+}
+
+/// 탐색기가 이 아이콘을 가지고 있는지.
+fn registered(hwnd: isize, uid: u32, guid: Option<[u32; 4]>) -> bool {
+    let mut who = NOTIFYICONIDENTIFIER { cbSize: size_of::<NOTIFYICONIDENTIFIER>() as u32, ..Default::default() };
+    match guid {
+        // 셸의 배치는 GUID를 32비트 네 칸으로 읽은 것과 같다.
+        Some(g) => who.guidItem = unsafe { std::mem::transmute::<[u32; 4], GUID>(g) },
+        None => (who.hWnd, who.uID) = (HWND(hwnd as *mut _), uid),
+    }
+    unsafe { Shell_NotifyIconGetRect(&who) }.is_ok()
+}
+
+fn state_file() -> std::path::PathBuf {
+    settings::dir().join("tray.json")
+}
+
+/// NVIDIA처럼 다시 등록해 달라는 신호에 답하지 않는 앱이 있어, 이 앱만 다시 켜졌을 때 쓰려고 남긴다.
+/// 그림과 설명은 자주 바뀌므로 누르는 방법이 바뀔 때만 쓴다.
+fn save(icons: &[Icon]) {
+    static LAST: Mutex<Vec<(String, isize, u32, u32, bool)>> = Mutex::new(Vec::new());
+    let now: Vec<_> = icons.iter().map(|i| (i.id.clone(), i.hwnd, i.callback, i.version, i.hidden)).collect();
+    let mut last = LAST.lock().unwrap();
+    if *last != now {
+        if let Ok(text) = serde_json::to_string(icons) {
+            let _ = settings::write(&state_file(), &text);
+        }
+        *last = now;
+    }
+}
+
+/// 지난번에 남긴 것 중 같은 앱이 아직 띄워 둔 아이콘만 되살린다.
+fn restore() -> Vec<Icon> {
+    let text = std::fs::read_to_string(state_file()).unwrap_or_default();
+    let mut icons: Vec<Icon> = serde_json::from_str(&text).unwrap_or_default();
+    icons.retain(|i| i.pid != 0 && owner(i.hwnd) == i.pid && registered(i.hwnd, i.uid, i.guid));
+    icons
+}
+
+fn file_name(path: &str) -> String {
+    path.rsplit('\\').next().unwrap_or_default().to_lowercase()
+}
+
+/// 실행 파일 이름별 창. 트레이 아이콘은 메시지 전용 창에 달려 있기도 하다.
+fn windows_by_exe() -> HashMap<String, Vec<isize>> {
+    let (mut names, mut found) = (HashMap::<u32, String>::new(), HashMap::<String, Vec<isize>>::new());
+    for parent in [None, Some(HWND_MESSAGE)] {
+        let (mut prev, mut seen) = (None, HashSet::new());
+        while let Ok(h) = unsafe { FindWindowExW(parent, prev, PCWSTR::null(), PCWSTR::null()) } {
+            // 훑는 사이 창 순서가 바뀌면 지나온 창으로 되돌아갈 수 있다.
+            if !seen.insert(h.0 as isize) {
+                break;
+            }
+            let pid = owner(h.0 as isize);
+            let name = names.entry(pid).or_insert_with(|| file_name(&sound::exe_of(pid).unwrap_or_default()));
+            found.entry(name.clone()).or_default().push(h.0 as isize);
+            prev = Some(h);
+        }
+    }
+    found
+}
+
+/// Windows가 기억하는 트레이 앱 가운데 탐색기에는 있는데 이 앱이 놓친 아이콘.
+fn missed() -> Vec<String> {
+    let known: HashSet<String> = ICONS.lock().unwrap().iter().filter(|i| i.callback != 0).map(|i| i.id.clone()).collect();
+    let Ok(root) = CURRENT_USER.open(r"Control Panel\NotifyIconSettings") else { return Vec::new() };
+    let Ok(keys) = root.keys() else { return Vec::new() };
+    let (windows, mut found) = (windows_by_exe(), Vec::new());
+    for key in keys.filter_map(|k| root.open(k).ok()) {
+        if let Ok(text) = key.get_string("IconGuid") {
+            let Ok(guid) = GUID::try_from(text.trim_matches(['{', '}'])) else { continue };
+            let guid = unsafe { std::mem::transmute::<GUID, [u32; 4]>(guid) };
+            let id = guid_id(&guid);
+            if !BUILT_IN.contains(&guid[0]) && !known.contains(&id) && registered(0, 0, Some(guid)) {
+                found.push(id);
+            }
+        } else if let (Ok(path), Ok(uid)) = (key.get_string("ExecutablePath"), key.get_u32("UID")) {
+            for hwnd in windows.get(&file_name(&path)).into_iter().flatten() {
+                let id = format!("{}:{uid}", *hwnd as u32);
+                if !known.contains(&id) && registered(*hwnd, uid, None) {
+                    found.push(id);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// 놓친 아이콘이 있으면 다시 등록해 달라고 알린다. 답하지 않는 앱도 있으므로 아이콘마다 한 번만 한다.
+fn watch() {
+    let mut asked = HashSet::new();
+    loop {
+        std::thread::sleep(Duration::from_secs(30));
+        if gathering() {
+            continue;
+        }
+        let new = missed().into_iter().filter(|id| asked.insert(id.clone())).count();
+        if new > 0 {
+            announce();
+        }
+    }
+}
+
 fn parse(bytes: &[u8]) -> Option<(NOTIFY_ICON_MESSAGE, IconData)> {
     if bytes.len() < 8 + size_of::<IconData>() || bytes[..4] != MAGIC.to_le_bytes() {
         return None;
@@ -87,7 +198,7 @@ fn parse(bytes: &[u8]) -> Option<(NOTIFY_ICON_MESSAGE, IconData)> {
 
 fn apply(list: &mut Vec<Icon>, message: NOTIFY_ICON_MESSAGE, d: &IconData, draw: impl Fn(u32) -> Option<String>) {
     let has = |flag: NOTIFY_ICON_DATA_FLAGS| d.flags & flag.0 != 0;
-    let id = if has(NIF_GUID) { format!("{:x?}", d.guid) } else { format!("{}:{}", d.hwnd, d.uid) };
+    let id = if has(NIF_GUID) { guid_id(&d.guid) } else { format!("{}:{}", d.hwnd, d.uid) };
     let found = list.iter().position(|i| i.id == id);
     match message {
         NIM_ADD | NIM_MODIFY => {
@@ -95,15 +206,13 @@ fn apply(list: &mut Vec<Icon>, message: NOTIFY_ICON_MESSAGE, d: &IconData, draw:
                 return;
             }
             let index = found.unwrap_or_else(|| {
-                list.push(Icon {
-                    id, tip: String::new(), image: None, hidden: false, hwnd: 0, uid: 0, callback: 0, version: 0,
-                });
+                list.push(Icon { id, guid: has(NIF_GUID).then_some(d.guid), ..Default::default() });
                 list.len() - 1
             });
             let icon = &mut list[index];
             // GUID로 등록한 아이콘은 창 없이 고칠 수도 있다.
             if d.hwnd != 0 {
-                (icon.hwnd, icon.uid) = (d.hwnd as isize, d.uid);
+                (icon.hwnd, icon.uid, icon.pid) = (d.hwnd as isize, d.uid, owner(d.hwnd as isize));
             }
             if has(NIF_MESSAGE) {
                 icon.callback = d.callback;
@@ -202,6 +311,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             let before = list();
             apply(&mut ICONS.lock().unwrap(), message, &data, |h| image::from_icon(HICON(h as usize as *mut _)));
             let after = list();
+            save(&ICONS.lock().unwrap());
             if before != after {
                 if let Some(app) = APP.get() {
                     let _ = app.emit("tray", after);
@@ -242,9 +352,17 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     }
 }
 
+/// 화면이 준비된 뒤 부른다. 시작할 때의 작업 표시줄 숨김·자리 확보가 끝난 뒤 알려야 등록 신호를 놓치지 않는다.
 pub fn start(app: AppHandle) {
     let _ = APP.set(app);
+    announce();
+    std::thread::spawn(watch);
+}
+
+/// 다시 등록하지 않는 앱의 첫 등록도 받도록, 작업 표시줄이 생기면 화면보다 먼저 부른다.
+pub fn listen() {
     std::thread::spawn(|| unsafe {
+        *ICONS.lock().unwrap() = restore();
         let Ok(module) = GetModuleHandleW(None) else { return };
         let class = w!("Shell_TrayWnd");
         let wc = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: class, ..Default::default() };
@@ -259,8 +377,6 @@ pub fn start(app: AppHandle) {
         let _ = ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None);
         SetTimer(Some(hwnd), KEEP_TOP, 200, None);
         let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        // 시작할 때의 작업 표시줄 숨김·자리 확보가 끝난 뒤 알려야 등록 신호를 놓치지 않는다.
-        announce();
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             DispatchMessageW(&msg);
@@ -285,6 +401,26 @@ mod tests {
         assert_eq!(size_of::<IconData>(), 956);
         assert!(parse(&[0; 2000]).is_none(), "표식이 없으면 무시한다");
         assert!(parse(&MAGIC.to_le_bytes()).is_none(), "짧은 메시지는 읽지 않는다");
+    }
+    #[test]
+    fn saved_icons_keep_how_to_click() {
+        let icon = Icon { id: "7:3".into(), hwnd: 7, pid: 9, uid: 3, guid: Some([1, 2, 3, 4]), callback: 0x500, version: 4, ..Default::default() };
+        let text = serde_json::to_string(&[icon.clone()]).unwrap();
+        assert_eq!(serde_json::from_str::<Vec<Icon>>(&text).unwrap(), [icon]);
+    }
+    #[test]
+    fn guid_from_windows_matches_message() {
+        let guid = GUID::try_from("7820AE73-23E3-4229-82C1-E41CB67D5B9C").unwrap();
+        let parts = unsafe { std::mem::transmute::<GUID, [u32; 4]>(guid) };
+        assert!(BUILT_IN.contains(&parts[0]));
+        assert_eq!(guid_id(&parts), "[7820ae73, 422923e3, 1ce4c182, 9c5b7db6]");
+        assert_eq!(file_name(r"{6D809377-6AF0}\ShareX\ShareX.exe"), "sharex.exe");
+    }
+    #[test]
+    #[ignore = "이 PC의 트레이를 읽는다"]
+    fn probe_missed() {
+        // 목록이 비어 있으므로 탐색기에 있는 아이콘이 모두 나온다.
+        println!("{:#?}", missed());
     }
     #[test]
     fn add_modify_version_delete() {
