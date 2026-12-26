@@ -1,5 +1,5 @@
 //! GitHub Releases에서 새 버전을 받아 설치하고, 설치 프로그램이 부를 때 깨끗하게 끝내거나 지운다.
-use crate::{call, media, notify, settings, taskbar, timer, widgets};
+use crate::{call, logon, media, notify, settings, taskbar, timer, widgets};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
@@ -100,10 +100,12 @@ pub fn watch(app: AppHandle) {
     if !installed() {
         return;
     }
-    // 다른 폴더에 다시 설치했거나 개발용 실행 파일을 쓰던 경우에 자동 실행 경로를 맞춘다.
-    if settings::autostart() {
-        let _ = settings::set_autostart(true);
-    }
+    // 다른 폴더에 다시 설치했거나 개발용 실행 파일을 쓰던 경우에 자동 실행 경로를 맞춘다. 예전 Run 키 등록도 옮긴다.
+    std::thread::spawn(|| {
+        if let (true, Ok(exe)) = (logon::enabled(), std::env::current_exe()) {
+            let _ = logon::set(true, &exe);
+        }
+    });
     show(&app, "idle", None, None);
     let (tx, rx) = channel();
     *ASK.lock().unwrap() = Some(tx);
@@ -189,6 +191,7 @@ pub fn stop() {
 /// 프로그램을 지우기 전에 이 앱이 바꾼 것을 되돌린다. 자동 실행 등록은 제거 프로그램이 지운다.
 pub fn uninstall() {
     stop();
+    let _ = logon::set(false, std::path::Path::new(""));
     widgets::forget_claude();
 }
 

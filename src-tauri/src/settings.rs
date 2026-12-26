@@ -1,11 +1,8 @@
-//! 설정 파일(%APPDATA%\RenewDesk\settings.json)과 자동 실행 등록.
+//! 설정 파일(%APPDATA%\RenewDesk\settings.json).
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{fs, sync::Mutex};
-use windows_registry::CURRENT_USER;
-
-const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
 #[serde(default)]
@@ -123,27 +120,6 @@ pub fn set(value: Settings) -> Result<(), String> {
     write(&dir().join("settings.json"), &json).map_err(|e| e.to_string())?;
     *CURRENT.lock().unwrap() = Some(value);
     Ok(())
-}
-
-pub fn autostart() -> bool {
-    CURRENT_USER.open(RUN_KEY).and_then(|k| k.get_string("RenewDesk")).is_ok()
-}
-
-pub fn set_autostart(on: bool) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    register(on, &exe)
-}
-
-/// 설치 창은 자기가 아니라 설치한 앱을 등록한다.
-pub fn register(on: bool, exe: &std::path::Path) -> Result<(), String> {
-    let key = CURRENT_USER.create(RUN_KEY).map_err(|e| e.to_string())?;
-    if on {
-        key.set_string("RenewDesk", format!("\"{}\"", exe.display())).map_err(|e| e.to_string())
-    } else if autostart() {
-        key.remove_value("RenewDesk").map_err(|e| e.to_string())
-    } else {
-        Ok(())
-    }
 }
 
 #[cfg(test)]

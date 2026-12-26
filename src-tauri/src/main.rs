@@ -14,6 +14,7 @@ mod glass;
 mod image;
 mod jump;
 mod location;
+mod logon;
 mod media;
 mod network;
 mod notify;
@@ -42,7 +43,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::*;
 fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
-    json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": settings::autostart(), "apps": apps::refresh(), "accent": accent::accent(), "glass": glass::enabled(),
+    json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": logon::enabled(), "apps": apps::refresh(), "accent": accent::accent(), "glass": glass::enabled(),
         "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked(), "update": update::current() })
 }
 
@@ -58,7 +59,10 @@ fn save_settings(app: AppHandle, window: WebviewWindow, value: settings::Setting
     // 다른 모니터의 바도 같은 설정으로 맞춘다.
     let _ = app.emit("settings", json!({ "value": settings::get(), "autostart": autostart, "from": window.label() }));
     switcher::set_enabled(alt_tab, alt_space, win_key);
-    settings::set_autostart(autostart)?;
+    if autostart != logon::enabled() {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        logon::set(autostart, &exe)?;
+    }
     if relayout {
         overlay::relayout();
     }
@@ -396,6 +400,8 @@ fn main() {
             return;
         }
     }
+    // 로그인 직후에는 탐색기보다 먼저 켜질 수 있다. 작업 표시줄이 생긴 뒤라야 원래 상태를 읽고 숨길 수 있다.
+    taskbar::wait(std::time::Duration::from_secs(30));
     let watchdog = std::env::current_exe()
         .and_then(|exe| std::process::Command::new(exe).args(["--watchdog", &std::process::id().to_string()]).spawn());
     if let Err(e) = watchdog {

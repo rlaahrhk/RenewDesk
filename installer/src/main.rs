@@ -7,6 +7,9 @@ mod accent;
 mod image;
 mod install;
 mod latest;
+
+#[path = "../../src-tauri/src/logon.rs"]
+mod logon;
 #[allow(dead_code)]
 #[path = "../../src-tauri/src/settings.rs"]
 mod settings;
@@ -36,7 +39,7 @@ fn start_info() -> Value {
     json!({
         "version": install::VERSION, "test": install::PAYLOAD.is_empty(),
         "installed": found.as_ref().map(|f| &f.version), "newer": found.as_ref().is_some_and(|f| install::newer(&f.version, install::VERSION)),
-        "saved": settings::saved(), "defaults": settings::Settings::default(), "autostart": settings::autostart(),
+        "saved": settings::saved(), "defaults": settings::Settings::default(), "autostart": logon::enabled(),
         "desktop": found.is_none() || install::desktop_link().is_some_and(|l| l.exists()),
         "accent": accent::accent(), "tint": { "bottom": edge(false), "top": edge(true) },
         "wallpaper": image::thumbnail_png(&path, 1280).map(|p| image::data_url(&p)),

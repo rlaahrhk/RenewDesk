@@ -32,7 +32,8 @@ src-tauri/src/
 ├─ accent.rs    # Windows 강조색(설치 창과 함께 사용)
 ├─ avatar.rs     # 프로필 사진 선택, Windows 계정 사진
 ├─ image.rs      # 셸 아이콘, 배경 색, 창 캡처
-└─ settings.rs   # 설정 파일, 자동 실행
+├─ logon.rs      # 로그인할 때 자동 실행(작업 스케줄러, 안 되면 Run 키)
+└─ settings.rs   # 설정 파일
 src-tauri/windows/hooks.nsh   # 설치·제거 전후 처리(NSIS)
 installer/                    # 설치 창(별도 실행 파일, 화면은 ui/setup.*)
 ├─ build.rs                   # 앱 버전 읽기, NSIS 설치 파일 넣기
@@ -117,7 +118,7 @@ ui/
 ### Decisions & Constraints
 - 버전은 `src-tauri/Cargo.toml` 한 곳에만 적기
 - `latest.json`은 설치 창(`-setup.exe`)이 아닌 서명한 NSIS 파일(`-update.exe`)을 가리킴
-- 설치 창은 디버그 빌드에서 설치하지 않고, 앱 소스(accent·image·settings.rs)를 그대로 가져다 씀
+- 설치 창은 디버그 빌드에서 설치하지 않고, 앱 소스(accent·image·logon·settings.rs)를 그대로 가져다 씀
 - 업데이트 서명 키는 저장소 비밀 값으로만 두고 `pubkey`는 바꾸지 않기(기존 설치의 업데이트가 끊김)
 - 실행 파일을 바꾸거나 지우기 전에는 `--stop`·`--uninstall`로 정상 종료
 - 작업 표시줄은 원래 상태를 `taskbar.state`에 저장한 뒤에만 숨김

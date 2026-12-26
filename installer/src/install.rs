@@ -1,4 +1,5 @@
 //! 파일 설치, 고른 설정 저장, 바로 가기 정리.
+use crate::logon;
 use crate::settings::{self, Settings};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -79,7 +80,7 @@ pub fn apply(exe: &Path, values: Map<String, Value>, autostart: bool, desktop: b
     if !values.is_empty() {
         settings::set(merge(settings::saved().unwrap_or_default(), values).map_err(saved)?).map_err(saved)?;
     }
-    settings::register(autostart, exe).map_err(saved)?;
+    logon::set(autostart, exe).map_err(saved)?;
     // 조용한 설치는 바로 가기를 늘 만든다.
     if let Some(link) = desktop_link().filter(|l| !desktop && l.exists()) {
         fs::remove_file(link).map_err(|e| saved(e.to_string()))?;

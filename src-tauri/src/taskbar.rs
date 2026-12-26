@@ -1,6 +1,7 @@
 //! Windows 작업 표시줄 숨김·복구와 화면 가장자리 자리 확보(AppBar).
 use crate::settings;
 use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
+use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
@@ -45,6 +46,14 @@ pub fn main_taskbar() -> Option<HWND> {
         prev = Some(h);
     }
     None
+}
+
+/// 탐색기가 작업 표시줄을 만들 때까지 기다린다. 탐색기를 쓰지 않는 PC도 있어 `limit`까지만 기다린다.
+pub fn wait(limit: Duration) {
+    let start = Instant::now();
+    while main_taskbar().is_none() && start.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 fn taskbars() -> Vec<HWND> {
