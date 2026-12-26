@@ -227,6 +227,15 @@ pub fn toggle_night() -> std::result::Result<bool, String> {
     Ok(true)
 }
 
+/// 절전에서 깨거나 해상도가 바뀌면 화면 색이 처음으로 돌아가므로, 켜 둔 동안 다시 맞춘다.
+pub fn keep_night() {
+    if let Some(original) = NIGHT.lock().unwrap().as_ref() {
+        if gamma().is_some_and(|now| now == *original) {
+            set_gamma(&warm(original));
+        }
+    }
+}
+
 pub fn night_off() {
     if let Some(original) = NIGHT.lock().unwrap().take() {
         set_gamma(&original);

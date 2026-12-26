@@ -1,7 +1,7 @@
 //! 셸 아이콘·배경 이미지·창 내용을 픽셀로 읽는다.
 use base64::Engine;
 use windows::core::{Result, HSTRING, PWSTR};
-use windows::Win32::Foundation::{HWND, RECT, SIZE};
+use windows::Win32::Foundation::{E_FAIL, HWND, RECT, SIZE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
@@ -21,6 +21,9 @@ pub fn load(path: &str, size: i32, flags: SIIGBF) -> Result<Pixels> {
         let bitmap = item.GetImage(SIZE { cx: size, cy: size }, flags)?;
         let pixels = read(bitmap);
         let _ = DeleteObject(bitmap.into());
+        if pixels.bgra.is_empty() {
+            return Err(E_FAIL.into());
+        }
         Ok(pixels)
     }
 }
@@ -181,7 +184,7 @@ pub fn wallpaper_path() -> String {
 
 /// 바가 놓이는 쪽 가장자리의 색을 왼쪽부터 `count`칸으로 평균 낸다.
 pub fn edge_colors(p: &Pixels, count: usize, top: bool) -> Vec<[u8; 3]> {
-    let band = (p.height / 8).max(1);
+    let band = (p.height / 8).max(1).min(p.height);
     let rows = if top { 0..band } else { p.height - band..p.height };
     (0..count)
         .map(|i| {

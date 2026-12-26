@@ -313,10 +313,29 @@ pub fn send_tint(app: &AppHandle) {
     }
 }
 
+/// 바를 지키는 스레드가 죽으면 작업 표시줄이 숨은 채 바만 굳는다. 차라리 끝내서 복구 프로세스가 되돌리게 한다.
+struct ExitOnPanic;
+impl Drop for ExitOnPanic {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            std::process::exit(1);
+        }
+    }
+}
+
 /// 바 창을 준비하고 감시 스레드를 시작한다.
 pub fn start(app: AppHandle, window: WebviewWindow) {
     std::thread::spawn(move || {
-        let Some(main) = screens().first().copied().and_then(|s| Bar::new(window, s)) else { return };
+        let _guard = ExitOnPanic;
+        // 로그인할 때 모니터가 꺼져 있거나 아직 잡히지 않았으면 켜질 때까지 기다린다.
+        let screen = loop {
+            match screens().first() {
+                Some(s) => break *s,
+                None if STOP.load(SeqCst) => return,
+                None => std::thread::sleep(Duration::from_millis(500)),
+            }
+        };
+        let Some(main) = Bar::new(window, screen) else { return };
         let (mut bars, mut number) = (vec![main], 1);
         let mut was_down = false;
         let mut explorer = None;
@@ -443,6 +462,7 @@ pub fn watch_apps(app: AppHandle) {
                 let _ = app.emit("apps", &now);
                 last = now;
             }
+            system::keep_night();
             let color = crate::accent::accent();
             if color != accent {
                 let _ = app.emit("accent", &color);

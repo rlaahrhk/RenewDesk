@@ -330,7 +330,7 @@ pub fn receive_claude_status(pass: bool) {
     }
     let limits = serde_json::from_slice::<Value>(&bytes).ok().and_then(|v| v.get("rate_limits").cloned());
     if let Some(limits) = limits.filter(Value::is_object) {
-        let _ = fs::write(claude_file(), limits.to_string());
+        let _ = settings::write(&claude_file(), &limits.to_string());
     }
 }
 
