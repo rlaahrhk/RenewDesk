@@ -225,7 +225,9 @@ function drop() {
   ghost.remove();
   item.classList.remove('lifted');
   pop(item.firstElementChild);
-  savePins([...item.parentElement.children].map((b) => b.dataset.id));
+  // 지금 목록에 없어 보이지 않는 앱의 고정은 지우지 않고 뒤에 남긴다.
+  const seen = [...item.parentElement.children].map((b) => b.dataset.id);
+  savePins([...seen, ...(hooks.option('start_pins') ?? []).filter((id) => !seen.includes(id))]);
 }
 root.addEventListener('pointerup', drop);
 root.addEventListener('pointercancel', drop);

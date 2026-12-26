@@ -120,6 +120,7 @@ export async function openSearch() {
   rise($('#query'), 60, 0, -14);
   update();
   await typing(true);
+  if (!searching) return;
   input.focus();
   // 새로 설치한 앱도 나오도록 열 때마다 뒤에서 다시 읽는다.
   apps = await invoke('installed_apps');

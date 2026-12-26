@@ -75,7 +75,7 @@ function show(n) {
 export function receive({ list: next, fresh }, visible) {
   list = next;
   for (const card of [...timers.keys()]) if (!list.some((n) => String(n.id) === card.dataset.notice)) hide(card);
-  if (!visible) for (const id of fresh.slice(0, MAX).reverse()) show(list.find((n) => n.id === id));
+  if (!visible) for (const n of fresh.slice(0, MAX).reverse().map((id) => list.find((n) => n.id === id))) if (n) show(n);
 }
 
 /* ---------- 누르기 ---------- */

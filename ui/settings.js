@@ -108,7 +108,7 @@ export function updateRow(u) {
   }[u.step];
   if (waiting) return `<div class="row" role="status">${label(...waiting)}</div>`;
   if (u.step === 'ready') return `<button class="row update" data-act="update-install">${label(`새 버전${v} 설치`, '누르면 바로 설치하고 다시 엽니다.')}${icons.chevron}</button>`;
-  return `<button class="row" data-act="update-check">${label('업데이트 확인', u.step === 'failed' ? u.error : u.step === 'latest' ? '최신 버전입니다.' : '')}</button>`;
+  return `<button class="row" data-act="update-check">${label('업데이트 확인', u.step === 'failed' ? esc(u.error) : u.step === 'latest' ? '최신 버전입니다.' : '')}</button>`;
 }
 
 /** GitHub 위젯은 GitHub CLI의 로그인을 빌린다. */

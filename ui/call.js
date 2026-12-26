@@ -80,6 +80,8 @@ function toggle() {
   if (card.opened()) look();
 }
 card.root.addEventListener('input', (e) => { setting = true; showVolume(e.target); });
+// 끌다가 원래 자리에 놓으면 change가 오지 않는다.
+for (const type of ['pointerup', 'pointercancel', 'focusout']) card.root.addEventListener(type, () => setTimeout(() => { setting = false; }));
 card.root.addEventListener('change', (e) => {
   setting = false;
   if (!details) return;

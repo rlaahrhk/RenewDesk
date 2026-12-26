@@ -57,7 +57,10 @@ function tick() {
 setInterval(() => { if (card.opened() && media?.playing) tick(); }, 500);
 card.root.addEventListener('input', () => { dragging = true; tick(); });
 card.root.addEventListener('change', (e) => { dragging = false; jumpTo(Number(e.target.value)); });
+// 끌다가 원래 자리에 놓으면 change가 오지 않는다.
+for (const type of ['pointerup', 'pointercancel', 'focusout']) card.root.addEventListener(type, () => setTimeout(() => { dragging = false; }));
 async function jumpTo(to) {
+  if (!media) return;
   Object.assign(media, { position: to, at: Date.now() });
   tick();
   await invoke('act', { name: `media-seek:${to}` }).catch(() => {});

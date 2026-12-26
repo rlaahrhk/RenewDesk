@@ -35,7 +35,7 @@ function tokenize(text) {
     const op = rest.match(/^(mod|[-+*/^%()!])/);
     if (op) { out.push(op[0]); rest = rest.slice(op[0].length); continue; }
     const word = rest.match(/^(√|π|[a-z]+|[가-힣]+)/)?.[0];
-    if (!word || !(word in FUNCS || word in CONSTS)) return null;
+    if (!word || !(Object.hasOwn(FUNCS, word) || Object.hasOwn(CONSTS, word))) return null;
     out.push(word);
     rest = rest.slice(word.length);
   }
@@ -196,8 +196,8 @@ export function today(now = Date.now()) {
 function readDate(text, base) {
   const t = text.trim();
   const words = { 오늘: 0, 내일: 1, 모레: 2, 어제: -1, 그저께: -2 };
-  if (t in words) return base + words[t] * DAY;
-  const year = new Date(base).getUTCFullYear(), feast = { 크리스마스: [12, 25], 성탄절: [12, 25], 새해: [1, 1], 삼일절: [3, 1], 어린이날: [5, 5], 현충일: [6, 6], 광복절: [8, 15], 개천절: [10, 3], 한글날: [10, 9] }[t];
+  if (Object.hasOwn(words, t)) return base + words[t] * DAY;
+  const year = new Date(base).getUTCFullYear(), feasts = { 크리스마스: [12, 25], 성탄절: [12, 25], 새해: [1, 1], 삼일절: [3, 1], 어린이날: [5, 5], 현충일: [6, 6], 광복절: [8, 15], 개천절: [10, 3], 한글날: [10, 9] }, feast = Object.hasOwn(feasts, t) ? feasts[t] : null;
   const m = feast ? [null, null, ...feast] : t.match(/^(?:(\d{4})\s*(?:[-./]|년)\s*)?(\d{1,2})\s*(?:[-./]|월)\s*(\d{1,2})\s*일?\.?$/);
   if (!m) return null;
   const [mm, dd] = feast ?? [Number(m[2]), Number(m[3])], given = feast ? null : m[1];

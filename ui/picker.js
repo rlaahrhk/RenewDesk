@@ -78,6 +78,7 @@ async function pick(i) {
   root.classList.add('picked');
   show(p, 1.35);
   await hooks.save(kind, p);
+  if (picked !== p) return;
   drawList();
   leaving = setTimeout(() => { const next = back; close(true); next?.(); }, hooks.calm() ? 700 : 1500);
 }

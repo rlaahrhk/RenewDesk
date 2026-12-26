@@ -27,7 +27,12 @@ async function load(scan = false) {
     // 막대를 끄는 동안에는 옛 값이 손을 되돌리지 않게 둔다.
     if (!hooks.dragging()) data[view] = next;
     if (view === 'net' && hooks.info().wifi_on) {
-      try { data.wifi = await read('wifi', scan); wifiError = ''; } catch (e) { data.wifi = []; wifiError = String(e); }
+      try {
+        const list = await read('wifi', scan), typed = asking && data.wifi?.find((n) => n.ssid === asking);
+        // 잠깐 안 잡힌 것뿐이어도 치고 있던 비밀번호 칸이 사라지지 않게 남겨 둔다.
+        data.wifi = typed && !list.some((n) => n.ssid === asking) ? [...list, typed] : list;
+        wifiError = '';
+      } catch (e) { data.wifi = []; wifiError = String(e); }
     }
   } catch (e) { hooks.fail(String(e)); }
   if (view !== now) return;
@@ -95,6 +100,7 @@ export async function click(t) {
   else if (dev === 'leave') await run(id, () => action('wifi-disconnect'));
   else if (dev === 'join') {
     const w = data.wifi.find((n) => n.ssid === id);
+    if (!w) return;
     if (w.known || !w.secured) { stopAsking(true); await join(id); return; }
     asking = id;
     hooks.draw();
