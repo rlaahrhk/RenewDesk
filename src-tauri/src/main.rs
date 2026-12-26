@@ -408,6 +408,7 @@ fn main() {
         eprintln!("복구 프로세스를 시작하지 못해 종료합니다: {e}");
         return;
     }
+    tray::listen();
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         // 기본값이면 이 창이 앞에 있는 동안 원시 입력을 받느라 키보드 후크가 불리지 않는다.
