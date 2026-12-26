@@ -1,5 +1,5 @@
 //! Windows 작업 표시줄 숨김·복구와 화면 가장자리 자리 확보(AppBar).
-use crate::settings;
+use crate::{logon, settings};
 use std::sync::atomic::{AtomicIsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf};
@@ -7,6 +7,9 @@ use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
+use windows_registry::{Type, CURRENT_USER};
+
+const STUCK_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3";
 
 fn state_file() -> PathBuf {
     settings::dir().join("taskbar.state")
@@ -101,11 +104,44 @@ pub fn rehide() {
     show(false);
 }
 
+/// 탐색기가 저장해 두고 로그인할 때 읽는 값에서 자동 숨김만 바꾼 것. 모르는 형식이면 None.
+fn with_autohide(saved: &[u8], on: bool) -> Option<Vec<u8>> {
+    let mut bytes = saved.to_vec();
+    if bytes.len() < 12 || bytes[..4] != (saved.len() as u32).to_le_bytes() {
+        return None;
+    }
+    bytes[8] = bytes[8] & !(ABS_AUTOHIDE as u8) | on as u8;
+    Some(bytes)
+}
+
+/// `ABM_SETSTATE`로 바꾼 상태는 탐색기가 바로 저장하지 않으므로 다음 로그인 때 쓸 값을 직접 맞춘다.
+fn save_autohide(on: bool) {
+    let Ok(key) = CURRENT_USER.open(STUCK_KEY).and_then(|_| CURRENT_USER.create(STUCK_KEY)) else { return };
+    let Ok(saved) = key.get_value("Settings") else { return };
+    if let Some(bytes) = with_autohide(&saved, on).filter(|b| b[..] != saved[..]) {
+        let _ = key.set_bytes("Settings", Type::Bytes, &bytes);
+    }
+}
+
+/// 앱이 끝날 때 부른다. 컴퓨터를 끄는 중이고 다음 로그인 때 다시 켜질 거라면 자동 숨김과 상태 파일을 남긴다.
+/// 그래야 부팅한 뒤 이 앱이 켜지기 전까지 Windows 작업 표시줄이 보이지 않는다. 앱이 켜지지 못해도 화면 끝에
+/// 커서를 대면 나오므로 쓸 수 있다.
+pub fn leave() {
+    let ending = unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) } != 0;
+    if ending && state_file().exists() && logon::enabled() {
+        save_autohide(true);
+        return show(true);
+    }
+    restore();
+}
+
 /// 숨긴 적이 있을 때만 원래 상태로 되돌린다.
 pub fn restore() {
     let Ok(saved) = fs::read_to_string(state_file()) else { return };
     show(true);
-    set_state(saved.trim().parse().unwrap_or(0));
+    let state = saved.trim().parse().unwrap_or(0);
+    set_state(state);
+    save_autohide(state & ABS_AUTOHIDE != 0);
     let _ = fs::remove_file(state_file());
 }
 
@@ -143,4 +179,29 @@ pub fn shifted(hwnd: HWND, monitor: RECT, height: i32, top: bool, now: RECT) -> 
 
 pub fn release(hwnd: HWND) {
     request(ABM_REMOVE, &mut data(hwnd));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_autohide_changes_in_the_saved_value() {
+        let mut saved = vec![7u8; 48];
+        saved[..12].copy_from_slice(&[48, 0, 0, 0, 0xfe, 0xff, 0xff, 0xff, 2, 0, 0, 0]);
+        let on = with_autohide(&saved, true).unwrap();
+        assert_eq!(on[8], 3);
+        assert_eq!(with_autohide(&on, false).unwrap(), saved);
+        assert!(with_autohide(&saved[..40], true).is_none() && with_autohide(&[], true).is_none());
+    }
+    /// 이 PC의 탐색기 저장값을 바꿨다가 그대로 되돌린다.
+    #[test]
+    #[ignore]
+    fn real_saved_value_round_trips() {
+        let read = || CURRENT_USER.open(STUCK_KEY).unwrap().get_value("Settings").unwrap().to_vec();
+        let before = read();
+        save_autohide(true);
+        let on = read();
+        save_autohide(before[8] & 1 == 1);
+        assert_eq!((on[8] & 1, read()), (1, before));
+    }
 }

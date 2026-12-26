@@ -357,7 +357,7 @@ fn cleanup() {
     overlay::stop();
     std::thread::sleep(std::time::Duration::from_millis(50));
     overlay::release();
-    taskbar::restore();
+    taskbar::leave();
     notify::restore();
     system::night_off();
 }
@@ -372,7 +372,7 @@ fn watchdog(pid: u32) {
             WaitForSingleObject(process, INFINITE);
         }
     }
-    taskbar::restore();
+    taskbar::leave();
     notify::restore();
     if let Some(ramp) = original {
         system::set_gamma(&ramp);
