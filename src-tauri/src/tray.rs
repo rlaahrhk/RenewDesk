@@ -44,8 +44,10 @@ const MAGIC: u32 = 0x3475_3423;
 const BUILT_IN: [u32; 3] = [0x7820_ae73, 0x7820_ae74, 0x7820_ae75];
 
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
-pub struct Icon {
+struct Icon {
     id: String,
+    /// 계정 이름이 들어 있기도 해서 파일에는 남기지 않는다.
+    #[serde(skip)]
     tip: String,
     image: Option<String>,
     hidden: bool,
@@ -55,6 +57,14 @@ pub struct Icon {
     guid: Option<[u32; 4]>,
     callback: u32,
     version: u32,
+}
+
+/// 화면에 보일 것.
+#[derive(Clone, Serialize, PartialEq)]
+pub struct Shown {
+    id: String,
+    tip: String,
+    image: Option<String>,
 }
 
 static ICONS: Mutex<Vec<Icon>> = Mutex::new(Vec::new());
@@ -120,6 +130,10 @@ fn restore() -> Vec<Icon> {
     let text = std::fs::read_to_string(state_file()).unwrap_or_default();
     let mut icons: Vec<Icon> = serde_json::from_str(&text).unwrap_or_default();
     icons.retain(|i| i.pid != 0 && owner(i.hwnd) == i.pid && registered(i.hwnd, i.uid, i.guid));
+    // 앱이 설명을 다시 보내 줄 때까지는 프로그램 이름을 보인다.
+    for icon in &mut icons {
+        icon.tip = sound::exe_of(icon.pid).and_then(|exe| apps::file_description(&exe)).unwrap_or_default();
+    }
     icons
 }
 
@@ -244,13 +258,13 @@ fn apply(list: &mut Vec<Icon>, message: NOTIFY_ICON_MESSAGE, d: &IconData, draw:
 }
 
 /// 지금 누를 수 있는 아이콘. 비정상 종료한 앱의 것은 치운다.
-pub fn list() -> Vec<Icon> {
+pub fn list() -> Vec<Shown> {
     let mut icons = ICONS.lock().unwrap();
     icons.retain(|i| unsafe { IsWindow(Some(HWND(i.hwnd as *mut _))) }.as_bool());
-    let mut shown: Vec<Icon> = icons.iter().filter(|i| !i.hidden && i.callback != 0 && i.image.is_some()).cloned().collect();
+    let mut shown: Vec<&Icon> = icons.iter().filter(|i| !i.hidden && i.callback != 0 && i.image.is_some()).collect();
     // 등록 순서는 켤 때마다 달라지므로 자리가 바뀌지 않게 정렬한다.
     shown.sort_by_key(|i| (i.hwnd, i.uid));
-    shown
+    shown.into_iter().map(|i| Shown { id: i.id.clone(), tip: i.tip.clone(), image: i.image.clone() }).collect()
 }
 
 /// 앱에 보낼 (wParam, lParam). 버전 4부터 자리와 번호의 위치가 바뀐다.
@@ -404,8 +418,10 @@ mod tests {
     }
     #[test]
     fn saved_icons_keep_how_to_click() {
-        let icon = Icon { id: "7:3".into(), hwnd: 7, pid: 9, uid: 3, guid: Some([1, 2, 3, 4]), callback: 0x500, version: 4, ..Default::default() };
+        let mut icon = Icon { id: "7:3".into(), tip: "계정 이름".into(), hwnd: 7, pid: 9, uid: 3, guid: Some([1, 2, 3, 4]), callback: 0x500, version: 4, ..Default::default() };
         let text = serde_json::to_string(&[icon.clone()]).unwrap();
+        assert!(!text.contains("계정 이름"), "설명은 파일에 남기지 않는다");
+        icon.tip.clear();
         assert_eq!(serde_json::from_str::<Vec<Icon>>(&text).unwrap(), [icon]);
     }
     #[test]
