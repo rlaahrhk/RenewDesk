@@ -130,6 +130,7 @@ fn window_action(app: AppHandle, hwnd: isize, action: String, round: Option<usiz
 
 #[tauri::command(async)]
 fn tray_click(id: String, button: String) {
+    system::com();
     tray::click(&id, &button);
 }
 
@@ -312,6 +313,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
     match name.as_str() {
         "start" => apps::press(&[VK_LWIN]),
         "voice" => apps::press(&[VK_LWIN, VK_H]),
+        "open-quick" => apps::press(&[VK_LWIN, VK_A]),
         "notifications" => apps::press(&[VK_LWIN, VK_N]),
         "wifi" | "bluetooth" => system::toggle_radio(&name)?,
         "mute" => system::toggle_mute(false)?,

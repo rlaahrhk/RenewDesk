@@ -275,6 +275,7 @@ function mainView() {
       <div class="meter"><i style="width:${b.percent}%"></i></div><button data-view="power">${icons.leaf}전원 모드</button></div>` : ''}
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
     ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
+    ${shows('windows') ? `<button class="native" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
     ${['ready', 'installing'].includes(update.step) ? config.updateRow(update) : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }

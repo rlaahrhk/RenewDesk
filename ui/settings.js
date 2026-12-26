@@ -56,7 +56,7 @@ export const PAGES = {
     ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
-    ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
+    ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이'], ['windows', 'Windows 퀵패널 열기']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
     ['바로 가기 단추', [['mic', '마이크'], ['snip', '캡처'], ['night', '야간'], ['output', '소리'], ['power', '전원'], ['lock', '잠금']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
     ['막대', [colors('slider_color', '막대 색', [['white', '흰색'], ['accent', '강조색'], ...COLORS]), sw('slider_spring', '반발력 있는 움직임')]],
   ] },
