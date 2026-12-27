@@ -20,6 +20,7 @@ mod network;
 mod notify;
 mod overlay;
 mod preview;
+mod queue;
 mod settings;
 mod sound;
 mod start;
@@ -307,6 +308,12 @@ fn call_details() -> Option<call::Details> {
     call::details()
 }
 
+/// Spotify에서 다음에 나올 곡들. `one`이면 바로 다음 곡만 빠르게 읽는다.
+#[tauri::command(async)]
+fn track_queue(one: bool) -> Result<Vec<queue::Track>, String> {
+    if one { Ok(queue::next().into_iter().collect()) } else { queue::list() }
+}
+
 #[tauri::command(async)]
 fn act(app: AppHandle, name: String) -> Result<(), String> {
     system::com();
@@ -421,7 +428,7 @@ fn main() {
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
             ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
-            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin, locate
+            open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, track_queue, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin, locate
         ])
         .setup(|app| {
             let window = overlay::main_bar(app.handle()).ok_or("바 창이 없습니다.")?;

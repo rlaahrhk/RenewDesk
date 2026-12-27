@@ -72,8 +72,8 @@ fn pick(kinds: &[Option<Button>], discord: bool) -> [Option<usize>; 3] {
     [before(Button::Mic), Some(deaf), before(Button::Leave)]
 }
 
-/// 트레이로 내려가 보이지 않는 창도 함께 찾는다.
-fn windows_of(exe: &str) -> Vec<HWND> {
+/// `exe`는 전체 경로나 파일 이름. 트레이로 내려가 보이지 않는 창도 함께 찾는다.
+pub(crate) fn windows_of(exe: &str) -> Vec<HWND> {
     unsafe extern "system" fn collect(h: HWND, out: LPARAM) -> BOOL {
         if GetWindowTextLengthW(h) > 0 {
             (*(out.0 as *mut Vec<HWND>)).push(h);
@@ -86,7 +86,7 @@ fn windows_of(exe: &str) -> Vec<HWND> {
     all.retain(|h| {
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(*h, Some(&mut pid)) };
-        *names.entry(pid).or_insert_with(|| sound::exe_of(pid).is_some_and(|e| e.eq_ignore_ascii_case(exe)))
+        *names.entry(pid).or_insert_with(|| sound::exe_of(pid).is_some_and(|e| e.eq_ignore_ascii_case(exe) || e.rsplit('\\').next().is_some_and(|name| name.eq_ignore_ascii_case(exe))))
     });
     all
 }
@@ -189,7 +189,7 @@ fn is_off(e: &IUIAutomationElement) -> Result<bool> {
     }
 }
 
-fn press(e: &IUIAutomationElement) -> Result<()> {
+pub(crate) fn press(e: &IUIAutomationElement) -> Result<()> {
     unsafe {
         if let Ok(t) = e.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId) {
             return t.Toggle();
@@ -205,7 +205,7 @@ fn read(found: &Found) -> Result<State> {
     Ok(State { mic: mic.as_ref().map(is_off).transpose()?, deaf: deaf.as_ref().map(is_off).transpose()?, leave })
 }
 
-fn client() -> Result<IUIAutomation> {
+pub(crate) fn client() -> Result<IUIAutomation> {
     unsafe {
         let ui: IUIAutomation2 = CoCreateInstance(&CUIAutomation8, None, CLSCTX_INPROC_SERVER)?;
         // 통화 앱이 멈춰 있어도 오래 기다리지 않는다.

@@ -25,6 +25,7 @@ src-tauri/src/
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
 ├─ media.rs      # 재생 중인 음악·영상 정보, 재생 조절, 소리 크기
+├─ queue.rs      # Spotify 창에서 다음 트랙 읽기(접근성)
 ├─ controls.rs   # 통화 앱 창의 단추 읽기·누르기, Discord 채널·참가자 읽기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
 ├─ system.rs     # 소리·밝기·무선·배터리·전원 모드·야간·테마·강조색
@@ -91,6 +92,7 @@ ui/
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
 - Spotify 곡 → media.js `look` → lyrics.js → LRCLIB → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
+- 음악 카드를 열거나 곡이 끝나기 25초 전 → `track_queue` → queue.rs → 다음 트랙 목록, 바의 "다음 트랙" 안내
 - 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
 - "현재 위치 자동 인식" → main.js `locate` → location.rs → places.js `placeAt`(앱 안의 행정동) → 날씨 지역 저장
 - 퀵패널 장치 화면 → ui/devices.js → `devices`·`device_action` → bluetooth·sound·network·system
@@ -142,6 +144,7 @@ ui/
 - 움직임은 motion.js를 거쳐 "애니메이션 줄이기"를 따름
 - 강조 표시는 `--accent` 계열 변수만 사용
 - 바탕·글자색은 style.css 맨 위의 변수로만 쓰고, 화이트 모드(`.light`)는 파일 끝에서 그 변수만 바꾸기
+- Spotify 대기열은 읽기만 하고 순서는 바꾸지 않음(메뉴를 대신 누르면 곡이 겹치거나 빠짐)
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
 - `DeviceEventFilter::Always` 유지(없으면 바 창이 앞일 때 키 후크가 멈춤)
 - 키보드 입력을 받는 화면은 island.js `typing`으로만 켜고 끄기

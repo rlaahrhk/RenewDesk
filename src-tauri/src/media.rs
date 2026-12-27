@@ -34,6 +34,8 @@ pub struct Media {
     prev: bool,
     next: bool,
     seek: bool,
+    /// 한 곡 반복. 다음 곡으로 넘어가지 않는다.
+    looping: bool,
 }
 
 impl Media {
@@ -41,7 +43,7 @@ impl Media {
     fn same(&self, o: &Media) -> bool {
         let moved = if self.playing { (self.position - self.at) - (o.position - o.at) } else { self.position - o.position };
         (&self.id, &self.app, &self.title, &self.artist, &self.album, &self.art) == (&o.id, &o.app, &o.title, &o.artist, &o.album, &o.art)
-            && (self.playing, self.duration, self.prev, self.next, self.seek) == (o.playing, o.duration, o.prev, o.next, o.seek)
+            && (self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
             && moved.abs() < 1200
     }
 }
@@ -149,6 +151,7 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
         prev: controls.IsPreviousEnabled()?,
         next: controls.IsNextEnabled()?,
         seek: duration > 0 && controls.IsPlaybackPositionEnabled()?,
+        looping: info.AutoRepeatMode().and_then(|m| m.Value()).is_ok_and(|m| m == windows::Media::MediaPlaybackAutoRepeatMode::Track),
         id,
     })
 }
@@ -276,7 +279,7 @@ mod tests {
     }
     #[test]
     fn only_jumps_count_as_changes() {
-        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, at: 50_000, duration: 9000, prev: true, next: true, seek: true };
+        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
         assert!(m.same(&Media { position: 3000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { position: 6000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { playing: false, ..m.clone() }));

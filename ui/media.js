@@ -10,6 +10,8 @@ const BARS = 5;
 let media = null, wave = Array(3).fill(0), dragging = false, hooks;
 // key: 가사를 찾은 곡, state: wait·ok·none·fail, line: 지금 줄, seen: 카드가 따라간 줄, held: 직접 넘겨 본 때
 let song = { key: '', state: 'none', line: -1 }, seen, held = 0;
+// 다음에 나올 곡. list는 카드의 목록, ahead는 끝나기 전에 미리 알아 둔 바로 다음 곡
+let queue = { key: '', state: 'none', list: [], at: 0 }, ahead = { key: '', title: '', shown: false };
 
 /** changed: 카드 자리가 바뀜, top: 바가 위에 있는지, option(key): 설정 값, redraw: 알약을 다시 그림. */
 export const setup = (h) => { hooks = h; };
@@ -28,20 +30,24 @@ const toggle = () => button('toggle', media.playing ? icons.pause : icons.play, 
 export function pill() {
   if (!media) return null;
   const lines = hooks.option('lyrics') === 'all' && timed(), missing = lacking();
-  const words = lines ? media.playing && lines[song.line]?.text : missing && song.tell && missing;
+  const words = ahead.shown ? `다음 트랙: ${ahead.title}` : lines ? media.playing && lines[song.line]?.text : missing && song.tell && missing;
   // 줄마다 알약 너비가 바뀌면 옆 위젯이 흔들려, 가사가 나오는 곡은 너비를 고정한다. 가사가 없다고 알리는 곡도 같다.
-  return [`${cover('m-thumb')}<b class="m-title${lines ? ' sung' : missing ? ' missing' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
+  return [`${cover('m-thumb')}<b class="m-title${lines || ahead.shown ? ' sung' : missing ? ' missing' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
 }
 
-const card = popover(document.querySelector('#media'), draw, '.m-top, .m-seek, .m-keys, .m-lyrics, .m-note', () => hooks);
+const card = popover(document.querySelector('#media'), draw, '.m-top, .m-seek, .m-keys, .m-queue, .m-side', () => hooks);
 export const { close } = card;
-export const open = (anchor) => { if (media) { card.toggle(anchor); held = 0; mark(true); } };
+export const open = (anchor) => { if (media) { card.toggle(anchor); held = 0; mark(true); upcoming(); } };
 
 function draw() {
   if (!media) return;
   const bar = media.duration ? `<div class="m-seek"><input type="range" min="0" max="${media.duration}" step="500" aria-label="재생 위치" ${media.seek ? '' : 'disabled'}><div><span class="num"></span><span class="num">${clock(media.duration)}</span></div></div>` : '';
-  morph(card.root, `<div class="m-top">${cover('m-art')}<div class="m-text"><button class="m-app" data-act="media-open" title="${esc(media.app)} 열기">${media.icon ? `<img src="${media.icon}" alt="">` : ''}<span>${esc(media.app)}</span></button><b>${esc(media.title)}</b><p class="sub">${esc([media.artist, media.album].filter(Boolean).join(' · '))}</p></div></div>
-    ${bar}<div class="m-keys">${button('prev', icons.prev, '이전', media.prev)}${toggle()}${button('next', icons.next, '다음', media.next)}</div>${lyricsBox()}`);
+  const side = lyricsBox();
+  card.root.classList.toggle('wide', !!side);
+  morph(card.root, `<div class="m-main"><div class="m-top">${cover('m-art')}<div class="m-text"><button class="m-app" data-act="media-open" title="${esc(media.app)} 열기">${media.icon ? `<img src="${media.icon}" alt="">` : ''}<span>${esc(media.app)}</span></button><b>${esc(media.title)}</b><p class="sub">${esc([media.artist, media.album].filter(Boolean).join(' · '))}</p></div></div>
+    ${bar}<div class="m-keys">${button('prev', icons.prev, '이전', media.prev)}${toggle()}${button('next', icons.next, '다음', media.next)}</div>${nextBox()}</div>${side && `<div class="m-side">${side}</div>`}`);
+  // 넓어진 카드가 화면 밖으로 나가지 않게 한다.
+  if (card.opened()) card.root.style.left = `${Math.max(10, Math.min(innerWidth - card.root.offsetWidth - 10, card.root.offsetLeft))}px`;
   tick();
   mark();
 }
@@ -68,10 +74,11 @@ async function jumpTo(to) {
 
 /* ---------- 가사 ---------- */
 const LEAD = 200; // 글자가 바뀌는 데 걸리는 시간만큼 미리 넘긴다(ms).
-const NOTE = { wait: '가사를 찾는 중…', none: '이 곡의 가사를 찾지 못했습니다.', fail: '가사를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' };
+const NOTE = { wait: '가사를 찾는 중…', none: '가사를 찾을 수 없습니다.', fail: '가사를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' };
 const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
 /** Spotify에서 듣는 곡만 찾는다. 광고처럼 가수나 길이가 없으면 묻지 않는다. */
-const wanted = () => !!media && (hooks.option('lyrics') ?? 'off') !== 'off' && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
+const spotify = () => !!media && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
+const wanted = () => spotify() && (hooks.option('lyrics') ?? 'off') !== 'off';
 const timed = () => (wanted() && song.key === keyOf(media) && song.data?.lines.length ? song.data.lines : null);
 
 /** 바에 가사를 보이는데 곡에 가사가 없으면 알릴 말. 움직임을 줄였거나 멈춰 있으면 알리지 않는다. */
@@ -82,23 +89,67 @@ function lacking() {
 }
 
 function follow() {
+  announce();
   if (!wanted()) {
     if (song.key) { song = { key: '', state: 'none', line: -1 }; changed(); }
     return;
   }
   const key = keyOf(media);
   if (song.key !== key || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
-  // 곡 이름 3초, 안내 1초를 번갈아 보인다.
-  const tell = !!lacking() && (Date.now() - song.at) % 4000 >= 3000;
+  // 곡 이름을 3초 보인 뒤 한 번만 알린다.
+  if (lacking()) song.lack ??= Date.now();
+  const passed = Date.now() - song.lack, tell = !!lacking() && passed >= 3000 && passed < 5500;
   if (tell !== !!song.tell) { song.tell = tell; hooks.redraw(); }
   const lines = timed(), line = lines ? lyrics.indexAt(lines, place(media) + LEAD) : -1;
   if (line === song.line) return;
   song.line = line;
-  hooks.redraw();
-  slideLine();
+  if (!ahead.shown) { hooks.redraw(); slideLine(); }
   mark();
 }
 setInterval(follow, 150);
+
+/** 끝나기 10초 전부터 바에 다음 곡을 알린다. 읽는 데 시간이 걸려 25초 전에 미리 알아 둔다. */
+function announce() {
+  const left = media ? media.duration - place(media) : 0, key = media && keyOf(media);
+  const soon = spotify() && hooks.option('next_track') && media.playing && !media.looping && media.duration > 30000 && left <= 25000;
+  if (soon && ahead.key !== key) {
+    const mine = ahead = { key, title: '', shown: false };
+    invoke('track_queue', { one: true }).then(([t]) => { mine.title = t?.title ?? ''; }).catch(() => {}).finally(() => { if (!mine.title && queue.key === key) mine.title = queue.list[0]?.title ?? ''; });
+  }
+  const shown = !!soon && left <= 10000 && ahead.key === key && !!ahead.title;
+  if (shown === ahead.shown) return;
+  ahead.shown = shown;
+  hooks.redraw();
+  slideLine();
+}
+
+/** 카드를 열거나, 열어 둔 채 곡이 바뀌면 다음 곡들을 읽는다. */
+async function upcoming() {
+  if (!card.opened() || !spotify()) return;
+  const key = keyOf(media);
+  if (queue.key === key && (queue.state === 'wait' || Date.now() - queue.at < 15000)) return;
+  // 목록의 첫 곡으로 넘어갔으면 한 칸 당겨 쓴다. Spotify 화면을 그때마다 여닫지 않는다.
+  if (queue.key !== key && queue.list.length > 5 && queue.list[0].title === media.title) {
+    queue = { ...queue, key, list: queue.list.slice(1) };
+    draw();
+    hooks.changed();
+    return;
+  }
+  const mine = queue = { key, state: 'wait', list: queue.list, at: 0 };
+  // Spotify 화면이 새 곡으로 바뀔 틈을 준다.
+  await new Promise((done) => setTimeout(done, 700));
+  try { Object.assign(mine, { list: await invoke('track_queue', { one: false }), state: 'ok' }); } catch { Object.assign(mine, { list: [], state: 'fail' }); }
+  mine.at = Date.now();
+  if (queue !== mine || !card.opened()) return;
+  draw();
+  hooks.changed();
+}
+function nextBox() {
+  if (!spotify()) return '';
+  const rows = queue.list.map((t, i) => `<li data-id="${esc(t.title)}"><span class="num">${i + 1}</span><div><b>${esc(t.title)}</b><span class="sub">${esc(t.artist)}</span></div></li>`).join('');
+  const note = { wait: '다음 트랙을 읽는 중…', fail: 'Spotify에서 다음 트랙을 읽지 못했습니다.' }[queue.state] ?? '다음 트랙이 없습니다.';
+  return `<div class="m-queue"><h3>다음 트랙</h3>${rows ? `<ol>${rows}</ol>` : `<p class="sub">${note}</p>`}</div>`;
+}
 
 /** 곡이 바뀐 직후에는 길이가 앞 곡의 것일 수 있어 잠깐 기다렸다 찾는다. 빨리 넘긴 곡은 묻지 않는다. */
 async function look(key) {
@@ -140,9 +191,9 @@ function mark(jump = false) {
 /** 알약보다 긴 줄은 다음 줄이 나오기 전까지 옆으로 흘려 끝까지 보여 준다. */
 function slideLine() {
   const e = document.querySelector('#w-media .m-title.sung > span'), lines = timed();
-  if (!e || !lines) return;
+  if (!e || !(lines || ahead.shown)) return;
   e.getAnimations().filter((a) => a.id === 'slide').forEach((a) => a.cancel());
-  const over = e.offsetWidth - e.parentElement.clientWidth, left = (lines[song.line + 1]?.at ?? media.duration) - place(media);
+  const over = e.offsetWidth - e.parentElement.clientWidth, left = (ahead.shown ? media.duration : lines[song.line + 1]?.at ?? media.duration) - place(media);
   if (over > 12 && left > 1200) play(e, [{ translate: '0px' }, { translate: `${-over}px` }], Math.min(left - 900, over * 40), 'linear', { delay: 500, fill: 'both', id: 'slide' });
 }
 card.root.addEventListener('wheel', (e) => { if (e.target.closest('.m-lyrics')) held = Date.now(); }, { passive: true });
@@ -155,7 +206,7 @@ card.root.addEventListener('click', (e) => {
 
 export function receive(next) {
   media = next ?? null;
-  if (!media) { dragging = false; card.close(); } else if (card.opened()) draw();
+  if (!media) { dragging = false; card.close(); } else if (card.opened()) { draw(); upcoming(); }
 }
 
 /** 1초에 스무 번쯤 온다. 가운데 막대가 지금 소리이고 바깥은 조금 전 소리다. */
