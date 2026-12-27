@@ -20,12 +20,13 @@ const COLORS = [['#b5f56a', '연두'], ['#f4d94a', '노랑'], ['#ff9ecb', '분�
 const SOUNDS = [['none', '무음'], ...['Alarm', 'Ring'].flatMap((file) => Array.from({ length: 10 }, (_, i) => [`${file}${String(i + 1).padStart(2, '0')}`, `${file === 'Alarm' ? '알람' : '벨소리'} ${i + 1}`]))];
 
 export const PAGES = {
-  look: { icon: 'display', title: '화면', sub: '블러, 강조색, 애니메이션', groups: [
+  look: { icon: 'display', title: '화면', sub: '화이트 모드, 블러, 강조색, 애니메이션', groups: [
+    ['', [seg('theme', '화면 모드', [['dark', '다크'], ['light', '화이트'], ['windows', 'Windows와 같게']])]],
     ['배경', [sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
     ['색', [colors('accent', '강조색', ACCENTS)]],
     ['알약에 커서를 올렸을 때', [range('hover_size', '커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '튀는 정도', 0, 100, 5, '%')]],
     ['움직임', [sw('calm', '애니메이션 줄이기', '켜면 알약도 움직이지 않습니다.')]],
-    ['Windows', [{ type: 'state', act: 'dark', state: 'dark', title: '다크 모드' }, { type: 'state', act: 'night', state: 'night', title: '야간 모드' }, go('open-background', '배경화면 바꾸기')]],
+    ['Windows', [{ type: 'state', act: 'dark', state: 'dark', title: 'Windows 다크 모드' }, { type: 'state', act: 'night', state: 'night', title: '야간 모드' }, go('open-background', '배경화면 바꾸기')]],
   ] },
   bar: { icon: 'bar', title: '바와 앱 목록', sub: '위치, 작업 표시줄, 아이콘 크기', groups: [
     ['바', [seg('position', '위치', [['bottom', '아래'], ['top', '위']]), sw('hide_on_fullscreen', '전체 화면에서 숨기기', '게임이나 영상을 볼 때 가립니다.')]],

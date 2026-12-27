@@ -109,12 +109,22 @@ let accent = { color: [0, 120, 212], light: [96, 205, 255] };
 // 설정에서 고른 강조색이 Windows 강조색보다 우선한다.
 const accentNow = () => accentOf(settings?.accent, accent);
 const colorRgb = (name) => (isHex(name) ? hexRgb(name) : name === 'windows' ? accent.color : name === 'accent' ? accentNow().color : [255, 255, 255]);
+/** 흰 바탕에서도 글자가 읽힐 만큼 어둡게 한다. */
+const deep = (color) => { let c = color; while (textOn(c) !== '#fff') c = c.map((v) => Math.round(v * .9)); return c; };
+const windowsLight = matchMedia('(prefers-color-scheme: light)');
+function paintTheme() {
+  const mode = settings?.theme;
+  document.documentElement.classList.toggle('light', mode === 'light' || (mode === 'windows' && windowsLight.matches));
+}
+windowsLight.addEventListener('change', () => { paintTheme(); paintAccent(); });
 function paintAccent(a) {
   accent = a ?? accent;
-  const { color, light } = accentNow(), slider = colorRgb(settings?.slider_color);
+  const { color, light } = accentNow(), chosen = colorRgb(settings?.slider_color), slider = document.documentElement.classList.contains('light') && chosen.every((v) => v > 235) ? [58, 57, 52] : chosen;
   const s = document.documentElement.style;
   s.setProperty('--accent', `rgb(${color})`);
-  s.setProperty('--accent-light', `rgb(${light})`);
+  // 흰 바탕에서는 밝은 강조색과 흰 막대가 보이지 않아 어둡게 쓴다.
+  const pale = document.documentElement.classList.contains('light');
+  s.setProperty('--accent-light', `rgb(${pale ? deep(color) : light})`);
   s.setProperty('--on-accent', textOn(color));
   s.setProperty('--slider', `rgb(${slider})`);
   s.setProperty('--on-slider', textOn(slider));
@@ -544,6 +554,7 @@ function apply(old) {
   root.classList.toggle('calm', settings.calm);
   root.classList.toggle('no-dots', !settings.show_dots);
   root.style.setProperty('--app-icon', `${settings.app_icon}px`);
+  paintTheme();
   paintAccent();
   paintGlass(settings.glass);
   paintHover(settings.hover_size, settings.hover_bounce);

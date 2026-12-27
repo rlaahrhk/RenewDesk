@@ -141,6 +141,7 @@ ui/
 - 반복해 그리는 화면은 `innerHTML` 대신 motion.js `morph`로 갱신(전환 유지)
 - 움직임은 motion.js를 거쳐 "애니메이션 줄이기"를 따름
 - 강조 표시는 `--accent` 계열 변수만 사용
+- 바탕·글자색은 style.css 맨 위의 변수로만 쓰고, 화이트 모드(`.light`)는 파일 끝에서 그 변수만 바꾸기
 - 키보드 후크 안에서는 전달만 하고 즉시 반환
 - `DeviceEventFilter::Always` 유지(없으면 바 창이 앞일 때 키 후크가 멈춤)
 - 키보드 입력을 받는 화면은 island.js `typing`으로만 켜고 끄기
