@@ -63,7 +63,7 @@ kbd { padding: 2px 8px; border-radius: 6px; background: rgb(255 255 255 / .75); 
 /* 앱 화면을 그대로 돌리는 데모. 바탕의 알약도 안에 있어야 유리에 비친다. */
 .stage { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 /* 카메라가 다가갈 때 커진 화면이 소개 글 뒤로 비쳐 글자를 가리지 않게 한다. */
-.stage.fly { bottom: -80px; mask: linear-gradient(to top, transparent, #000 24px calc(var(--room) * .92 + 80px), transparent calc(var(--room) + 80px)); }
+.stage.fly { bottom: -80px; mask: linear-gradient(to top, transparent, #000 90px calc(var(--room) * .92 + 80px), transparent calc(var(--room) + 80px)); }
 .stage iframe { border: 0; transform-origin: 0 0; }
 .pause { margin-left: 8px; padding: 4px 12px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .7); color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 .pause:hover { background: #fff; }

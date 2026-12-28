@@ -3,8 +3,7 @@ html, body { pointer-events: none; }
 .pill, .card, #island:is([data-view=search], [data-view=buds]) { backdrop-filter: blur(20px) saturate(1.2); }
 #panel:not(.open) { backdrop-filter: none; }
 #cursor { position: fixed; left: 0; top: 0; z-index: 9; width: 26px; height: 26px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .4)); }
-#cursor svg { width: 26px; height: 26px; transform-origin: 4px 3px; transition: scale .1s; }
-#cursor.down svg { scale: .82; }
+#cursor svg { width: 26px; height: 26px; }
 .caps { position: fixed; inset: 0; mask: linear-gradient(#000 calc(100% - 110px), transparent); }
 /* 판이 기울 때 바탕의 알약이 판 끝에서 칼로 자른 듯 보이지 않게 한다. */
 .fly .caps { mask: linear-gradient(#000 calc(100% - 110px), transparent), linear-gradient(90deg, transparent, #000 140px calc(100% - 140px), transparent); mask-composite: intersect; }

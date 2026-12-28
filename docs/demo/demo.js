@@ -113,10 +113,7 @@ async function press(name, target, ...p) {
   const e = typeof target === 'string' ? $(target) : target;
   if (!seen(e)) return false;
   await go(e, ...p);
-  cursor.classList.add('down');
   await wait(110);
-  cursor.classList.remove('down');
-  parent.postMessage('hit', '*');
   if (e.isConnected) fire(e, MouseEvent, name);
   return true;
 }
@@ -125,15 +122,17 @@ async function type(input, text) {
   for (const c of text) { input.value += c; input.dispatchEvent(new Event('input', { bubbles: true })); await wait(110); }
 }
 
-/* ---------- 카메라가 볼 자리 ---------- 열린 카드가 있으면 그 카드를, 없으면 커서 둘레를 본다. 움직임은 바깥의 site.js가 맡는다. */
-const look = { key: '', turn: 0 };
+/* ---------- 카메라가 볼 자리 ---------- 열린 카드가 있으면 그 카드에서 쓰는 자리를, 없으면 커서 둘레를 본다. 움직임은 바깥의 site.js가 맡는다. */
+const look = { key: '', x: 0, y: 0, moved: true };
 function watch() {
   const cards = [...document.querySelectorAll('.card, .toast, #island:is([data-view=search], [data-view=buds], .ringing)')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.id !== 'panel' || e.classList.contains('open')));
   const boxes = cards.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 20);
   const key = cards.map((e) => e.id || 'toast').join();
-  if (key !== look.key) { look.key = key; look.turn++; }
-  const box = boxes.length ? [Math.min(...boxes.map((r) => r.left)), Math.min(...boxes.map((r) => r.top)), Math.max(...boxes.map((r) => r.right))] : [x - 330, innerHeight - 200, x + 330];
-  parent.postMessage({ box, turn: look.turn }, '*');
+  // 막 열린 카드는 위쪽부터 보여 주고, 커서가 움직이면 커서를 따라간다.
+  if (key !== look.key) Object.assign(look, { key, x, y, moved: false });
+  if (Math.hypot(x - look.x, y - look.y) > 40) look.moved = true;
+  const box = boxes.length ? [Math.min(...boxes.map((r) => r.left)), innerHeight - Math.min(...boxes.map((r) => r.top)), Math.max(...boxes.map((r) => r.right))] : [x - 330, 200, x + 330];
+  parent.postMessage({ box, focus: look.moved || !boxes.length ? innerHeight - y : box[1] }, '*');
 }
 
 /* ---------- 써 보이기 ---------- */
