@@ -45,4 +45,4 @@ const jumps=()=>({groups:[{kind:'pinned',name:'고정됨',items:[jump('제주 �
 // 가사 자리에 흐르는 글. 실제 노래 가사가 아니라 기능을 설명하는 문장이다.
 const words=['지금 부르는 가사가 여기에 나옵니다','노래에 맞춰 한 줄씩 넘어가고','바 위의 음악 위젯에도 함께 보입니다','지나간 줄로 돌아가고 싶다면','그 줄을 눌러 다시 들어 보세요','♪'];
 const stamp=(s)=>`[${String(s/60|0).padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}]`;
-const lyric=(trackName,artistName,seconds)=>({trackName,artistName,duration:seconds,instrumental:false,plainLyrics:'',syncedLyrics:Array.from({length:seconds/2.5|0},(_,i)=>stamp(i*2.5)+words[i%words.length]).join('\n')});
+const lyric=(trackName,artistName,seconds)=>({trackName,artistName,duration:seconds,instrumental:false,plainLyrics:'',syncedLyrics:Array.from({length:seconds/1.8|0},(_,i)=>stamp(i*1.8)+words[i%words.length]).join('\n')});
