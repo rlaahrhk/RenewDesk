@@ -1,5 +1,5 @@
 # Cargo.toml의 version을 올려 master에 푸시하면 설치 파일을 만들어 배포한다.
-# 설치된 앱은 Releases의 latest.json을 보고 스스로 업데이트한다.
+# 설치된 앱은 Releases의 latest.json을 보고 새 버전을 알린다.
 name: 배포
 
 on:
@@ -106,7 +106,7 @@ jobs:
           $update = Get-Item dist/*-update.exe
           $before = git describe --tags --abbrev=0 --match 'v*' 2>$null
           $changes = if ($before) { git log "$before..HEAD" --no-merges --pretty='- %s' } else { '- 첫 배포' }
-          $notes = "아래 ``$($setup.Name)``을 받아 실행하면 기본 설정을 고르고 설치할 수 있습니다. 이미 설치했다면 앱이 스스로 업데이트합니다. ``$($update.Name)``은 앱이 업데이트할 때 쓰는 파일이라 받지 않아도 됩니다.`n`n### 바뀐 점`n$($changes -join "`n")"
+          $notes = "아래 ``$($setup.Name)``을 받아 실행하면 기본 설정을 고르고 설치할 수 있습니다. 이미 설치했다면 퀵패널 알약의 업데이트 안내를 누르면 됩니다. ``$($update.Name)``은 앱이 업데이트할 때 쓰는 파일이라 받지 않아도 됩니다.`n`n### 바뀐 점`n$($changes -join "`n")"
           Set-Content notes.md $notes -Encoding utf8NoBOM
           @{
             version = $version

@@ -106,7 +106,7 @@ ui/
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
-- Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs(30분마다 확인) → `update` 이벤트 → main.js 퀵패널 알약 안내·카드 → 누르거나 자리를 비우면 받기 → 설치 → 재실행
+- Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs(5분마다 확인) → `update` 이벤트 → main.js 퀵패널 알약 안내·카드 → 누르면 받기 → 설치 → 재실행
 - 본체 종료 → `--watchdog` 프로세스 → 작업 표시줄·알림 배너·화면 색 복구
 
 ### Dependencies

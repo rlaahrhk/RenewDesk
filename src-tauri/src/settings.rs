@@ -37,7 +37,7 @@ pub struct Settings {
     /// Windows Media 폴더의 소리 이름. "none"이면 무음
     pub timer_sound: String,
     pub timer_ring_seconds: u64,
-    /// 새 버전을 스스로 받아 설치한다.
+    /// 새 버전이 나왔는지 스스로 확인해 알린다. 설치는 이용자가 누를 때만 한다.
     pub auto_update: bool,
     /// 바에서 직접 고정한 앱(실행 파일 경로나 `shell:AppsFolder\앱 ID`)
     pub bar_pins: Vec<String>,

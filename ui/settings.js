@@ -85,7 +85,7 @@ export const PAGES = {
   ] },
   general: { icon: 'gear', title: '일반', sub: '자동 실행, 업데이트, 초기화, 종료', groups: [
     ['', [sw('autostart', 'Windows 시작 시 실행'), go('open-settings', 'Windows 설정 열기')]],
-    ['업데이트', [sw('auto_update', '자동 업데이트', '컴퓨터를 5분 넘게 쓰지 않을 때 새 버전을 받아 설치합니다. 꺼도 새 버전이 나오면 알려 줍니다.'), { type: 'update' }]],
+    ['업데이트', [sw('auto_update', '새 버전 알림', '새 버전이 나오면 퀵패널 알약에서 바로 알려 줍니다. 누르면 받아서 설치합니다.'), { type: 'update' }]],
     ['', [{ type: 'reset' }, go('quit', 'RenewDesk 종료')]],
     ['정보', [{ type: 'version' }]],
   ] },

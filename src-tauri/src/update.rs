@@ -1,5 +1,5 @@
 //! GitHub Releases에서 새 버전을 받아 설치하고, 설치 프로그램이 부를 때 깨끗하게 끝내거나 지운다.
-use crate::{call, logon, media, notify, settings, taskbar, timer, widgets};
+use crate::{logon, notify, settings, taskbar, widgets};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
@@ -9,14 +9,11 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::CloseHandle;
-use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
-/// 새 버전을 확인하는 간격. 저절로 설치하다 실패했을 때도 이만큼 쉰다.
-const EVERY: Duration = Duration::from_secs(30 * 60);
+/// 새 버전을 확인하는 간격. 나오면 바로 알리도록 짧게 둔다. 작은 파일 하나(latest.json)만 받는다.
+const EVERY: Duration = Duration::from_secs(5 * 60);
 const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
-const IDLE_MS: u32 = 5 * 60 * 1000;
 
 pub const MAIN_MUTEX: PCWSTR = w!("Local\\RenewDesk");
 pub const WATCHDOG_MUTEX: PCWSTR = w!("Local\\RenewDesk.Watchdog");
@@ -67,21 +64,6 @@ fn installed() -> bool {
     std::env::current_exe().is_ok_and(|exe| exe.with_file_name("uninstall.exe").exists())
 }
 
-fn idle_ms() -> u32 {
-    let mut last = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
-    unsafe {
-        if !GetLastInputInfo(&mut last).as_bool() {
-            return 0;
-        }
-        GetTickCount().wrapping_sub(last.dwTime)
-    }
-}
-
-/// 바가 잠깐 사라져도 방해되지 않는 때인지.
-fn free() -> bool {
-    idle_ms() >= IDLE_MS && call::current().is_none() && !media::playing() && timer::get().is_none()
-}
-
 async fn check(app: &AppHandle, left: &'static AtomicBool, trial: bool) -> Result<Option<Update>, tauri_plugin_updater::Error> {
     let mut builder = app.updater_builder();
     if trial {
@@ -130,24 +112,15 @@ pub fn watch(app: AppHandle) {
         static LEFT: AtomicBool = AtomicBool::new(false);
         // 찾은 새 버전과 받아 둔 파일
         let mut found: Option<(Update, Option<Vec<u8>>)> = None;
-        let mut next = Instant::now() + Duration::from_secs(if trial { 5 } else { 60 });
-        let mut auto_at = Instant::now();
+        let mut next = Instant::now() + Duration::from_secs(if trial { 5 } else { 10 });
         loop {
-            let asked = rx.recv_timeout(Duration::from_secs(if trial { 2 } else { 30 })).ok();
-            let pressed = asked == Some(Ask::Install);
-            let auto = || !trial && settings::get().auto_update && free();
+            let asked = rx.recv_timeout(Duration::from_secs(if trial { 2 } else { 10 })).ok();
             if let Some((update, file)) = &mut found {
-                if pressed || Instant::now() >= auto_at && auto() {
+                if asked == Some(Ask::Install) {
                     let version = update.version.clone();
                     let error = if file.is_none() { fetch(&app, update).map(|bytes| *file = Some(bytes)).err() } else { None };
                     if let Some(e) = error {
-                        auto_at = Instant::now() + EVERY;
-                        if pressed { show(&app, "failed", Some(&version), Some(e)) } else { show(&app, "available", Some(&version), None) }
-                        continue;
-                    }
-                    // 저절로 받는 사이에 다시 쓰기 시작했으면 다음에 설치한다.
-                    if !pressed && !auto() {
-                        show(&app, "available", Some(&version), None);
+                        show(&app, "failed", Some(&version), Some(e));
                         continue;
                     }
                     show(&app, "installing", Some(&version), None);
@@ -161,13 +134,12 @@ pub fn watch(app: AppHandle) {
                         // 이미 작업 표시줄을 되돌렸으므로 그대로 끝낸다.
                         return app.exit(0);
                     }
-                    auto_at = Instant::now() + EVERY;
                     show(&app, "failed", Some(&version), Some("업데이트를 설치하지 못했습니다."));
                     continue;
                 }
             }
             let manual = asked == Some(Ask::Check);
-            if !manual && Instant::now() < next {
+            if !manual && (Instant::now() < next || !(trial || settings::get().auto_update)) {
                 continue;
             }
             if manual && found.is_none() {
