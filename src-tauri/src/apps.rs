@@ -14,6 +14,7 @@ use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock};
 use windows::Win32::System::Threading::*;
+use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::Shell::PropertiesSystem::*;
 use windows::Win32::UI::Shell::*;
@@ -611,6 +612,51 @@ pub struct OpenWindow {
     pub minimized: bool,
 }
 
+/// 앞에 나온 차례로 적어 둔 창. 최소화하면 z 순서로는 맨 뒤로 가므로(전체 화면 게임 등) 따로 적는다.
+static RECENT: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+/// 창을 바꾸는 동안 잠깐 앞에 나오는 다른 창은 쓴 것으로 치지 않는다. (끝나는 때, 고른 창)
+static MOVING: Mutex<Option<(Instant, isize)>> = Mutex::new(None);
+const SETTLE: Duration = Duration::from_millis(500);
+
+fn to_front(list: &mut Vec<isize>, hwnd: isize) {
+    list.retain(|h| *h != hwnd);
+    list.insert(0, hwnd);
+    // 닫힌 창과 목록에 나오지 않는 작은 창이 끝없이 쌓이지 않게 한다.
+    list.truncate(200);
+}
+
+/// 창이 앞에 나왔다. 대화 상자는 주인 창을 쓴 것으로 본다.
+fn used(hwnd: HWND) {
+    let root = unsafe { GetAncestor(hwnd, GA_ROOTOWNER) }.0 as isize;
+    if root == 0 || MOVING.lock().unwrap().is_some_and(|(until, chosen)| Instant::now() < until && chosen != root) {
+        return;
+    }
+    to_front(&mut RECENT.lock().unwrap(), root);
+}
+
+/// 앞에 나오는 창을 지켜본다.
+pub fn watch_recent() {
+    unsafe extern "system" fn changed(_: HWINEVENTHOOK, _: u32, hwnd: HWND, _: i32, _: i32, _: u32, _: u32) {
+        used(hwnd);
+    }
+    std::thread::spawn(|| unsafe {
+        used(GetForegroundWindow());
+        let hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(changed), 0, 0, WINEVENT_OUTOFCONTEXT);
+        if hook.is_invalid() {
+            return eprintln!("창을 쓴 차례를 지켜보지 못했습니다.");
+        }
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            DispatchMessageW(&msg);
+        }
+    });
+}
+
+/// 쓴 적이 있는 창을 최근 차례로 앞에 두고, 나머지는 원래 차례대로 뒤에 둔다.
+fn by_recent(all: &mut [HWND], recent: &[isize], foreground: HWND) {
+    all.sort_by_key(|h| (*h != foreground, recent.iter().position(|r| *r == h.0 as isize).unwrap_or(usize::MAX)));
+}
+
 /// 최근에 쓴 순서의 창 목록. 지금 쓰는 창이 맨 앞이다.
 pub fn open_windows() -> Vec<OpenWindow> {
     let apps = refresh();
@@ -619,8 +665,7 @@ pub fn open_windows() -> Vec<OpenWindow> {
     unsafe {
         let _ = EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize));
     }
-    // 항상 위 창이 z 순서로는 앞에 있어도 지금 쓰는 창을 먼저 둔다.
-    all.sort_by_key(|h| *h != foreground);
+    by_recent(&mut all, &RECENT.lock().unwrap(), foreground);
     all.into_iter()
         .filter_map(|h| {
             let hwnd = h.0 as isize;
@@ -734,6 +779,8 @@ fn search_url(engine: &str, query: &str) -> String {
 }
 
 pub fn switch_to(hwnd: isize) {
+    *MOVING.lock().unwrap() = Some((Instant::now() + SETTLE, hwnd));
+    to_front(&mut RECENT.lock().unwrap(), hwnd);
     focus(HWND(hwnd as *mut _));
 }
 
@@ -764,6 +811,20 @@ mod tests {
     use super::*;
     fn win(exe: &str, aumid: &str) -> Win {
         Win { hwnd: 1, exe: exe.into(), package: String::new(), aumid: aumid.into() }
+    }
+    #[test]
+    fn minimized_game_stays_next_in_line() {
+        let h = |n: isize| HWND(n as *mut _);
+        let mut recent = vec![];
+        for n in [1, 2, 3, 2] {
+            to_front(&mut recent, n);
+        }
+        // 게임(3)이 최소화되어 z 순서로는 맨 뒤이고, 4는 아직 쓴 적이 없다.
+        let mut all = [2, 4, 1, 3].map(h);
+        by_recent(&mut all, &recent, h(2));
+        assert_eq!(all, [2, 3, 1, 4].map(h));
+        by_recent(&mut all, &recent, h(4));
+        assert_eq!(all[0], h(4), "적히기 전이라도 지금 쓰는 창이 맨 앞이다");
     }
     #[test]
     fn name_is_read_even_if_icon_came_first() {

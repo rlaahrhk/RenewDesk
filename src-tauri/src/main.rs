@@ -448,6 +448,7 @@ fn main() {
             media::watch(app.handle().clone());
             update::watch(app.handle().clone());
             Ok(())
+            apps::watch_recent();
         })
         .build(tauri::generate_context!())
         .expect("RenewDesk를 시작하지 못했습니다.")
