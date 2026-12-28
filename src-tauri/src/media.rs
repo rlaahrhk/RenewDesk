@@ -1,5 +1,5 @@
 //! 음악·영상 재생 정보: Windows 미디어 세션(볼륨 조절 창에 나오는 것과 같은 자료)을 읽고 재생을 조절한다.
-use crate::{apps, call, image, system};
+use crate::{apps, call, image, system, youtube};
 use serde::Serialize;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -28,6 +28,10 @@ pub struct Media {
     playing: bool,
     /// `at`(유닉스 밀리초)일 때의 재생 위치(밀리초)
     position: i64,
+    /// 흐르는 빠르기. 배속이면 1보다 크고, 불러오느라 멈춰 있으면 0이다.
+    rate: f64,
+    /// YouTube 영상 번호
+    video: Option<String>,
     at: i64,
     /// 길이를 모르는 생방송은 0
     duration: i64,
@@ -41,10 +45,11 @@ pub struct Media {
 impl Media {
     /// 시간이 흘러 위치만 달라진 것은 같은 것으로 본다. 화면이 스스로 이어서 센다. 버퍼링 등으로 조금만 어긋나도 가사가 밀리므로 바로 알린다.
     fn same(&self, o: &Media) -> bool {
-        let moved = if self.playing { (self.position - self.at) - (o.position - o.at) } else { self.position - o.position };
+        let rate = if self.playing { self.rate } else { 0. };
+        let moved = (self.position - o.position) as f64 - (self.at - o.at) as f64 * rate;
         (&self.id, &self.app, &self.title, &self.artist, &self.album, &self.art) == (&o.id, &o.app, &o.title, &o.artist, &o.album, &o.art)
-            && (self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
-            && moved.abs() < 120
+            && (self.rate, &self.video, self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.rate, &o.video, o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
+            && moved.abs() < 120.
     }
 }
 
@@ -104,6 +109,8 @@ struct Art {
     song: [String; 4],
     tries: u32,
     data: Option<String>,
+    /// 영상 번호를 찾아본 때
+    looked: Option<Instant>,
 }
 impl Art {
     fn unsure(&self) -> bool {
@@ -130,13 +137,20 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
     let (at, updated) = (now(), time.LastUpdatedTime()?.UniversalTime / 10_000 - 11_644_473_600_000);
     let duration = (end - start).max(0);
     let mut position = time.Position()?.Duration / 10_000 - start;
+    let rate = info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0);
     if playing && updated > 0 {
-        let rate = info.PlaybackRate().and_then(|r| r.Value()).unwrap_or(1.0);
         position += ((at - updated).max(0) as f64 * rate) as i64;
     }
     let position = if duration > 0 { position.clamp(0, duration) } else { 0 };
+    let video = youtube::video(&title);
     let controls = info.Controls()?;
-    let (app, icon) = apps::window_of(|w, exe| w == id || plays(&id, exe)).map(|(_, exe)| apps::describe_exe(&exe)).unwrap_or_else(|| (short(&id).to_owned(), None));
+    let window = apps::window_of(|w, exe| w == id || plays(&id, exe));
+    // 창 제목은 재생 정보보다 늦게 바뀌고 다른 탭을 보고 있을 수도 있어, 찾을 때까지 3초마다 본다.
+    if let Some((_, exe)) = window.as_ref().filter(|_| art.looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(3))) {
+        art.looked = Some(Instant::now());
+        youtube::look(exe, &title, || { POKE.get().map(|p| p.send(())); });
+    }
+    let (app, icon) = window.map(|(_, exe)| apps::describe_exe(&exe)).unwrap_or_else(|| (short(&id).to_owned(), None));
     Ok(Media {
         app,
         icon,
@@ -146,6 +160,8 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
         art: art.data.clone(),
         playing,
         position,
+        rate,
+        video,
         at,
         duration,
         prev: controls.IsPreviousEnabled()?,
@@ -279,11 +295,13 @@ mod tests {
     }
     #[test]
     fn only_jumps_count_as_changes() {
-        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
+        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, rate: 1., video: None, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
         assert!(m.same(&Media { position: 3000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { position: 2700, at: 52_000, ..m.clone() }), "0.3초만 밀려도 가사가 늦는다");
         assert!(!m.same(&Media { position: 6000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { playing: false, ..m.clone() }));
+        let stuck = Media { rate: 0., ..m.clone() };
+        assert!(stuck.same(&Media { at: 90_000, ..stuck.clone() }), "불러오느라 멈춘 영상은 흐르지 않는다");
         let paused = Media { playing: false, ..m };
         assert!(paused.same(&Media { at: 90_000, ..paused.clone() }));
     }

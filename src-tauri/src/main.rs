@@ -31,6 +31,7 @@ mod timer;
 mod tray;
 mod update;
 mod widgets;
+mod youtube;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, WebviewWindow};

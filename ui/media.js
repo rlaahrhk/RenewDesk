@@ -21,22 +21,36 @@ export function clock(ms) {
   return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 }
 /** 받은 위치에서 흐른 시간만큼 이어서 센다. */
-export const place = (m, now = Date.now()) => Math.min(m.duration, Math.max(0, m.position + (m.playing ? now - m.at : 0)));
+export const place = (m, now = Date.now()) => Math.min(m.duration, Math.max(0, m.position + (m.playing ? (now - m.at) * (m.rate ?? 1) : 0)));
 
-/** 영상의 그림은 가로로 길다. YouTube는 위아래에 검은 띠를 붙인 4:3으로 주기도 한다(boxed). */
-let shape = { art: null, name: '' };
-function measure() {
-  if (!media?.art || shape.art === media.art) return;
-  const mine = shape = { art: media.art, name: '' }, img = new Image();
-  img.onload = () => {
+/**
+ * 보일 그림. 브라우저는 영상이 바뀌어도 앞 영상의 그림을 넘겨줄 때가 있어, YouTube는 영상 번호로 받고
+ * 번호를 모르면 앞 영상과 똑같은 그림은 보이지 않는다.
+ * 영상의 그림은 가로로 길고(film), 위아래에 검은 띠를 붙인 4:3으로 오기도 한다(boxed).
+ */
+let shape = { key: '', src: null, name: '' }, stale = null;
+const given = () => (media.art && media.art !== stale ? media.art : null);
+const shapeKey = () => `${media.video ?? ''} ${given() ?? ''}`;
+const load = (src) => new Promise((done) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => done(null); img.src = src; });
+async function measure() {
+  const key = media && shapeKey();
+  if (!media || shape.key === key) return;
+  const mine = shape = { key, src: null, name: '' }, { video } = media, art = given();
+  for (const src of [...(video ? ['hq720', 'mqdefault'].map((size) => `https://i.ytimg.com/vi/${video}/${size}.jpg`) : []), art].filter(Boolean)) {
+    const img = await load(src);
+    if (shape !== mine) return;
+    // 없는 크기를 물으면 작은 회색 그림이 온다.
+    if (!img || (src !== art && img.naturalWidth <= 120)) continue;
     const ratio = img.naturalWidth / img.naturalHeight;
-    mine.name = ratio < 1.25 ? '' : ratio < 1.45 ? 'film boxed' : 'film';
-    if (shape === mine && mine.name) changed();
-  };
-  img.src = media.art;
+    Object.assign(mine, { src, name: ratio < 1.25 ? '' : ratio < 1.45 ? 'film boxed' : 'film' });
+    changed();
+    return;
+  }
 }
-const film = () => (media.art && shape.art === media.art ? shape.name : '');
-const cover = (name) => (media.art ? `<img class="${name} ${film()}" src="${media.art}" alt="">` : `<span class="${name} blank">${icons.music}</span>`);
+const ready = () => shape.key === shapeKey() && !!shape.src;
+const film = () => (ready() ? shape.name : media.video ? 'film' : '');
+const picture = () => (ready() ? shape.src : media.video ? null : given());
+const cover = (name) => (picture() ? `<img class="${name} ${film()}" src="${picture()}" alt="">` : `<span class="${name} ${film()} blank">${icons.music}</span>`);
 const button = (act, icon, title, on = true) => `<button class="m-${act}" data-act="media-${act}" title="${title}" ${on ? '' : 'disabled'}>${icon}</button>`;
 const toggle = () => button('toggle', media.playing ? icons.pause : icons.play, media.playing ? '일시정지' : '재생');
 
@@ -278,6 +292,7 @@ card.root.addEventListener('click', (e) => {
 });
 
 export function receive(next) {
+  if (next && media && keyOf(next) !== keyOf(media)) stale = BROWSER.test(next.app) && next.app === media.app ? media.art : null;
   media = next ?? null;
   measure();
   if (!media) { dragging = false; card.close(); } else if (card.opened()) { draw(); upcoming(); }
