@@ -23,7 +23,7 @@ const SOUNDS = [['none', '무음'], ...['Alarm', 'Ring'].flatMap((file) => Array
 export const PAGES = {
   look: { icon: 'display', title: '화면', sub: '화이트 모드, 블러, 강조색, 애니메이션', groups: [
     ['', [seg('theme', '화면 모드', [['dark', '다크'], ['light', '화이트'], ['windows', 'Windows와 같게']])]],
-    ['배경', [sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
+    ['배경', [seg('material', '재질', [['liquid', '리퀴드 글라스'], ['blur', '기본 블러']]), sw('lens', '빛 굴절', '리퀴드 글라스에서 뒤 화면이 유리처럼 휘어 보입니다. 화면은 이 PC 안에서만 읽습니다. 켜 두면 녹화와 화면 공유에 바가 나오지 않습니다.'), sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
     ['색', [colors('accent', '강조색', ACCENTS)]],
     ['알약에 커서를 올렸을 때', [range('hover_size', '커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '튀는 정도', 0, 100, 5, '%')]],
     ['움직임', [sw('calm', '애니메이션 줄이기', '켜면 알약도 움직이지 않습니다.')]],
@@ -151,7 +151,7 @@ function row(r, c, page) {
     case 'github': return githubRow(c.links);
     case 'ai': return aiRow(r.id, c.links);
     case 'update': return updateRow(c.update);
-    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0) · 가사: LRCLIB')}<span class="value">${c.version}</span></div>`;
+    case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0) · 가사: LRCLIB, BiniLyrics, LyricsPlus, Lyrics from Unison (unison.boidu.dev), AMLL · 유리 굴절과 퀵패널 배치: Flipside(MIT)')}<span class="value">${c.version}</span></div>`;
   }
 }
 

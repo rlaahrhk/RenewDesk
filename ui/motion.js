@@ -14,6 +14,8 @@ export function play(e, frames, duration, easing = SMOOTH, more) {
 }
 
 export const pop = (e, delay = 0) => play(e, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1 }], 340, SPRING, { delay });
+/** 유리 조각이 살짝 커지며 떠오른다. */
+export const emerge = (e, delay = 0) => play(e, [{ opacity: 0, scale: .72 }, { opacity: 1, scale: 1 }], 300, SPRING, { delay });
 export const rise = (e, delay = 0, y = 10, x = 0) => play(e, [{ opacity: 0, translate: `${x}px ${y}px` }, { opacity: 1, translate: '0px 0px' }], 320, SMOOTH, { delay });
 /** 차례로 나타난다. 뒤쪽이 늦지 않게 간격은 여덟 번째에서 멈춘다. */
 export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i) => show(e, Math.min(i, 8) * gap));

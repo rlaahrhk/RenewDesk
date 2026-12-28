@@ -1,5 +1,5 @@
 //! Alt+Tab·Alt+Space·Windows 키 후크, 창 목록, 미리보기.
-use crate::{apps, image, overlay, system};
+use crate::{apps, image, lens, overlay, system};
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::mpsc::{channel, Sender};
@@ -34,6 +34,8 @@ enum Input {
     Search,
     /// Windows 키를 눌렀다. 빈 키를 보태 Windows 시작 메뉴가 열리지 않게 한다.
     Mask,
+    /// 화면을 갈무리하려 한다.
+    Snap,
     Start,
     Open { reverse: bool, round: usize },
     Key { key: String, shift: bool },
@@ -179,6 +181,10 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         let win = matches!(vk, VK_LWIN | VK_RWIN);
         let alone = win && down && !alt && ![VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(held) && !apps::windows_start_open();
         watch_win(vk, down, alone);
+        // 화면 갈무리(PrintScreen, Win+Shift+S)에 바도 나오게 한다.
+        if down && (vk == VK_SNAPSHOT || vk == VK_S && held(VK_SHIFT) && (held(VK_LWIN) || held(VK_RWIN))) {
+            send(Input::Snap);
+        }
         if handle(vk, down, alt, held(VK_CONTROL), held(VK_SHIFT)) {
             return LRESULT(1);
         }
@@ -256,6 +262,10 @@ pub fn start(app: AppHandle) {
                 }
                 Input::Mask => {
                     apps::press(&[DUMMY]);
+                    continue;
+                }
+                Input::Snap => {
+                    lens::hold();
                     continue;
                 }
                 Input::Start => {

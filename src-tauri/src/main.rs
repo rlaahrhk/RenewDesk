@@ -13,6 +13,7 @@ mod files;
 mod glass;
 mod image;
 mod jump;
+mod lens;
 mod location;
 mod logon;
 mod media;
@@ -79,9 +80,12 @@ fn set_hits(window: WebviewWindow, rects: Vec<overlay::Rect>) {
 }
 
 #[tauri::command(async)]
-fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>) {
-    let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return };
-    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes));
+fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>, want: glass::Want) -> bool {
+    let scale = window.scale_factor().unwrap_or(1.) as f32;
+    let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return false };
+    let bent = glass::tell(hwnd, &shapes, want, scale);
+    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes, want, scale));
+    bent
 }
 
 #[tauri::command(async)]
@@ -339,7 +343,13 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "call-deaf" => controls::click(controls::Button::Deaf)?,
         "call-leave" => call::leave()?,
         "call-open" => call::show(),
-        "snip" => apps::launch("ms-screenclip:"),
+        "snip" => {
+            lens::hold();
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            apps::launch("ms-screenclip:")
+        }
+        // 갈무리에 바가 나오게 잠깐 멈춘다.
+        "hold-glass" => lens::hold(),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
         "open-sound" => apps::launch("ms-settings:sound"),
@@ -432,12 +442,13 @@ fn main() {
         ])
         .setup(|app| {
             let window = overlay::main_bar(app.handle()).ok_or("바 창이 없습니다.")?;
-            glass::start(windows::Win32::Foundation::HWND(window.hwnd()?.0));
+            glass::start(app.handle(), window.label(), windows::Win32::Foundation::HWND(window.hwnd()?.0));
             overlay::start(app.handle().clone(), window);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();
             switcher::set_enabled(s.replace_alt_tab, s.alt_space, s.own_start && s.win_key);
             timer::load();
+            apps::watch_recent();
             switcher::start(app.handle().clone());
             tray::start(app.handle().clone());
             buds::watch(app.handle().clone());
@@ -448,7 +459,6 @@ fn main() {
             media::watch(app.handle().clone());
             update::watch(app.handle().clone());
             Ok(())
-            apps::watch_recent();
         })
         .build(tauri::generate_context!())
         .expect("RenewDesk를 시작하지 못했습니다.")

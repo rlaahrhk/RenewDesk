@@ -293,8 +293,8 @@ fn open_bar(app: &AppHandle, screen: Screen, number: usize) -> Option<Bar> {
     config.label = format!("bar-{number}");
     let window = WebviewWindowBuilder::from_config(app, &config).and_then(|b| b.build()).inspect_err(|e| eprintln!("서브모니터의 바를 만들지 못했습니다: {e}")).ok()?;
     let bar = Bar::new(window, screen)?;
-    let id = bar.me.0 as isize;
-    let _ = app.run_on_main_thread(move || glass::start(HWND(id as *mut _)));
+    let (id, me) = (bar.me.0 as isize, app.clone());
+    let _ = app.run_on_main_thread(move || glass::start(&me, &config.label, HWND(id as *mut _)));
     Some(bar)
 }
 

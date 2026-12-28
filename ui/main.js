@@ -55,26 +55,35 @@ setInterval(syncHits, 150);
 // 알약 뒤 블러는 Windows가 그리므로 자리와 모양을 알려 준다. 움직이는 동안에는 프레임마다 따라간다.
 // 웹 화면은 블러보다 한두 프레임 늦게 나타나므로, 최근 세 프레임이 겹치는 자리에만 두어 밖으로 새지 않게 한다.
 const recent = new WeakMap();
-let lastGlass = '[]', still = 0, following = false, followUntil = 0;
+let lastGlass = '[false,[]]', still = 0, following = false, followUntil = 0;
 function glassShape(e) {
   const k = devicePixelRatio, now = e.getBoundingClientRect();
   if (!now.width) { recent.delete(e); return null; }
   const rects = [...(recent.get(e) ?? []), now].slice(-3);
   recent.set(e, rects);
   const style = getComputedStyle(e);
+  // 퀵패널의 유리 조각은 감싼 칸과 함께 나타나고 사라진다.
+  let shown = Number(style.opacity);
+  if (e.classList.contains('pane')) for (let p = e.parentElement; p && p.id !== 'panel'; p = p.parentElement) shown *= Number(getComputedStyle(p).opacity);
   // 가장자리는 0.5px 안쪽으로 둔다.
   const x = Math.max(...rects.map((r) => r.left)) * k + .5, y = Math.max(...rects.map((r) => r.top)) * k + .5;
   const w = Math.min(...rects.map((r) => r.right)) * k - .5 - x, h = Math.min(...rects.map((r) => r.bottom)) * k - .5 - y;
-  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(style.borderTopLeftRadius) * k, w / 2, h / 2), o: Number(style.opacity) } : null;
+  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(style.borderTopLeftRadius) * k, w / 2, h / 2), o: shown, card: e.matches('.card, #island:is([data-view=search], [data-view=buds])') ? 1 : e.matches('.pane') ? .5 : 0 } : null;
 }
 function sendGlass() {
   const body = document.body.classList;
-  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card') : [];
-  const shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify(shapes);
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card:not(.apart), .apart .pane') : [];
+  const liquid = body.contains('liquid'), shapes = [...all].map(glassShape).filter(Boolean), light = document.documentElement.classList.contains('light');
+  const want = { liquid, lens: !!settings?.lens, bent: body.contains('lens'), light, tint: Math.max(0, Math.min(1, ((settings?.glass ?? 64) - 55) / 50)) }, text = JSON.stringify([want, shapes]);
   if (text === lastGlass) return false;
   lastGlass = text;
-  invoke('set_glass', { shapes });
+  // 굴절을 그릴 준비가 되면 웹 화면의 바탕을 비우고, 못 하게 되면 되돌린다.
+  invoke('set_glass', { shapes, want }).then(bend);
   return true;
+}
+function bend(ready) {
+  const on = !!ready && document.body.classList.contains('liquid') && !!settings?.lens;
+  if (document.body.classList.toggle('lens', on) !== !!bend.on) { bend.on = on; followGlass(); }
 }
 function followGlass(ms = 0) {
   still = 0;
@@ -95,14 +104,25 @@ for (const type of ['pointerover', 'pointerout']) {
     if (pill && !pill.contains(e.relatedTarget)) followGlass(450);
   });
 }
+// 리퀴드 글라스: 커서 쪽에서 빛이 번지고, 테두리의 반짝임이 커서를 따라 돈다.
+addEventListener('pointermove', (e) => {
+  const glass = document.body.classList.contains('liquid') && e.target.closest?.('.pane, .pill, .card');
+  if (!glass) return;
+  const r = glass.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  glass.style.setProperty('--gx', `${Math.round(x)}px`);
+  glass.style.setProperty('--gy', `${Math.round(y)}px`);
+  glass.style.setProperty('--beam', `${Math.round(110 + 70 * (x / r.width - .5))}deg`);
+}, { passive: true });
 const moved = () => { syncHits(); requestAnimationFrame(() => followGlass()); };
-const setGlass = (on = glassReady) => { glassReady = on; document.body.classList.toggle('glass', on && !!settings?.blur); followGlass(); };
+const setGlass = (on = glassReady) => { glassReady = on; document.body.classList.toggle('glass', on && !!settings?.blur); document.body.classList.toggle('liquid', on && !!settings?.blur && settings.material === 'liquid'); followGlass(); };
 
 // 알약마다 배경색이 달라 보이지 않도록 배경화면 가장자리의 평균색 하나를 함께 쓴다.
 function paintTint() {
   if (!tint.length) return;
   const mean = [0, 1, 2].map((c) => Math.round(tint.reduce((sum, t) => sum + t[c], 0) / tint.length));
   document.documentElement.style.setProperty('--tint', mean.join(' '));
+  // 배경이 밝을수록 유리를 진하게 해 글자가 읽히게 한다.
+  document.documentElement.style.setProperty('--lum', ((mean[0] * .2126 + mean[1] * .7152 + mean[2] * .0722) / 255).toFixed(2));
 }
 
 let accent = { color: [0, 120, 212], light: [96, 205, 255] };
@@ -243,16 +263,16 @@ const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="
 
 const avatar = () => (info.avatar ? `<img class="face" src="${info.avatar}" alt="" draggable="false">` : face);
 
-const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
+const tile = (act, go, icon, title, sub, on) => `<div class="tile pane ${on ? 'on' : ''}">
   <button class="main" ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" title="${title}${sub ? `&#10;${esc(sub)}` : ''}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
   <button class="go" data-view="${go}" title="${title} 자세히">${icons.chevron}</button></div>`;
 
-const slider = (id, icon, value, label, press) => `<div class="slider">
+const slider = (id, icon, value, label, press) => `<div class="slider pane">
   <div class="track ${value < 12 ? 'low' : ''}" data-slider="${id}"><i style="width:${value}%"></i>
   <button ${press ? press : id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
   <span class="num">${value}</span></div>`;
 
-const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
+const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="pane ${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
 
 function remaining(b) {
   if (b.charging) return '충전 중';
@@ -274,18 +294,18 @@ function mainView() {
   const b = status.battery;
   const buttons = [['mic', 'mic', status.mic_muted ? icons.micOff : icons.mic, '마이크'], ['snip', 'snip', icons.snip, '캡처'], ['night', 'night', icons.moon, '야간', info.night], ['output', 'sound', icons.output, '소리'], ['power', 'power', icons.bolt, '전원'], ['lock', 'lock', icons.lock, '잠금']]
     .filter(([id]) => shows(id)).map(([, ...rest]) => quick(...rest)).join('');
-  return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
+  return `<div class="head pane"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
       <button class="round bell" data-view="alerts" title="알림 ${notices.count()}개">${icons.bell}${notices.count() ? '<em></em>' : ''}</button>
       <button class="round" data-view="settings" title="설정">${icons.gear}</button></div>
     <div class="tiles">${net}${bt}</div>
     ${info.brightness == null || !shows('brightness') ? '' : slider('brightness', icons.sun, info.brightness, '밝기')}
     ${status.volume == null || !shows('volume') ? '' : slider('volume', volumeIcon(), status.muted ? 0 : status.volume, '소리')}
-    ${b && shows('battery') ? `<div class="power"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
+    ${b && shows('battery') ? `<div class="power pane"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
       <div class="meter"><i style="width:${b.percent}%"></i></div><button data-view="power">${icons.leaf}전원 모드</button></div>` : ''}
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
-    ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
-    ${shows('windows') ? `<button class="native" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
+    ${tray.length && shows('tray') ? `<div class="tray pane"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
+    ${shows('windows') ? `<button class="native pane" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
     ${['ready', 'installing'].includes(update.step) ? config.updateRow(update) : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
@@ -297,6 +317,7 @@ const isTop = () => settings.position === 'top';
 function placePanel(expanded) {
   requestAnimationFrame(() => followGlass());
   const p = $('#panel').style, from = panelPill().getBoundingClientRect();
+  if (!expanded && $('#panel').matches('.apart:not([hidden])') && !open) return;
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
     return;
@@ -308,7 +329,9 @@ function placePanel(expanded) {
 
 const scrolls = new Map();
 function drawPanel() {
-  if (!info) return;
+  if (!info || config.dragging()) return;
+  // 첫 화면은 떠 있는 유리 조각들로, 안쪽 화면은 카드 하나로 보인다.
+  if (open) $('#panel').classList.toggle('apart', view === 'main' && document.body.classList.contains('liquid'));
   if (open) devices.enter(view);
   const body = $('#panel-body'), old = $('.scroll', body), before = drawPanel.view;
   if (old) scrolls.set(before, old.scrollTop);
@@ -322,7 +345,8 @@ function drawPanel() {
     // 처음 열 때는 아래에서, 화면을 옮길 때는 옆에서 차례로 들어온다.
     const from = !before ? 0 : depth(view) > depth(before) ? 26 : -26;
     const parts = [...body.children].flatMap((e) => (e === scroll ? [...e.children] : [e]));
-    motion.stagger(parts, (e, delay) => motion.rise(e, delay, before ? 0 : 14, from));
+    if ($('#panel').classList.contains('apart')) motion.stagger(body.querySelectorAll('.pane'), motion.emerge, 18);
+    else motion.stagger(parts, (e, delay) => motion.rise(e, delay, before ? 0 : 14, from));
     for (const bar of body.querySelectorAll('.track > i, .meter > i')) motion.grow(bar, 120);
   }
   drawPanel.view = view;
@@ -675,6 +699,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
+config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 media.setup({ changed: moved, top: isTop, option: (key) => (key === 'lyrics' && !shown('widgets') ? 'off' : settings?.[key]), redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
 editor.setup({ calm: calmNow, changed: moved, layout: () => settings.widget_layout, save: (layout) => save('widget_layout', layout) });
@@ -699,10 +724,10 @@ $('#city .start-find i').innerHTML = icons.search;
 const heard = new Set();
 // target이 없으면 다른 바에만 보낸 소식까지 듣는다.
 const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); }, { target: LABEL });
-config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 await Promise.all([
   on('apps', (e) => { apps = e.payload; preview.remember(apps); drawApps(); }),
   on('tint', (e) => { tint = e.payload; paintTint(); }),
+  on('lens', () => { lastGlass = ''; followGlass(); }),
   on('glass', (e) => setGlass(e.payload)),
   on('accent', (e) => paintAccent(e.payload)),
   on('dismiss', (e) => { hideMenu(); closePanel(); switcher.cancel(); island.close(e.payload); start.close(e.payload); closeCards(); }),
