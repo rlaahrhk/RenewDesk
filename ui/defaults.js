@@ -1,6 +1,6 @@
 // 앱과 설치 창이 함께 쓰는 기본값, 위젯 목록, 색 계산. 화면 요소를 건드리지 않는다.
-export const WIDGETS = [['media', '음악 재생'], ['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각']];
-/** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각, PR·저장소)은 편집에서 직접 추가한다. */
+export const WIDGETS = [['media', '음악 재생'], ['memory', '메모리'], ['cpu', 'CPU'], ['ai', 'Claude·Codex 사용률'], ['github', 'GitHub 기여'], ['pulls', 'GitHub PR·저장소'], ['world', '세계 시각'], ['chzzk', '치지직']];
+/** 처음 설치했을 때의 자리. 어느 쪽에도 없는 위젯(세계 시각, PR·저장소, 치지직)은 편집에서 직접 추가한다. */
 export const LAYOUT = { left: ['memory', 'cpu', 'ai'], right: ['media', 'github'] };
 export const unused = (layout) => WIDGETS.map(([id]) => id).filter((id) => !layout.left.includes(id) && !layout.right.includes(id));
 /** 모르는 이름과 겹친 이름을 걷어 낸다. */
@@ -18,7 +18,7 @@ export const DEFAULTS = {
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
   world_city: null, city_region: '', city_zone: null, auto_city: false,
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
-  lyrics: 'all', lyrics_from: 'all', lyrics_order: ['lrclib', 'bini', 'plus', 'unison', 'amll'], lyrics_off: [], next_track: true, memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true,
+  lyrics: 'all', lyrics_from: 'all', lyrics_order: ['lrclib', 'bini', 'plus', 'unison', 'amll'], lyrics_off: [], next_track: true, memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true, chzzk_alert: true,
   widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,
   search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
   sub_weather: false, sub_widgets: false, sub_status: false,

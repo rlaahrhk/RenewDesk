@@ -628,6 +628,43 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 #clock.hinting > :not(.hint) { opacity: 0; transition-delay: 0s; }
 #clock.hinting .hint { opacity: 1; transition-delay: var(--text-wait); }
 
+/* 치지직: 바의 로고, 팔로우 목록, 방송을 켜면 튀어나오는 카드 */
+#w-chzzk { padding: 0 11px; }
+.cz-logo { color: var(--dim); opacity: .6; transition: color .4s, opacity .4s; }
+.cz-logo.on { color: #00ffa3; opacity: 1; }
+.light .cz-logo.on { color: #00a86b; }
+.cz-logo svg { width: 15px; height: 15px; }
+#chzzk { width: 360px; max-height: min(560px, calc(100vh - 62px)); overflow: hidden auto; }
+#chzzk::-webkit-scrollbar { width: 4px; }
+#chzzk::-webkit-scrollbar-thumb { border-radius: 2px; background: rgb(var(--tone) / .25); }
+#chzzk section, #chzzk header + p { margin-top: 12px; }
+#chzzk h2 { margin-bottom: 4px; color: var(--dim); font-size: 12px; font-weight: 600; }
+#chzzk .gh-open { margin-top: 12px; }
+.cz-row { display: flex; align-items: center; gap: 11px; width: calc(100% + 16px); margin: 0 -8px; padding: 7px 8px; border-radius: 13px; text-align: left; transition: background .2s; }
+.cz-row:hover { background: var(--tile-hi); }
+.cz-row > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-face { width: 42px; height: 42px; flex: none; border-radius: 50%; object-fit: cover; background: var(--tile-hi); }
+.cz-face.none { display: grid; place-items: center; font-weight: 600; }
+.cz-row.live > .cz-face { outline: 2px solid #00d68a; outline-offset: 2px; margin: 0 2px; }
+.cz-row.off { padding-block: 5px; }
+.cz-row.off > .cz-face { width: 28px; height: 28px; opacity: .6; }
+.cz-row.off > b { color: var(--dim); font-weight: 500; }
+.cz-text { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.cz-top { display: flex; align-items: baseline; gap: 8px; width: 100%; }
+.cz-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-top .sub { font-weight: 500; }
+.cz-title, .cz-say { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-title { font-size: 12px; }
+.cz-title:empty { display: none; }
+.cz-say { font-size: 14px; }
+.cz-tag { max-width: 100%; margin-top: 2px; padding: 1px 8px; border-radius: 9px; background: rgb(0 214 138 / .2); font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#chzzk-live {
+  width: 340px; bottom: 50px; padding: 9px 16px; border-radius: 24px; opacity: 0; translate: 0 34px; scale: .3; transform-origin: var(--from, 50%) bottom;
+  transition: opacity .2s, translate .3s ease-in, scale .3s ease-in;
+}
+.top #chzzk-live { bottom: auto; top: 50px; translate: 0 -34px; transform-origin: var(--from, 50%) top; }
+#chzzk-live.open, .top #chzzk-live.open { opacity: 1; translate: 0 0; scale: 1; transition: opacity .16s, translate .6s cubic-bezier(.3, 1.7, .45, 1), scale .6s cubic-bezier(.3, 1.7, .45, 1); }
+
 /* 검색에서 바로 답하는 줄 */
 .result.big b { font-size: 16px; font-variant-numeric: tabular-nums; }
 .emoji { font: 20px "Segoe UI Emoji"; }

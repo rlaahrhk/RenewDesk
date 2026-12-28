@@ -1,6 +1,7 @@
 // 바 양쪽의 작은 위젯. 자료가 없거나 숨긴 위젯은 자리도 차지하지 않는다.
 import { icons } from './icons.js';
 import * as ai from './ai.js';
+import * as chzzk from './chzzk.js';
 import * as github from './github.js';
 import * as media from './media.js';
 import { LAYOUT, WIDGETS, clean, nameOf, unused } from './defaults.js';
@@ -31,6 +32,7 @@ const views = {
   ai: () => ai.pill(data),
   github: () => github.activityPill(settings.github_days),
   pulls: () => github.pullsPill(),
+  chzzk: () => chzzk.pill(),
   world: () => {
     const { zone, name } = chosen('world', settings);
     return [timeAt(zone, settings.clock_24), `${name} 시각, 눌러서 시차와 날씨 보기`];
@@ -47,7 +49,7 @@ function place(layout) {
     const box = $(`.side.${side}`), now = layout[side].map((id) => `w-${id}`);
     if ([...box.children].map((e) => e.id).join() === now.join()) continue;
     box.replaceChildren(...now.map((id) => {
-      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai', 'w-github', 'w-pulls'].includes(id) ? 'button' : 'div');
+      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai', 'w-github', 'w-pulls', 'w-chzzk'].includes(id) ? 'button' : 'div');
       if (!e.id) { Object.assign(e, { id, className: 'pill hit widget', hidden: true }); delete last[id.slice(2)]; }
       return e;
     }));
@@ -78,4 +80,5 @@ export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); 
 export function setData(d) { data = d; github.receive(d.github); return draw(); }
 /** 설정 화면에 보일 연결 상태. */
 export const links = () => data;
+export function setChzzk(c) { chzzk.receive(c); return draw(); }
 export function setMedia(m) { media.receive(m); return draw(); }

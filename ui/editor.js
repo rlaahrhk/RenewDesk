@@ -9,7 +9,7 @@ let opened = false, hooks, drag = null, closing;
 
 export const setup = (h) => { hooks = h; };
 
-const ICONS = { media: 'music', memory: 'memory', cpu: 'cpu', ai: 'claude', github: 'github', pulls: 'github', world: 'clock' };
+const ICONS = { media: 'music', memory: 'memory', cpu: 'cpu', ai: 'claude', github: 'github', pulls: 'github', world: 'clock', chzzk: 'chzzk' };
 const zone = (id, title, empty) => `<div class="zone ${id}"><h2>${title}</h2><div class="slots" data-zone="${id}" data-empty="${empty}"></div></div>`;
 
 function card(id) {
@@ -17,7 +17,7 @@ function card(id) {
   e.className = 'wcard';
   e.dataset.widget = id;
   e.innerHTML = `${icons[ICONS[id]]}<span>${nameOf(id)}</span><button></button>`;
-  if (empty(id)) { e.classList.add('empty'); e.title = `표시할 자료가 없어 지금은 바에 보이지 않습니다.${['github', 'pulls', 'ai'].includes(id) ? ' 설정 → 위젯에서 연결 상태를 확인해 주세요.' : ''}`; }
+  if (empty(id)) { e.classList.add('empty'); e.title = `표시할 자료가 없어 지금은 바에 보이지 않습니다.${['github', 'pulls', 'ai', 'chzzk'].includes(id) ? ' 설정 → 위젯에서 연결 상태를 확인해 주세요.' : ''}`; }
   return e;
 }
 

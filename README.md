@@ -57,6 +57,7 @@ Windows 11 64비트가 필요합니다. WebView2가 없으면 설치하면서 �
 | open.er-api.com | 환율 요청 |
 | LRCLIB, BiniLyrics, LyricsPlus, Unison, AMLL | 듣는 곡의 이름, 가수, 앨범, 길이(가사를 찾을 때. 브라우저에서는 SoundCloud 곡과 노래로 보이는 영상만 보냄. 설정 → 위젯에서 끄거나, Spotify 곡만 찾게 하거나, 쓸 곳을 고를 수 있음) |
 | YouTube(i.ytimg.com) | 브라우저에서 재생 중인 YouTube 영상의 번호(맞는 커버 그림을 받을 때) |
+| 치지직·네이버 | 위젯을 연결했을 때만. 팔로우 목록과 방송 상태를 1분마다 확인. 로그인은 네이버 로그인 창에서 직접 하고, 앱은 비밀번호와 쿠키를 읽지 않음 |
 | GitHub | 새 버전 확인. GitHub 위젯은 GitHub CLI(`gh`)의 로그인을 빌려 사용(설정 → 위젯에서 연결) |
 
 ## 개발

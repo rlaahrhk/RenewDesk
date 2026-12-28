@@ -18,6 +18,7 @@ import * as start from './start.js';
 import * as notices from './notices.js';
 import * as tools from './tools.js';
 import * as call from './call.js';
+import * as chzzk from './chzzk.js';
 import * as preview from './preview.js';
 import './overscroll.js';
 
@@ -312,7 +313,7 @@ function mainView() {
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, links: widgets.links(), update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, links: widgets.links(), chzzk: chzzk.current(), update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -543,7 +544,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 /* ---------- 동작 ---------- */
-const CLOSES = /^(open-|github-connect$|snip|lock|peek|quit)/;
+const CLOSES = /^(open-|github-connect$|chzzk-connect$|snip|lock|peek|quit)/;
 async function act(name) {
   notice = '';
   if (name === 'clear-notices') { notices.clear(); return; }
@@ -553,6 +554,12 @@ async function act(name) {
     // 가져온 결과를 바로 볼 수 있게 시작 화면을 연다.
     try { await start.importPins(); start.toggle(); } catch (e) { notice = String(e); drawPanel(); }
     return;
+  }
+  if (name === 'chzzk-try') { closePanel(); chzzk.preview(); return; }
+  if (name === 'chzzk-connect') {
+    chzzk.close();
+    // 연결하면 바에 바로 보이도록, 빼 둔 위젯을 오른쪽 끝에 넣는다.
+    store((now) => (widgets.unused(now.widget_layout).includes('chzzk') ? { widget_layout: { ...now.widget_layout, right: [...now.widget_layout.right, 'chzzk'] } } : {}));
   }
   if (CLOSES.test(name)) closePanel();
   try { await invoke('act', { name }); } catch (e) { notice = String(e); }
@@ -630,7 +637,7 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close] };
+const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close], 'w-chzzk': ['chzzk', chzzk.toggle, chzzk.close] };
 const closeCards = () => { preview.close(); editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
@@ -698,7 +705,7 @@ document.addEventListener('click', (e) => {
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
   if (!e.composedPath().some((n) => n.matches?.('#city, [data-city], [data-place]'))) picker.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], [data-locate], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-media');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], [data-locate], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-chzzk, #w-media');
   if (!t) return;
   if (t.dataset.app) { preview.close(); motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -728,6 +735,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
+chzzk.setup({ changed: () => { moved(); requestAnimationFrame(() => followGlass(500)); }, top: isTop, option: (key) => settings?.[key], main: () => !SUB });
 config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 media.setup({ changed: moved, top: isTop, option: (key) => (key === 'lyrics' && !shown('widgets') ? 'off' : settings?.[key]), redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });
@@ -787,6 +795,7 @@ await Promise.all([
     if (open && !dragging && (view === 'main' || view === 'alerts')) drawPanel();
   }),
   on('media', (e) => { if (widgets.setMedia(e.payload)) syncHits(); }),
+  on('chzzk', (e) => { if (widgets.setChzzk(e.payload)) syncHits(); if (open && !dragging && view === 'widgets') drawPanel(); }),
   on('media-level', (e) => media.level(e.payload)),
   on('call', (e) => call.receive(e.payload)),
   on('call-level', (e) => call.level(e.payload)),
@@ -811,6 +820,7 @@ if (!heard.has('glass')) glassReady = first.glass;
 widgets.draw(forWidgets());
 if (!heard.has('widgets')) widgets.setData(first.widgets);
 if (!heard.has('media')) widgets.setMedia(first.media);
+if (!heard.has('chzzk')) widgets.setChzzk({ state: first.chzzk, fresh: [] });
 if (!heard.has('timer')) island.setTimer(first.timer);
 apply();
 runClock();

@@ -26,6 +26,7 @@ src-tauri/src/
 ├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
 ├─ media.rs      # 재생 중인 음악·영상 정보, 재생 조절, 소리 크기
 ├─ browser.rs    # 브라우저 주소창에서 YouTube 영상 번호(커버용)와 SoundCloud인지(가사용) 읽기
+├─ chzzk.rs      # 치지직 로그인 창, 팔로우한 스트리머의 방송 상태
 ├─ queue.rs      # Spotify 창에서 다음 트랙 읽기(접근성)
 ├─ controls.rs   # 통화 앱 창의 단추 읽기·누르기, Discord 채널·참가자 읽기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
@@ -58,6 +59,7 @@ ui/
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
+├─ chzzk.js      # 치지직 로고 알약, 팔로우 목록 카드, 방송 시작 카드
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)
 ├─ media.js      # 음악 알약과 재생 카드
 ├─ lyrics.js     # 가사 찾기(출처 추가는 `SOURCES`·`ASK`)와 시각 해석
@@ -100,6 +102,7 @@ ui/
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
+- 치지직 연결 → chzzk.rs 로그인 창(숨겨 두고 그 안에서 목록을 받음) → `chzzk` 이벤트 → chzzk.js
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
@@ -156,6 +159,7 @@ ui/
 - Alt+Tab 순서는 apps.rs `RECENT` 기록으로 정함(창 쌓인 순서는 최소화한 게임을 맨 뒤로 보냄)
 - 바 창을 화면 캡처·화면 공유에서 숨기지 않기(뒤 화면을 읽어 휘는 굴절은 숨겨야만 되므로 쓰지 않음)
 - 브라우저가 주는 영상 그림은 앞 영상의 것일 수 있어 그대로 믿지 않기(media.js `picture`)
+- 외부 페이지 창(chzzk)에는 앱 명령 권한을 주지 않고, 쿠키를 읽지 않기
 - 재생 위치는 0.12초만 어긋나도 다시 알리기(media.rs `same`), 가사 시각은 원래 값을 두고 lyrics.js `tune`으로만 고치기
 - 가사 사이트를 더하면 tauri.conf.json CSP에도 추가하고, 봇을 막거나 앱 키가 필요한 곳은 쓰지 않기
 - 화면 전용 설정의 기본값은 ui/defaults.js, Rust도 쓰는 설정은 settings.rs

@@ -55,6 +55,7 @@ export const PAGES = {
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
     ['음악', [seg('lyrics', '가사', [['off', '끄기'], ['card', '카드에만'], ['all', '바와 카드']], '곡 이름, 가수, 앨범, 길이를 켜 둔 가사 소스에 보내 찾습니다.'), seg('lyrics_from', '가사를 찾을 앱', [['spotify', 'Spotify만'], ['all', '모든 앱']], '모든 앱을 고르면 SoundCloud와 YouTube 커버곡도 찾습니다. 브라우저에서는 SoundCloud 곡과 노래로 보이는 영상만 묻습니다.'), { type: 'link', view: 'lyrics_src', title: '가사 소스', sub: '찾을 곳과 순서를 고릅니다.' }, sw('next_track', '다음 트랙 미리 알림', 'Spotify 곡이 끝나기 10초 전부터 바에 다음 곡 제목을 보입니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
+    ['치지직', [{ type: 'chzzk' }, sw('chzzk_alert', '방송 시작 알리기', '팔로우한 스트리머가 방송을 켜면 바에서 카드가 튀어나옵니다.'), go('chzzk-try', '알림 미리보기')]],
     ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   lyrics_src: { icon: 'music', title: '가사 소스', sub: '찾을 곳과 순서', back: 'widgets', groups: [
@@ -126,6 +127,15 @@ function githubRow({ github, github_state: state }) {
   if (state === 'login') return connect('GitHub 로그인', '브라우저에서 로그인합니다. 코드는 자동으로 복사됩니다.');
   return `<div class="row">${label('GitHub', state === 'failed' ? 'GitHub에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' : github ? `${esc(github.login)} 계정으로 연결됨` : '확인하는 중…')}</div>`;
 }
+/** 치지직은 이용자가 로그인 창에서 직접 로그인한다. */
+function chzzkRow({ step, all }) {
+  const connect = (title, sub) => `<button class="row" data-act="chzzk-connect">${label(title, sub)}${icons.chevron}</button>`;
+  if (step === 'off') return connect('치지직 연결', '네이버에 로그인하면 팔로우한 스트리머를 가져옵니다. 로그인할 때 ‘로그인 상태 유지’를 켜 주세요.');
+  if (step === 'expired') return connect('치지직 다시 로그인', '로그인이 풀렸습니다. ‘로그인 상태 유지’를 켜면 오래 유지됩니다.');
+  if (step === 'login') return connect('로그인 창에서 로그인해 주세요', '누르면 로그인 창을 앞으로 가져옵니다.');
+  const sub = { ok: `팔로우한 스트리머 ${all.length}명`, failed: '치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' }[step] ?? '확인하는 중…';
+  return `<div class="row">${label('치지직', sub)}<span class="buttons"><button data-act="chzzk-disconnect" title="로그아웃하고 목록을 지웁니다.">연결 해제</button></span></div>`;
+}
 /** 사용률은 설치된 프로그램에 물어서 받는다. */
 function aiRow(id, data) {
   const [name, program] = { claude: ['Claude 사용률', 'Claude Code'], codex: ['Codex 사용률', 'Codex'] }[id], { limits = [], missing } = data[id] ?? {};
@@ -152,6 +162,7 @@ function row(r, c, page) {
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
     case 'github': return githubRow(c.links);
+    case 'chzzk': return chzzkRow(c.chzzk);
     case 'ai': return aiRow(r.id, c.links);
     case 'update': return updateRow(c.update);
     case 'version': return `<div class="row">${label('RenewDesk', '날씨·지역 자료: Open-Meteo, GeoNames, © OpenStreetMap 기여자, 통계청 SGIS(vuski/admdongkor 가공, CC BY 4.0) · 가사: LRCLIB, BiniLyrics, LyricsPlus, Lyrics from Unison (unison.boidu.dev), AMLL · 유리 디자인과 퀵패널 배치: Flipside(MIT)')}<span class="value">${c.version}</span></div>`;

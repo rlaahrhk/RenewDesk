@@ -8,6 +8,7 @@ mod browser;
 mod buds;
 mod call;
 mod center;
+mod chzzk;
 mod cli;
 mod controls;
 mod files;
@@ -46,7 +47,7 @@ fn ready(app: AppHandle) -> Value {
     system::com();
     overlay::send_tint(&app);
     json!({ "settings": settings::get(), "defaults": settings::Settings::default(), "version": env!("CARGO_PKG_VERSION"), "autostart": logon::enabled(), "apps": apps::refresh(), "accent": accent::accent(), "glass": glass::enabled(),
-        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "claudeLinked": widgets::claude_linked(), "update": update::current() })
+        "tray": tray::list(), "timer": timer::get(), "buds": buds::current(), "widgets": widgets::current(), "notices": notify::list(), "call": call::current(), "media": media::current(), "chzzk": chzzk::current(), "claudeLinked": widgets::claude_linked(), "update": update::current() })
 }
 
 #[tauri::command(async)]
@@ -334,6 +335,9 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "sleep" | "signout" | "restart" | "shutdown" => start::power(&name)?,
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
+        "chzzk" => chzzk::refresh(),
+        "chzzk-connect" => chzzk::connect(),
+        "chzzk-disconnect" => chzzk::disconnect(),
         "github-connect" => widgets::connect_github(app)?,
         _ if name.starts_with("media-") => media::control(&name[6..])?,
         "call-mic" => controls::click(controls::Button::Mic)?,
@@ -448,6 +452,7 @@ fn main() {
             call::watch(app.handle().clone());
             controls::watch();
             media::watch(app.handle().clone());
+            chzzk::watch(app.handle().clone());
             update::watch(app.handle().clone());
             Ok(())
         })
