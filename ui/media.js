@@ -23,7 +23,20 @@ export function clock(ms) {
 /** 받은 위치에서 흐른 시간만큼 이어서 센다. */
 export const place = (m, now = Date.now()) => Math.min(m.duration, Math.max(0, m.position + (m.playing ? now - m.at : 0)));
 
-const cover = (name) => (media.art ? `<img class="${name}" src="${media.art}" alt="">` : `<span class="${name} blank">${icons.music}</span>`);
+/** 영상의 그림은 가로로 길다. YouTube는 위아래에 검은 띠를 붙인 4:3으로 주기도 한다(boxed). */
+let shape = { art: null, name: '' };
+function measure() {
+  if (!media?.art || shape.art === media.art) return;
+  const mine = shape = { art: media.art, name: '' }, img = new Image();
+  img.onload = () => {
+    const ratio = img.naturalWidth / img.naturalHeight;
+    mine.name = ratio < 1.25 ? '' : ratio < 1.45 ? 'film boxed' : 'film';
+    if (shape === mine && mine.name) changed();
+  };
+  img.src = media.art;
+}
+const film = () => (media.art && shape.art === media.art ? shape.name : '');
+const cover = (name) => (media.art ? `<img class="${name} ${film()}" src="${media.art}" alt="">` : `<span class="${name} blank">${icons.music}</span>`);
 const button = (act, icon, title, on = true) => `<button class="m-${act}" data-act="media-${act}" title="${title}" ${on ? '' : 'disabled'}>${icon}</button>`;
 const toggle = () => button('toggle', media.playing ? icons.pause : icons.play, media.playing ? '일시정지' : '재생');
 
@@ -44,7 +57,7 @@ function draw() {
   const bar = media.duration ? `<div class="m-seek"><input type="range" min="0" max="${media.duration}" step="500" aria-label="재생 위치" ${media.seek ? '' : 'disabled'}><div><span class="num"></span><span class="num">${clock(media.duration)}</span></div></div>` : '';
   const side = lyricsBox();
   card.root.classList.toggle('wide', !!side);
-  morph(card.root, `<div class="m-main"><div class="m-top">${cover('m-art')}<div class="m-text"><button class="m-app" data-act="media-open" title="${esc(media.app)} 열기">${media.icon ? `<img src="${media.icon}" alt="">` : ''}<span>${esc(media.app)}</span></button><b>${esc(media.title)}</b><p class="sub">${esc([media.artist, media.album].filter(Boolean).join(' · '))}</p></div></div>
+  morph(card.root, `<div class="m-main"><div class="m-top ${film()}">${cover('m-art')}<div class="m-text"><button class="m-app" data-act="media-open" title="${esc(media.app)} 열기">${media.icon ? `<img src="${media.icon}" alt="">` : ''}<span>${esc(media.app)}</span></button><b>${esc(media.title)}</b><p class="sub">${esc([media.artist, media.album].filter(Boolean).join(' · '))}</p></div></div>
     ${bar}<div class="m-keys">${button('prev', icons.prev, '이전', media.prev)}${toggle()}${button('next', icons.next, '다음', media.next)}</div>${nextBox()}</div>${side && `<div class="m-side">${side}</div>`}`);
   // 넓어진 카드가 화면 밖으로 나가지 않게 한다.
   if (card.opened()) card.root.style.left = `${Math.max(10, Math.min(innerWidth - card.root.offsetWidth - 10, card.root.offsetLeft))}px`;
@@ -74,7 +87,7 @@ async function jumpTo(to) {
 
 /* ---------- 가사 ---------- */
 const LEAD = 350; // 다음 줄이 올라오는 데 걸리는 시간만큼 미리 넘긴다(ms).
-const NOTE = { wait: '가사를 찾는 중…', none: '가사를 찾을 수 없습니다.', fail: '가사를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' };
+const NOTE = { wait: '가사를 찾는 중…', none: '가사를 찾을 수 없습니다.', fail: '가사 서버가 답하지 않아 잠시 뒤 다시 찾습니다.' };
 const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
 /** 광고처럼 가수나 길이가 없으면 묻지 않는다. */
 const spotify = () => !!media && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
@@ -119,7 +132,9 @@ function follow() {
     return;
   }
   const key = keyOf(media);
-  if (song.key !== key || song.from !== sources().join() || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
+  if (song.key !== key || song.from !== sources().join() || (song.state === 'fail' && Date.now() - song.at > 60000)
+    // 광고가 끝나는 등 길이가 뒤늦게 바로잡히면 다시 찾는다.
+    || (song.state !== 'wait' && Math.abs(song.long - media.duration) > 2000)) look(key);
   // 곡 이름을 3초 보인 뒤 한 번만 알린다.
   if (lacking()) song.lack ??= Date.now();
   const passed = Date.now() - song.lack, tell = !!lacking() && passed >= 3000 && passed < 5500;
@@ -181,6 +196,7 @@ async function look(key) {
   changed();
   await new Promise((done) => setTimeout(done, 1500));
   if (song !== mine || !media) return;
+  mine.long = media.duration;
   try {
     mine.data = await lyrics.find(media, sources());
     mine.state = mine.data ? 'ok' : 'none';
@@ -263,6 +279,7 @@ card.root.addEventListener('click', (e) => {
 
 export function receive(next) {
   media = next ?? null;
+  measure();
   if (!media) { dragging = false; card.close(); } else if (card.opened()) { draw(); upcoming(); }
 }
 

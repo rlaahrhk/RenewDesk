@@ -89,7 +89,9 @@ export function titles(title, artist = '') {
   // 조각이 가수 이름이면 뺀다. 가수와 제목이 같은 곡도 있어 하나뿐일 때는 남긴다.
   const names = [plain, outside, ...(pieces.length > 1 ? pieces : []), ...inside].map((s, i) => (i ? tidy(s) : COVER.test(s) ? tidy(s) : s));
   const kept = names.filter((s, i) => flat(s) && (i < 2 || !who.includes(flat(s))));
-  return [...new Set(kept)].slice(0, 5);
+  // 커버 영상의 전체 제목으로는 찾을 수 없으므로 나눈 조각을 먼저 물어본다.
+  const whole = COVER.test(plain) && pieces.length > 1 ? kept.filter((s) => split(s).length > 1) : [];
+  return [...new Set([...kept.filter((s) => !whole.includes(s)), ...whole])].slice(0, 5);
 }
 const split = (s) => s.split(/\s+[-–—]\s+|\s*[/／|｜]\s*/).map((p) => p.trim()).filter(Boolean);
 /** "가수 - 제목"처럼 제목에 가수가 함께 적혀 있으면 어느 쪽이 가수인지 모르므로 둘 다 물어본다. */
@@ -229,7 +231,7 @@ const ASK = {
 };
 
 /**
- * { lines: 시각이 있는 줄, guess: 시각을 어림했는지, plain: 시각이 없는 가사, instrumental: 연주곡, from: 찾은 곳 }. 없으면 null, 한 곳도 답하지 않으면 오류.
+ * { lines: 시각이 있는 줄, guess: 시각을 어림했는지, plain: 시각이 없는 가사, instrumental: 연주곡, from: 찾은 곳 }. 없으면 null, 답하지 않은 곳이 있어 모르면 오류.
  * 시각이 맞는 가사가 나올 때까지 `sources` 차례로 묻는다.
  */
 export async function find(want, sources = IDS) {
@@ -246,8 +248,8 @@ export async function find(want, sources = IDS) {
       }
     } catch { failed++; }
   }
-  if (!result && failed && failed === sources.length) throw new Error('가사 서버가 답하지 않습니다.');
-  // 답하지 않은 곳이 있으면 다음에 이 곡을 들을 때 다시 묻는다.
+  // 답하지 않은 곳에 가사가 있을 수 있으므로 없다고 하지 않고 잠시 뒤 다시 묻게 한다.
+  if (!result && failed) throw new Error('가사 서버가 답하지 않습니다.');
   if (sure(result) || !failed) cache.set(key, result);
   if (cache.size > 60) cache.delete(cache.keys().next().value);
   return result;

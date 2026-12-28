@@ -733,6 +733,11 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .m-top { display: flex; align-items: center; gap: 14px; }
 .m-art { width: 92px; height: 92px; flex: none; border-radius: 16px; object-fit: cover; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
 .m-art svg { width: 38px; height: 38px; }
+/* 영상은 16:9 그림을 위에 넓게 둔다. */
+.m-top.film { flex-direction: column; align-items: stretch; gap: 11px; }
+.m-art.film { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.m-art.boxed { object-view-box: inset(13.2% .93%); }
+.m-thumb.boxed { object-view-box: inset(12.5% 21.875%); }
 .m-text { flex: 1; min-width: 0; }
 .m-text > b, .m-text > p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
 .m-text > b { font-size: 15px; }
