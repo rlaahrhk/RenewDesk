@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $ui = Resolve-Path "$PSScriptRoot\..\..\ui"
 $utf8 = New-Object Text.UTF8Encoding $false
 # 최상위 await가 있어 async 함수로 감싼다. 모듈이 아니어서 파일을 바로 열어도 돌아간다.
-& $Esbuild "$ui\main.js" --bundle --minify --format=esm --charset=utf8 --external:./dong.js '--banner:js=(async()=>{' '--footer:js=})()' "--outfile=$PSScriptRoot\app.js"
+& $Esbuild "$ui\main.js" --bundle --minify --format=esm --charset=utf8 --define:fetch=demoFetch --external:./dong.js '--banner:js=(async()=>{' '--footer:js=})()' "--outfile=$PSScriptRoot\app.js"
 if ($LASTEXITCODE) { throw 'esbuild 실패' }
 # 글꼴은 홈페이지와 같은 웹 글꼴을 쓴다.
 $css = [IO.File]::ReadAllText("$ui\style.css", $utf8) -replace '(?m)^@font-face.*\r?\n', '' -replace '\bPretendard\b', '"Pretendard Variable"'

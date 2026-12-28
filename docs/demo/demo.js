@@ -52,7 +52,8 @@ const answers = {
 window.__TAURI__ = { core: { invoke: async (name, args) => answers[name]?.(args) ?? null }, event: { listen: async (name, f) => { (on[name] ??= []).push(f); return () => {}; } } };
 // 날씨, 환율, 가사도 예시 값으로 답해 바깥에 접속하지 않는다.
 // 가사는 지금 재생 중인 곡의 것으로 답해 언제나 맞는 가사가 나온다.
-window.fetch = async (url) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => (String(url).includes('lrclib') ? lyric(media.title, media.artist, media.duration / 1000) : String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
+// 브라우저 확장 프로그램이 window.fetch를 바꿔도 영향이 없게, build.ps1이 앱의 fetch를 이 함수로 바꿔 묶는다.
+window.demoFetch = async (url) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => (String(url).includes('lrclib') ? lyric(media.title, media.artist, media.duration / 1000) : String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
 // 보고 있던 페이지의 초점과 스크롤을 빼앗지 않는다. 가짜 커서에는 실제 포인터가 없다.
 // 앱이 곡이 바뀐 뒤 가사(1.5초)와 다음 트랙(0.7초)을 찾기 전에 기다리는 시간을 줄인다.
 const later = window.setTimeout;
@@ -130,7 +131,7 @@ const scenes = {
   async search() {
     await click('#clock');
     await wait(600);
-    await type($('#query'), '100달러'); await wait(1500);
+    await type($('#query'), '100달러'); await wait(4200);
     $('#query').value = '';
     await type($('#query'), '타이머 5초'); await wait(500);
     await click('#results [data-result]', .3); await wait(1000);
