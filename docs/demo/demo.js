@@ -65,7 +65,13 @@ Element.prototype.setPointerCapture = () => {};
 /** 데모 빠르기. 키우면 기다리는 시간과 커서 이동이 함께 짧아진다. */
 const SPEED = 2.6;
 let running = true;
-addEventListener('message', (e) => { if (e.source === parent) running = e.data !== 'pause'; });
+const far = $('.caps').style;
+addEventListener('message', ({ source, data }) => {
+  if (source !== parent) return;
+  // 바탕의 알약은 멀리 있는 것처럼 카메라가 다가가도 커지지 않는다.
+  if (data.zoom) { far.transformOrigin = `${data.x}px 100%`; far.scale = 1 / Math.max(1, data.zoom); }
+  else running = data !== 'pause';
+});
 const frame = () => new Promise(requestAnimationFrame);
 async function wait(ms) {
   ms /= SPEED;
@@ -110,6 +116,7 @@ async function press(name, target, ...p) {
   cursor.classList.add('down');
   await wait(110);
   cursor.classList.remove('down');
+  parent.postMessage('hit', '*');
   if (e.isConnected) fire(e, MouseEvent, name);
   return true;
 }
@@ -118,7 +125,19 @@ async function type(input, text) {
   for (const c of text) { input.value += c; input.dispatchEvent(new Event('input', { bubbles: true })); await wait(110); }
 }
 
+/* ---------- 카메라가 볼 자리 ---------- 열린 카드가 있으면 그 카드를, 없으면 커서 둘레를 본다. 움직임은 바깥의 site.js가 맡는다. */
+const look = { key: '', turn: 0 };
+function watch() {
+  const cards = [...document.querySelectorAll('.card, .toast, #island:is([data-view=search], [data-view=buds], .ringing)')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.id !== 'panel' || e.classList.contains('open')));
+  const boxes = cards.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 20);
+  const key = cards.map((e) => e.id || 'toast').join();
+  if (key !== look.key) { look.key = key; look.turn++; }
+  const box = boxes.length ? [Math.min(...boxes.map((r) => r.left)), Math.min(...boxes.map((r) => r.top)), Math.max(...boxes.map((r) => r.right))] : [x - 330, innerHeight - 200, x + 330];
+  parent.postMessage({ box, turn: look.turn }, '*');
+}
+
 /* ---------- 써 보이기 ---------- */
+
 const scenes = {
   async call() {
     if (innerWidth < 1851) return;
@@ -237,7 +256,9 @@ const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2
   if (still) { cursor.hidden = true; emit('start'); return; }
   let t = 24;
   setInterval(() => { if (running) usage(t++); }, 1200);
+  document.body.classList.add('fly');
   parent.postMessage('demo-ready', '*');
+  setInterval(() => { if (running) watch(); }, 60);
   await wait(900);
   for (;;) {
     for (const [name, scene] of Object.entries(scenes)) {
