@@ -7,7 +7,7 @@ const { invoke } = window.__TAURI__.core;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const SHOW = 10000;
-let state = { step: 'off', live: [], all: [] }, hooks, waiting = [];
+let state = { step: 'off', link: '', live: [], all: [] }, hooks, waiting = [];
 
 /** changed: 카드 자리가 바뀜, top: 바가 위에 있는지, option: 설정 값, main: 주 모니터의 바인지. */
 export const setup = (h) => { hooks = h; };
@@ -33,11 +33,17 @@ const liveRow = (l) => `<button class="cz-row live" data-id="${esc(l.id)}" data-
   <span class="cz-title">${esc(l.title || '제목 없음')}</span>${about(l)}</span></button>`;
 const offRow = (c) => `<button class="cz-row off" data-id="${esc(c.id)}" data-href="https://chzzk.naver.com/${esc(c.id)}">${face(c)}<b>${esc(c.name)}</b></button>`;
 
+/** 브라우저에서 팔로우 목록을 가져오는 동안 할 일. 설정 화면에도 쓴다. */
+export const LINKING = {
+  open: '인터넷 창에서 팔로우 목록을 여는 중입니다. 목록이 보이게 잠시 그대로 두세요.',
+  login: '인터넷 창에서 네이버에 로그인해 주세요. 로그인하면 이어서 가져옵니다.',
+  late: '팔로우 목록을 가져오지 못했습니다. 다시 눌러 주세요.',
+};
+const link = (name) => `<button class="gh-open" data-act="chzzk-connect">${name}</button>`;
 function body() {
-  if (state.step === 'off') return '<p class="sub">네이버에 로그인하면 팔로우한 스트리머의 방송을 보여 드립니다. 로그인할 때 ‘로그인 상태 유지’를 켜 주세요.</p><button class="gh-open" data-act="chzzk-connect">치지직 연결</button>';
-  if (state.step === 'expired') return '<p class="sub">로그인이 풀렸습니다. 다시 로그인하면 이어서 보여 드립니다.</p><button class="gh-open" data-act="chzzk-connect">다시 로그인</button>';
+  if (state.link && !state.all.length) return `<p class="sub">${LINKING[state.link]}</p>${link('다시 열기')}`;
+  if (state.step === 'off') return `<p class="sub">이미 로그인한 인터넷 창에서 팔로우 목록만 가져옵니다. 앱에서 따로 로그인하지 않습니다.</p>${link('치지직 연결')}`;
   if (state.step === 'failed') return '<p class="sub">치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.</p>';
-  if (state.step === 'login') return '<p class="sub">로그인 창에서 로그인해 주세요.</p><button class="gh-open" data-act="chzzk-connect">로그인 창 앞으로 가져오기</button>';
   if (state.step !== 'ok') return '<p class="sub">팔로우한 스트리머를 불러오는 중…</p>';
   const on = new Set(state.live.map((l) => l.id)), live = [...state.live].sort((a, b) => b.since - a.since), off = state.all.filter((c) => !on.has(c.id)).sort((a, b) => byName(a.name, b.name));
   return `<section><h2>방송 중 <b class="num">${live.length}</b></h2>${live.map(liveRow).join('') || '<p class="sub">지금 방송 중인 스트리머가 없습니다.</p>'}</section>
@@ -57,7 +63,7 @@ export function close() { card.close(); }
 /** 연결하기 전에도 로고를 보여, 눌러서 연결할 수 있게 한다. 아무도 방송하지 않으면 로고가 흐려진다. */
 export function pill() {
   const n = state.live.length;
-  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}${n ? DOT : ''}</span>`, state.step === 'off' ? '눌러서 치지직 연결' : state.step === 'login' ? '치지직 로그인 창에서 로그인해 주세요' : state.step === 'expired' ? '치지직에 다시 로그인해 주세요' : n ? `치지직 · ${n}명 방송 중` : state.step === 'ok' ? '치지직 · 방송 중인 스트리머 없음' : '치지직'];
+  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}${n ? DOT : ''}</span>`, state.step === 'off' ? '눌러서 치지직 연결' : n ? `치지직 · ${n}명 방송 중` : state.step === 'ok' ? '치지직 · 방송 중인 스트리머 없음' : '치지직'];
 }
 
 /* ---------- 방송을 켰을 때 튀어나오는 카드 ---------- */
@@ -79,7 +85,7 @@ function next() {
   if ($('.card.open')) { next.timer = setTimeout(next, 1000); return; }
   const now = waiting.splice(0, 3);
   clearTimeout(closing);
-  pop.innerHTML = now.map((l) => `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
+  pop.innerHTML = now.map((l) => l.done ? `<p class="cz-done"><b>팔로우한 스트리머 <span class="num">${l.done}</span>명을 가져왔습니다</b><span class="sub">인터넷 창에 열린 글자 화면은 닫아도 됩니다.</span></p>` : `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
     <span class="cz-title">${esc(l.title)}</span>${about(l)}</span></button>`).join('');
   pop.hidden = false;
   const own = $('#w-chzzk'), from = (own?.offsetWidth ? own : $('#island')).getBoundingClientRect(), w = pop.offsetWidth, mid = from.x + from.width / 2;
@@ -102,8 +108,10 @@ export function preview() {
 }
 
 export function receive({ state: now, fresh }) {
+  const linking = state.link;
   state = now ?? state;
   if (card.opened()) { if (state.step === 'off') card.close(); else draw(); }
+  if (hooks.main() && linking && !state.link && state.all.length) { waiting.push({ done: state.all.length }); next(); }
   if (!hooks.main() || !hooks.option('chzzk_alert') || !fresh.length) return;
   waiting.push(...state.live.filter((l) => fresh.includes(l.id)));
   if (!card.opened()) next(); else waiting = [];

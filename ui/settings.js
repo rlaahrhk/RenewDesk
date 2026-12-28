@@ -1,5 +1,6 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
+import { LINKING } from './chzzk.js';
 import { ACCENTS, DEFAULTS } from './defaults.js';
 import { SOURCES, order } from './lyrics.js';
 import { chosen } from './places.js';
@@ -127,14 +128,11 @@ function githubRow({ github, github_state: state }) {
   if (state === 'login') return connect('GitHub 로그인', '브라우저에서 로그인합니다. 코드는 자동으로 복사됩니다.');
   return `<div class="row">${label('GitHub', state === 'failed' ? 'GitHub에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' : github ? `${esc(github.login)} 계정으로 연결됨` : '확인하는 중…')}</div>`;
 }
-/** 치지직은 이용자가 로그인 창에서 직접 로그인한다. */
-function chzzkRow({ step, all }) {
-  const connect = (title, sub) => `<button class="row" data-act="chzzk-connect">${label(title, sub)}${icons.chevron}</button>`;
-  if (step === 'off') return connect('치지직 연결', '네이버에 로그인하면 팔로우한 스트리머를 가져옵니다. 로그인할 때 ‘로그인 상태 유지’를 켜 주세요.');
-  if (step === 'expired') return connect('치지직 다시 로그인', '로그인이 풀렸습니다. ‘로그인 상태 유지’를 켜면 오래 유지됩니다.');
-  if (step === 'login') return connect('로그인 창에서 로그인해 주세요', '누르면 로그인 창을 앞으로 가져옵니다.');
-  const sub = { ok: `팔로우한 스트리머 ${all.length}명`, failed: '치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' }[step] ?? '확인하는 중…';
-  return `<div class="row">${label('치지직', sub)}<span class="buttons"><button data-act="chzzk-disconnect" title="로그아웃하고 목록을 지웁니다.">연결 해제</button></span></div>`;
+/** 치지직 팔로우 목록은 이용자가 이미 로그인한 브라우저에서 가져온다. */
+function chzzkRow({ step, link, all }) {
+  if (step === 'off') return `<button class="row" data-act="chzzk-connect">${label('치지직 연결', LINKING[link] ?? '이미 로그인한 인터넷 창에서 팔로우 목록만 가져옵니다.')}${icons.chevron}</button>`;
+  const sub = LINKING[link] ?? { ok: `팔로우한 스트리머 ${all.length}명`, failed: '치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.' }[step] ?? '확인하는 중…';
+  return `<div class="row">${label('치지직', sub)}<span class="buttons"><button data-act="chzzk-connect" title="새로 팔로우한 스트리머를 넣으려면 누르세요.">다시 가져오기</button><button data-act="chzzk-disconnect" title="가져온 목록을 지웁니다.">연결 해제</button></span></div>`;
 }
 /** 사용률은 설치된 프로그램에 물어서 받는다. */
 function aiRow(id, data) {

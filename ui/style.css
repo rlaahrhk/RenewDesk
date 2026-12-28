@@ -657,6 +657,8 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .cz-title { font-size: 12px; }
 .cz-title:empty { display: none; }
 .cz-say { font-size: 14px; }
+.cz-done { display: grid; gap: 4px; margin: 0; padding: 8px 10px; font-size: 14px; }
+.cz-done .sub { font-size: 12px; }
 .cz-dot { position: relative; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #ff3b3b; vertical-align: 1px; }
 .cz-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #ff3b3b; animation: cz-on 1.8s ease-out infinite; }
 @keyframes cz-on { from { scale: 1; opacity: .7; } 75%, to { scale: 2.8; opacity: 0; } }

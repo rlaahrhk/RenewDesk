@@ -336,7 +336,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "trash" => files::empty_trash()?,
         "github" => widgets::refresh_github(&app, 60),
         "chzzk" => chzzk::refresh(),
-        "chzzk-connect" => chzzk::connect(),
+        "chzzk-connect" => chzzk::connect(app),
         "chzzk-disconnect" => chzzk::disconnect(),
         "github-connect" => widgets::connect_github(app)?,
         _ if name.starts_with("media-") => media::control(&name[6..])?,
