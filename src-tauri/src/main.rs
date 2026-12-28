@@ -13,7 +13,6 @@ mod files;
 mod glass;
 mod image;
 mod jump;
-mod lens;
 mod location;
 mod logon;
 mod media;
@@ -80,12 +79,10 @@ fn set_hits(window: WebviewWindow, rects: Vec<overlay::Rect>) {
 }
 
 #[tauri::command(async)]
-fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>, want: glass::Want) -> bool {
+fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>, liquid: bool) {
     let scale = window.scale_factor().unwrap_or(1.) as f32;
-    let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return false };
-    let bent = glass::tell(hwnd, &shapes, want, scale);
-    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes, want, scale));
-    bent
+    let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return };
+    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes, liquid, scale));
 }
 
 #[tauri::command(async)]
@@ -343,13 +340,7 @@ fn act(app: AppHandle, name: String) -> Result<(), String> {
         "call-deaf" => controls::click(controls::Button::Deaf)?,
         "call-leave" => call::leave()?,
         "call-open" => call::show(),
-        "snip" => {
-            lens::hold();
-            std::thread::sleep(std::time::Duration::from_millis(120));
-            apps::launch("ms-screenclip:")
-        }
-        // 갈무리에 바가 나오게 잠깐 멈춘다.
-        "hold-glass" => lens::hold(),
+        "snip" => apps::launch("ms-screenclip:"),
         "open-network" => apps::launch("ms-settings:network"),
         "open-bluetooth" => apps::launch("ms-settings:bluetooth"),
         "open-sound" => apps::launch("ms-settings:sound"),
@@ -442,7 +433,7 @@ fn main() {
         ])
         .setup(|app| {
             let window = overlay::main_bar(app.handle()).ok_or("바 창이 없습니다.")?;
-            glass::start(app.handle(), window.label(), windows::Win32::Foundation::HWND(window.hwnd()?.0));
+            glass::start(windows::Win32::Foundation::HWND(window.hwnd()?.0));
             overlay::start(app.handle().clone(), window);
             overlay::watch_apps(app.handle().clone());
             let s = settings::get();

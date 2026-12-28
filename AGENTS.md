@@ -6,7 +6,6 @@ src-tauri/src/
 ├─ main.rs       # 진입점, 화면에서 부르는 명령, 복구 프로세스
 ├─ overlay.rs    # 모니터마다 바 창 하나, 클릭 통과, 전체 화면·앱·색 감시
 ├─ glass.rs      # 알약 뒤 배경 블러와 유리 색(Windows 합성)
-├─ lens.rs       # 뒤 화면을 읽어 유리처럼 휘어 그리기(D3D11), 셰이더는 lens.hlsl
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
 ├─ apps.rs       # 고정 앱·실행 창 목록, 최근에 쓴 창 순서, 앱 전환
 ├─ jump.rs       # 앱 우클릭 메뉴: 점프 목록, 관리자 실행·창 조절·작업 끝내기
@@ -100,7 +99,7 @@ ui/
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
-- 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러 → lens.rs 굴절(준비되면 `lens` 이벤트 → `body.lens`)
+- 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
 - Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs → 설치 → 재실행
@@ -116,7 +115,7 @@ ui/
 - Natural Earth: 지구본 지도(world.webp, 퍼블릭 도메인)
 - open.er-api.com: 환율(출처 표기 필요)
 - LRCLIB·BiniLyrics·LyricsPlus·Unison·AMLL: 가사(Unison은 출처 표기 필요)
-- Flipside(MIT): 유리 셰이더와 퀵패널 배치(lens.hlsl의 전문 유지)
+- Flipside(MIT): 유리 디자인과 퀵패널 배치를 참고(ui/flipside-license.txt 유지)
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
 ### Decisions & Constraints
@@ -153,7 +152,7 @@ ui/
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
 - Alt+Tab 순서는 apps.rs `RECENT` 기록으로 정함(창 쌓인 순서는 최소화한 게임을 맨 뒤로 보냄)
-- 굴절이 켜진 바 창은 화면 캡처에서 빠지므로, 갈무리 전에는 `lens::hold`로 잠깐 멈추기
+- 바 창을 화면 캡처·화면 공유에서 숨기지 않기(뒤 화면을 읽어 휘는 굴절은 숨겨야만 되므로 쓰지 않음)
 - 가사 사이트를 더하면 tauri.conf.json CSP에도 추가하고, 봇을 막거나 앱 키가 필요한 곳은 쓰지 않기
 - 화면 전용 설정의 기본값은 ui/defaults.js, Rust도 쓰는 설정은 settings.rs
 - AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근

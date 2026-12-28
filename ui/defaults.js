@@ -12,7 +12,7 @@ export const nameOf = (id) => WIDGETS.find(([w]) => w === id)[1];
 
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
-  theme: 'dark', blur: true, material: 'liquid', lens: true, glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
+  theme: 'dark', blur: true, material: 'liquid', glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
   start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24, app_preview: true, preview_peek: true,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
