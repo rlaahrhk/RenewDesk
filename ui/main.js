@@ -232,6 +232,17 @@ function placeApps(box) {
 const networkIcon = () => (!status.network ? icons.offline : status.wifi ? icons.wifi : icons.ethernet);
 const volumeIcon = () => (status.muted || !status.volume ? icons.muted : icons.volume);
 
+const updating = () => ['downloading', 'installing'].includes(update.step);
+/** 새 버전이 있으면 아이콘과 안내를 3초씩 번갈아 보이고(island.js의 flip), 받는 동안에는 진행률을 보인다. */
+function drawStatus() {
+  const pill = $('#status'), marks = networkIcon() + volumeIcon(), news = config.hasUpdate(update);
+  const say = news ? '업데이트가 있습니다' : `업데이트 중…${update.percent == null ? '' : `<b class="num">${update.percent}%</b>`}`;
+  motion.fit(pill, () => {
+    pill.classList.toggle('news', news);
+    motion.morph(pill, news || updating() ? `${news ? `<span class="s-marks">${marks}</span>` : ''}<span class="s-news">${icons.download}${say}</span>` : marks);
+  });
+}
+
 async function loadStatus() {
   try {
     if (!open && !shown('status') && !shown('weather')) return;
@@ -239,7 +250,7 @@ async function loadStatus() {
     if (dragging === 'volume') next.volume = status.volume;
     if (JSON.stringify(next) !== JSON.stringify(status)) {
       status = next;
-      motion.fit($('#status'), () => motion.morph($('#status'), networkIcon() + volumeIcon()));
+      drawStatus();
       drawWeather();
       if (open && !dragging && (view === 'main' || devices.has(view))) drawPanel();
     }
@@ -298,7 +309,6 @@ function mainView() {
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
     ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
     ${shows('windows') ? `<button class="native" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
-    ${['ready', 'installing'].includes(update.step) ? config.updateRow(update) : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
@@ -311,11 +321,36 @@ function placePanel(expanded) {
   const p = $('#panel').style, from = panelPill().getBoundingClientRect();
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
+    drawUpdate(null);
     return;
   }
   const h = $('#panel-body').offsetHeight;
   const left = Math.min(innerWidth - PANEL_WIDTH - 10, Math.max(10, from.x + from.width / 2 - PANEL_WIDTH / 2));
-  Object.assign(p, { left: `${left}px`, top: `${isTop() ? from.bottom + 8 : from.y - 8 - h}px`, width: `${PANEL_WIDTH}px`, height: `${h}px` });
+  const top = isTop() ? from.bottom + 8 : from.y - 8 - h;
+  Object.assign(p, { left: `${left}px`, top: `${top}px`, width: `${PANEL_WIDTH}px`, height: `${h}px` });
+  drawUpdate({ left, top, height: h });
+}
+
+/* 퀵패널 위(바가 위쪽이면 아래)에 뜨는 업데이트 카드. at은 퀵패널이 펼쳐진 자리이고, 없으면 닫는다. */
+function drawUpdate(at) {
+  const card = $('#update-card'), news = config.hasUpdate(update);
+  let show = !!at && view === 'main' && (news || updating());
+  if (show) {
+    clearTimeout(drawUpdate.timer);
+    card.hidden = false;
+    const [title, sub] = news ? (update.error ? ['업데이트하지 못했습니다', update.error] : ['업데이트가 있습니다', `새 버전 ${update.version}`])
+      : ['업데이트 중…', update.step === 'installing' ? '설치하는 중입니다. 잠시 뒤 다시 열립니다.' : `새 버전 ${update.version} 다운로드 중`];
+    motion.morph(card, `<div class="u-line"><i>${icons.download}</i><div class="u-text"><b>${title}</b><span class="sub">${esc(sub)}</span></div>
+      ${news ? `<button data-act="update-install">${update.error ? '다시 시도' : '업데이트'}</button>` : update.percent == null ? '' : `<b class="num">${update.percent}%</b>`}</div>
+      ${news ? '' : `<div class="u-meter${update.percent == null ? ' wait' : ''}"><i style="width:${update.percent ?? 100}%"></i></div>`}`);
+    const h = card.offsetHeight, top = isTop() ? at.top + at.height + 8 : at.top - 8 - h;
+    // 설정처럼 긴 화면이라 자리가 없으면 띄우지 않는다.
+    show = top >= 6 && top + h <= innerHeight - 6;
+    Object.assign(card.style, { left: `${at.left}px`, top: `${top}px` });
+    card.offsetWidth;
+  }
+  if (!show && !card.hidden) { clearTimeout(drawUpdate.timer); drawUpdate.timer = setTimeout(() => { card.hidden = true; syncHits(); }, 200); }
+  card.classList.toggle('open', show);
 }
 
 const scrolls = new Map();
@@ -674,7 +709,12 @@ document.addEventListener('click', (e) => {
   else if (t.dataset.pick) save(t.dataset.pick, config.optionValue(t.dataset.pick, t.dataset.at));
   else if (t.dataset.reset != null) reset();
   else if (t.dataset.locate != null) save('auto_city', true);
-  else if (t.id === 'status') open ? closePanel() : openPanel();
+  else if (t.id === 'status') {
+    // 안내 글씨가 보일 때 누르면 바로 업데이트하고, 아이콘이 보일 때 누르면 퀵패널만 연다.
+    const news = $('#status.news .s-news');
+    if (!open && news && getComputedStyle(news).opacity > .5) act('update-install');
+    open ? closePanel() : openPanel();
+  }
   else if (t.id === 'clock') island.openSearch();
   else if (POPS[t.id]) { closePanel(); editor.close(); POPS[t.id][1](t); }
   else if (t.dataset.city) { const page = view; pickCity(t.dataset.city, panelPill(), () => openPanel(page)); }
@@ -750,7 +790,7 @@ await Promise.all([
   on('media-level', (e) => media.level(e.payload)),
   on('call', (e) => call.receive(e.payload)),
   on('call-level', (e) => call.level(e.payload)),
-  on('update', (e) => { update = e.payload; if (open && !dragging && (view === 'main' || view === 'general')) drawPanel(); }),
+  on('update', (e) => { update = e.payload; if (!settings) return; drawStatus(); if (open && !dragging && (view === 'main' || view === 'general')) drawPanel(); }),
   on('tray', (e) => { tray = e.payload; if (open && !dragging && view === 'main') drawPanel(); }),
   on('switcher', (e) => { if (!SUB) switcher.onEvent(e.payload); }),
 ]);

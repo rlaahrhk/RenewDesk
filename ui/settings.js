@@ -84,7 +84,7 @@ export const PAGES = {
   ] },
   general: { icon: 'gear', title: '일반', sub: '자동 실행, 업데이트, 초기화, 종료', groups: [
     ['', [sw('autostart', 'Windows 시작 시 실행'), go('open-settings', 'Windows 설정 열기')]],
-    ['업데이트', [sw('auto_update', '자동 업데이트', '새 버전을 미리 받아 두고, 컴퓨터를 5분 넘게 쓰지 않을 때 설치합니다.'), { type: 'update' }]],
+    ['업데이트', [sw('auto_update', '자동 업데이트', '컴퓨터를 5분 넘게 쓰지 않을 때 새 버전을 받아 설치합니다. 꺼도 새 버전이 나오면 알려 줍니다.'), { type: 'update' }]],
     ['', [{ type: 'reset' }, go('quit', 'RenewDesk 종료')]],
     ['정보', [{ type: 'version' }]],
   ] },
@@ -104,15 +104,18 @@ export const optionName = (key, value) => byKey.get(key).options.find(([v]) => v
 export const label = (title, sub) => `<span>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</span>`;
 export const toggleRow = (attr, title, sub, on) => `<button class="row" role="switch" aria-checked="${!!on}" ${attr}>${label(title, sub)}<span class="switch"><i></i></span></button>`;
 
+/** 설치할 새 버전이 있는지. 받거나 설치하다 실패한 버전도 다시 시도할 수 있다. */
+export const hasUpdate = (u) => u.step === 'available' || (u.step === 'failed' && !!u.version);
+
 /** 업데이트 진행 상태. 할 일이 있을 때만 누를 수 있다. */
 export function updateRow(u) {
   const v = u.version ? ` ${esc(u.version)}` : '';
   const waiting = {
     off: ['업데이트', '설치 파일로 설치한 RenewDesk에서만 확인합니다.'], checking: ['새 버전을 확인하는 중…'],
-    downloading: ['새 버전을 받는 중…', esc(u.version)], installing: ['설치하는 중…', '잠시 뒤 다시 열립니다.'],
+    downloading: ['새 버전을 받는 중…', `${esc(u.version)}${u.percent == null ? '' : ` · ${u.percent}%`}`], installing: ['설치하는 중…', '잠시 뒤 다시 열립니다.'],
   }[u.step];
   if (waiting) return `<div class="row" role="status">${label(...waiting)}</div>`;
-  if (u.step === 'ready') return `<button class="row update" data-act="update-install">${label(`새 버전${v} 설치`, '누르면 바로 설치하고 다시 엽니다.')}${icons.chevron}</button>`;
+  if (hasUpdate(u)) return `<button class="row update" data-act="update-install">${label(`새 버전${v} 설치`, u.error ? esc(u.error) : '누르면 받아서 설치하고 다시 엽니다.')}${icons.chevron}</button>`;
   return `<button class="row" data-act="update-check">${label('업데이트 확인', u.step === 'failed' ? esc(u.error) : u.step === 'latest' ? '최신 버전입니다.' : '')}</button>`;
 }
 

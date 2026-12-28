@@ -13,8 +13,8 @@ use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 
-const EVERY: Duration = Duration::from_secs(6 * 3600);
-const RETRY: Duration = Duration::from_secs(30 * 60);
+/// 새 버전을 확인하는 간격. 저절로 설치하다 실패했을 때도 이만큼 쉰다.
+const EVERY: Duration = Duration::from_secs(30 * 60);
 const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 const IDLE_MS: u32 = 5 * 60 * 1000;
 
@@ -22,12 +22,14 @@ pub const MAIN_MUTEX: PCWSTR = w!("Local\\RenewDesk");
 pub const WATCHDOG_MUTEX: PCWSTR = w!("Local\\RenewDesk.Watchdog");
 const QUIT_EVENT: PCWSTR = w!("Local\\RenewDesk.Quit");
 
-/// step: off(설치하지 않고 실행) · idle · checking · latest · downloading · ready · installing · failed
+/// step: off(설치하지 않고 실행) · idle · checking · latest · available · downloading · installing · failed(version이 있으면 다시 시도할 수 있음)
 #[derive(Clone, Serialize, PartialEq, Debug)]
 pub struct State {
     step: &'static str,
     version: Option<String>,
     error: Option<&'static str>,
+    /// 받은 만큼. 크기를 모르면 없다.
+    percent: Option<u8>,
 }
 
 #[derive(PartialEq)]
@@ -36,7 +38,7 @@ enum Ask {
     Install,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { step: "off", version: None, error: None });
+static STATE: Mutex<State> = Mutex::new(State { step: "off", version: None, error: None, percent: None });
 static ASK: Mutex<Option<Sender<Ask>>> = Mutex::new(None);
 
 pub fn current() -> State {
@@ -44,12 +46,20 @@ pub fn current() -> State {
 }
 
 fn show(app: &AppHandle, step: &'static str, version: Option<&str>, error: Option<&'static str>) {
-    let next = State { step, version: version.map(Into::into), error };
+    put(app, State { step, version: version.map(Into::into), error, percent: None });
+}
+
+fn put(app: &AppHandle, next: State) {
     let mut now = STATE.lock().unwrap();
     if *now != next {
         *now = next.clone();
         let _ = app.emit("update", next);
     }
+}
+
+/// 받은 비율. 다 받기 전에는 100이 되지 않는다.
+fn percent(got: u64, total: Option<u64>) -> Option<u8> {
+    total.filter(|&t| t > 0).map(|t| (got.saturating_mul(100) / t).min(100) as u8)
 }
 
 /// 설치 프로그램으로 넣은 실행 파일인지. 개발 중인 실행 파일이 스스로를 바꾸지 않게 한다.
@@ -72,8 +82,12 @@ fn free() -> bool {
     idle_ms() >= IDLE_MS && call::current().is_none() && !media::playing() && timer::get().is_none()
 }
 
-async fn check(app: &AppHandle, left: &'static AtomicBool) -> Result<Option<Update>, tauri_plugin_updater::Error> {
-    app.updater_builder()
+async fn check(app: &AppHandle, left: &'static AtomicBool, trial: bool) -> Result<Option<Update>, tauri_plugin_updater::Error> {
+    let mut builder = app.updater_builder();
+    if trial {
+        builder = builder.version_comparator(|_, _| true);
+    }
+    builder
         .timeout(Duration::from_secs(60))
         .on_before_exit(move || {
             left.store(true, SeqCst);
@@ -97,12 +111,14 @@ pub fn watch(app: AppHandle) {
             quit.exit(0);
         }
     });
-    if !installed() {
+    // 설치하지 않은 실행 파일에서 알림과 내려받기를 눈으로 볼 때 쓴다. 최신 배포판을 받기만 하고 설치하지 않는다.
+    let trial = !installed() && std::env::var_os("RENEWDESK_TRY_UPDATE").is_some();
+    if !installed() && !trial {
         return;
     }
     // 다른 폴더에 다시 설치했거나 개발용 실행 파일을 쓰던 경우에 자동 실행 경로를 맞춘다. 예전 Run 키 등록도 옮긴다.
-    std::thread::spawn(|| {
-        if let (true, Ok(exe)) = (logon::enabled(), std::env::current_exe()) {
+    std::thread::spawn(move || {
+        if let (false, true, Ok(exe)) = (trial, logon::enabled(), std::env::current_exe()) {
             let _ = logon::set(true, &exe);
         }
     });
@@ -112,59 +128,82 @@ pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         /// 설치 프로그램을 부르기 직전의 정리가 끝났는지
         static LEFT: AtomicBool = AtomicBool::new(false);
-        let mut ready: Option<(Update, Vec<u8>)> = None;
-        let mut next = Instant::now() + Duration::from_secs(60);
+        // 찾은 새 버전과 받아 둔 파일
+        let mut found: Option<(Update, Option<Vec<u8>>)> = None;
+        let mut next = Instant::now() + Duration::from_secs(if trial { 5 } else { 60 });
+        let mut auto_at = Instant::now();
         loop {
-            let asked = rx.recv_timeout(Duration::from_secs(30)).ok();
-            let auto = settings::get().auto_update;
-            if let Some((update, bytes)) = &ready {
-                if asked == Some(Ask::Install) || auto && free() {
-                    show(&app, "installing", Some(&update.version), None);
+            let asked = rx.recv_timeout(Duration::from_secs(if trial { 2 } else { 30 })).ok();
+            let pressed = asked == Some(Ask::Install);
+            let auto = || !trial && settings::get().auto_update && free();
+            if let Some((update, file)) = &mut found {
+                if pressed || Instant::now() >= auto_at && auto() {
+                    let version = update.version.clone();
+                    let error = if file.is_none() { fetch(&app, update).map(|bytes| *file = Some(bytes)).err() } else { None };
+                    if let Some(e) = error {
+                        auto_at = Instant::now() + EVERY;
+                        if pressed { show(&app, "failed", Some(&version), Some(e)) } else { show(&app, "available", Some(&version), None) }
+                        continue;
+                    }
+                    // 저절로 받는 사이에 다시 쓰기 시작했으면 다음에 설치한다.
+                    if !pressed && !auto() {
+                        show(&app, "available", Some(&version), None);
+                        continue;
+                    }
+                    show(&app, "installing", Some(&version), None);
+                    if trial {
+                        std::thread::sleep(Duration::from_secs(3));
+                        return show(&app, "off", None, None);
+                    }
                     // 성공하면 돌아오지 않는다. 설치 프로그램이 새 버전을 다시 실행한다.
-                    let _ = update.install(bytes);
+                    let _ = update.install(file.take().unwrap_or_default());
                     if LEFT.load(SeqCst) {
                         // 이미 작업 표시줄을 되돌렸으므로 그대로 끝낸다.
                         return app.exit(0);
                     }
-                    ready = None;
-                    next = Instant::now() + EVERY;
-                    show(&app, "failed", None, Some("업데이트를 설치하지 못했습니다."));
+                    auto_at = Instant::now() + EVERY;
+                    show(&app, "failed", Some(&version), Some("업데이트를 설치하지 못했습니다."));
                     continue;
                 }
             }
             let manual = asked == Some(Ask::Check);
-            if !manual && !(auto && Instant::now() >= next) {
+            if !manual && Instant::now() < next {
                 continue;
             }
-            let version = |r: &Option<(Update, Vec<u8>)>| r.as_ref().map(|(u, _)| u.version.clone());
-            if manual && ready.is_none() {
+            if manual && found.is_none() {
                 show(&app, "checking", None, None);
             }
-            let error = match tauri::async_runtime::block_on(check(&app, &LEFT)) {
-                Ok(Some(mut update)) if version(&ready).as_ref() != Some(&update.version) => {
-                    show(&app, "downloading", Some(&update.version), None);
-                    // 확인할 때의 제한 시간이 받을 때도 쓰여, 느린 인터넷에서는 늘 중간에 끊긴다.
-                    update.timeout = Some(DOWNLOAD);
-                    match tauri::async_runtime::block_on(update.download(|_, _| {}, || {})) {
-                        Ok(bytes) => {
-                            ready = Some((update, bytes));
-                            None
-                        }
-                        Err(_) => Some("업데이트 파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요."),
-                    }
+            let result = tauri::async_runtime::block_on(check(&app, &LEFT, trial));
+            next = Instant::now() + EVERY;
+            let failed = result.is_err();
+            if let Ok(update) = result {
+                let same = matches!((&found, &update), (Some((old, _)), Some(new)) if old.version == new.version);
+                if !same {
+                    found = update.map(|u| (u, None));
                 }
-                Ok(_) => None,
-                Err(_) => Some("새 버전을 확인하지 못했습니다. 인터넷 연결을 확인해 주세요."),
-            };
-            next = Instant::now() + if error.is_some() { RETRY } else { EVERY };
-            match (version(&ready), error) {
-                (Some(v), _) => show(&app, "ready", Some(&v), None),
-                (None, Some(e)) if manual => show(&app, "failed", None, Some(e)),
-                (None, Some(_)) => show(&app, "idle", None, None),
-                (None, None) => show(&app, "latest", None, None),
+            }
+            match &found {
+                Some((update, _)) => show(&app, "available", Some(&update.version), None),
+                None if failed && manual => show(&app, "failed", None, Some("새 버전을 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.")),
+                None if failed => show(&app, "idle", None, None),
+                None => show(&app, "latest", None, None),
             }
         }
     });
+}
+
+/// 새 버전 파일을 받는다. 받는 동안 비율을 화면에 알린다.
+fn fetch(app: &AppHandle, update: &mut Update) -> Result<Vec<u8>, &'static str> {
+    let version = update.version.clone();
+    show(app, "downloading", Some(&version), None);
+    // 확인할 때의 제한 시간이 받을 때도 쓰여, 느린 인터넷에서는 늘 중간에 끊긴다.
+    update.timeout = Some(DOWNLOAD);
+    let mut got = 0;
+    let chunk = |len: usize, total: Option<u64>| {
+        got += len as u64;
+        put(app, State { step: "downloading", version: Some(version.clone()), error: None, percent: percent(got, total) });
+    };
+    tauri::async_runtime::block_on(update.download(chunk, || {})).map_err(|_| "업데이트 파일을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.")
 }
 
 fn alive(name: PCWSTR) -> bool {
@@ -203,6 +242,14 @@ mod tests {
     fn a_test_build_is_not_treated_as_installed() {
         assert!(!installed());
         assert!(ask(false).is_err());
+    }
+
+    #[test]
+    fn progress_needs_a_known_size() {
+        assert_eq!(percent(50, Some(200)), Some(25));
+        assert_eq!(percent(199, Some(200)), Some(99));
+        assert_eq!(percent(300, Some(200)), Some(100));
+        assert_eq!((percent(5, None), percent(5, Some(0))), (None, None));
     }
 
     /// 배포한 파일을 실제로 받아 서명까지 확인한다. UPDATE_URL로 다른 latest.json을 볼 수 있다.

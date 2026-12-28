@@ -633,6 +633,28 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .emoji { font: 20px "Segoe UI Emoji"; }
 
 /* 알림 카드와 알림 목록 */
+/* 새 버전 안내: 아이콘과 글씨를 번갈아 보일 때 바가 들썩이지 않게 알약 너비는 글씨에 맞춰 둔다. */
+#status { position: relative; }
+.s-news, .s-marks { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.s-news svg { width: 15px; height: 15px; color: var(--accent-light); }
+.news .s-marks { position: absolute; inset: 0; gap: 8px; }
+.news :is(.s-marks, .s-news) { transition: opacity var(--text) var(--text-wait); }
+body:not(.flip) .news .s-news, .flip .news .s-marks { opacity: 0; transition-delay: 0s; }
+
+#update-card { width: 320px; padding: 12px 14px; border-radius: 20px; opacity: 0; translate: 0 10px; transition: opacity .16s, translate .3s var(--spring), top .46s var(--spring); }
+.top #update-card { translate: 0 -10px; }
+#update-card.open, .top #update-card.open { opacity: 1; translate: 0 0; }
+.u-line { display: flex; align-items: center; gap: 11px; }
+.u-line > i { width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; }
+.u-text { flex: 1; min-width: 0; }
+.u-text > * { display: block; }
+.u-line button { height: 28px; padding: 0 13px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; transition: scale .22s var(--spring); }
+.u-line button:active { scale: .92; }
+.u-meter { height: 6px; margin-top: 11px; border-radius: 3px; background: rgb(var(--tone) / .16); overflow: hidden; }
+.u-meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent-light); transition: width .3s; }
+.u-meter.wait i { animation: u-wait 1.2s ease-in-out infinite alternate; }
+@keyframes u-wait { from { opacity: .3; } }
+
 #toasts { position: absolute; right: 12px; bottom: 56px; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .top #toasts { bottom: auto; top: 56px; }
 [data-toasts=left] #toasts { right: auto; left: 12px; }

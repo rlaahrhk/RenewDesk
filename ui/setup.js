@@ -60,7 +60,7 @@ const PAGES = {
   },
   run: {
     step: true, title: () => '실행과 업데이트', sub: () => '마지막입니다. 설치를 누르면 고른 설정으로 설치합니다.',
-    body: () => group(sw('autostart', 'Windows를 시작할 때 실행', '', autostart), sw('auto_update', '자동 업데이트', '새 버전을 받아 두고, 컴퓨터를 쓰지 않을 때 설치합니다.'), sw('desktop', '바탕 화면에 바로 가기 만들기', '', desktop)),
+    body: () => group(sw('autostart', 'Windows를 시작할 때 실행', '', autostart), sw('auto_update', '자동 업데이트', '컴퓨터를 쓰지 않을 때 새 버전을 받아 설치합니다.'), sw('desktop', '바탕 화면에 바로 가기 만들기', '', desktop)),
   },
   work: { title: () => '설치하고 있습니다', sub: () => (info.installed ? '실행 중인 RenewDesk는 잠시 종료됩니다.' : '잠시만 기다려 주세요.'), body: () => progress(), foot: () => [] },
   done: {
