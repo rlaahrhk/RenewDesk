@@ -689,15 +689,17 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .m-thumb { width: 24px; height: 24px; border-radius: 7px; object-fit: cover; }
 .blank { display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
 .m-thumb svg { width: 14px; height: 14px; }
-.m-title { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.m-title { position: relative; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 /* 가사를 찾는 곡은 제목·가사·안내가 바뀌어도 너비가 그대로다. */
 .m-title.fixed { width: 180px; }
 /* 긴 제목은 안에서 오가고, 긴 가사 줄은 한 번 흐른다. */
 .m-title.long { text-overflow: clip; mask-image: linear-gradient(90deg, transparent, #000 6px calc(100% - 8px), transparent); }
-.m-title.long > span { padding-left: 6px; }
+.m-title.long .turn > span { padding-left: 6px; }
 .m-title.sung { text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
-.m-title > span { display: inline-block; white-space: nowrap; }
-.m-title.sung > span { padding-right: 12px; }
+.turn { display: block; white-space: nowrap; }
+.turn > span { display: inline-block; vertical-align: top; }
+.turn.gone { position: absolute; left: 0; top: 0; }
+.m-title.sung .turn > span { padding-right: 12px; }
 #w-media .wave { height: 16px; }
 #w-media .wave i { background: var(--accent-light); transition-duration: .09s; }
 #w-media .m-toggle { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--tone) / .14); transition: background .2s, scale .22s var(--spring); }

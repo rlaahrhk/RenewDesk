@@ -1,5 +1,6 @@
 // 움직임 도구. 바뀐 부분만 고쳐 CSS 전환이 살아 있게 하고, 나타나고 옮겨 가는 모습을 그린다.
-const SPRING = 'cubic-bezier(.3, 1.28, .45, 1)', SMOOTH = 'cubic-bezier(.2, .9, .3, 1)';
+export const SPRING = 'cubic-bezier(.3, 1.28, .45, 1)';
+const SMOOTH = 'cubic-bezier(.2, .9, .3, 1)';
 // style.css의 --text와 맞춘다. 옛 글자가 거의 사라졌을 때 새 글자가 나타나기 시작한다.
 const TEXT = 300, WAIT = 250, EASE = 'ease-in-out';
 let hooks = { calm: () => true, follow() {} };
@@ -14,8 +15,6 @@ export function play(e, frames, duration, easing = SMOOTH, more) {
 }
 
 export const pop = (e, delay = 0) => play(e, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1 }], 340, SPRING, { delay });
-/** 유리 조각이 살짝 커지며 떠오른다. */
-export const emerge = (e, delay = 0) => play(e, [{ opacity: 0, scale: .72 }, { opacity: 1, scale: 1 }], 300, SPRING, { delay });
 export const rise = (e, delay = 0, y = 10, x = 0) => play(e, [{ opacity: 0, translate: `${x}px ${y}px` }, { opacity: 1, translate: '0px 0px' }], 320, SMOOTH, { delay });
 /** 차례로 나타난다. 뒤쪽이 늦지 않게 간격은 여덟 번째에서 멈춘다. */
 export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i) => show(e, Math.min(i, 8) * gap));
@@ -61,8 +60,31 @@ function digit(c) {
   e.append(Object.assign(document.createElement('i'), { textContent: c }));
   return e;
 }
-/** data-roll에 적힌 시각을 숫자로 채운다. */
-const fillRolls = (n) => { for (const e of [n, ...n.querySelectorAll('[data-roll]')]) if (e.dataset.roll != null) digits(e, e.dataset.roll); };
+/** 글 한 줄을 시계 숫자처럼 위로 밀어내고 다음 줄을 아래에서 올린다. 줄마다 새 요소라 옆으로 흐르던 자리가 남지 않는다. */
+export function turn(e, text) {
+  const old = e.querySelector('.turn:not(.gone)'), had = e.dataset.now;
+  if (old && had === text) return;
+  e.dataset.now = text;
+  const next = Object.assign(document.createElement('span'), { className: 'turn' });
+  next.append(Object.assign(document.createElement('span'), { textContent: text }));
+  if (still() || !old) { e.replaceChildren(next); return; }
+  e.querySelectorAll('.gone').forEach((g) => g.remove());
+  // 나가는 줄은 흐르던 자리에서 그대로 올라간다.
+  const line = old.firstChild, at = getComputedStyle(line).translate;
+  line.getAnimations().forEach((a) => a.cancel());
+  line.style.translate = at;
+  old.classList.add('gone');
+  e.append(next);
+  old.animate([{ translate: '0 0' }, { translate: '0 -100%' }], { duration: 420, easing: SPRING, fill: 'forwards' }).onfinish = () => old.remove();
+  next.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: SPRING });
+}
+/** data-roll에 적힌 시각은 숫자로, data-line에 적힌 글은 한 줄로 채운다. */
+const fillRolls = (n) => {
+  for (const e of [n, ...n.querySelectorAll('[data-roll], [data-line]')]) {
+    if (e.dataset.roll != null) digits(e, e.dataset.roll);
+    if (e.dataset.line != null) turn(e, e.dataset.line);
+  }
+};
 
 /* ---------- 바뀐 부분만 고치기 ---------- */
 const NAMES = ['act', 'set', 'view', 'pick', 'at', 'tray', 'slider', 'range', 'dev', 'id'];
@@ -82,12 +104,23 @@ function patch(old, next) {
     return;
   }
   if (next.dataset.roll != null) { digits(old, next.dataset.roll); return; }
+  if (next.dataset.line != null) {
+    // 긴 제목 표시(long)는 media.js가 재서 붙이므로 같은 글이면 남긴다.
+    const long = old.classList.contains('long') && old.dataset.line === next.dataset.line;
+    old.className = next.className;
+    old.classList.toggle('long', long);
+    old.dataset.line = next.dataset.line;
+    turn(old, next.dataset.line);
+    return;
+  }
   if (old.matches('svg:not(.ring, .spark)')) {
     if (old.outerHTML !== next.outerHTML) { old.replaceWith(next); pop(next); }
     return;
   }
   if (old.tagName === 'IMG' && old.getAttribute('src') !== next.getAttribute('src')) pop(old);
-  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name);
+  // 유리 조각에 적어 둔 커서의 빛 자리는 다시 그려도 남긴다.
+  const lit = old.matches('.pane, .pill, .card');
+  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && !(lit && name === 'style')) old.removeAttribute(name);
   for (const { name, value } of next.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
   if (old.tagName === 'INPUT') { if (old !== document.activeElement && next.hasAttribute('value')) old.value = next.value; return; }
   merge(old, next);

@@ -32,7 +32,7 @@ export function pill() {
   const lines = hooks.option('lyrics') === 'all' && timed(), missing = lacking();
   const words = ahead.shown ? `다음 트랙: ${ahead.title}` : lines ? media.playing && lines[song.line]?.text : missing && song.tell && missing;
   // 가사나 안내로 바뀔 때 알약 너비가 달라지면 옆 위젯이 흔들리므로, 가사를 찾는 곡은 처음부터 너비를 고정한다. 긴 제목은 안에서 오간다(sweep).
-  return [`${cover('m-thumb')}<b class="m-title${hooks.option('lyrics') === 'all' && wanted() || ahead.shown ? ' fixed' : ''}${words ? ' sung' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
+  return [`${cover('m-thumb')}<b class="m-title${hooks.option('lyrics') === 'all' && wanted() || ahead.shown ? ' fixed' : ''}${words ? ' sung' : ''}" data-line="${esc(words || media.title)}"></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
 }
 
 const card = popover(document.querySelector('#media'), draw, '.m-top, .m-seek, .m-keys, .m-queue, .m-side', () => hooks);
@@ -195,21 +195,22 @@ function mark(jump = false) {
   seen = song.line;
   box.scrollTo({ top: now ? now.offsetTop - (box.clientHeight - now.offsetHeight) / 2 : 0, behavior: jump || still() ? 'auto' : 'smooth' });
 }
+const lineOf = (box) => box?.querySelector('.turn:not(.gone) > span');
 /** 알약보다 긴 줄은 다음 줄이 나오기 전까지 옆으로 흘려 끝까지 보여 준다. */
 function slideLine() {
-  const e = document.querySelector('#w-media .m-title.sung > span'), lines = timed();
+  const box = document.querySelector('#w-media .m-title.sung'), e = lineOf(box), lines = timed();
   if (!e || !(lines || ahead.shown)) return;
   e.getAnimations().filter((a) => a.id === 'slide').forEach((a) => a.cancel());
-  const over = e.offsetWidth - e.parentElement.clientWidth, left = (ahead.shown ? media.duration : lines[song.line + 1]?.at ?? media.duration) - place(media);
+  const over = e.offsetWidth - box.clientWidth, left = (ahead.shown ? media.duration : lines[song.line + 1]?.at ?? media.duration) - place(media);
   if (over > 12 && left > 1200) play(e, [{ translate: '0px' }, { translate: `${-over}px` }], Math.min(left - 900, over * 40), 'linear', { delay: 500, fill: 'both', id: 'slide' });
 }
 /** 알약보다 긴 제목은 너비를 늘리지 않고, 양 끝에서 잠깐씩 쉬며 안에서 오가게 한다. */
 let swept = { text: '', by: 0 };
 function sweep() {
-  const box = document.querySelector('#w-media .m-title'), e = box?.firstElementChild;
+  const box = document.querySelector('#w-media .m-title'), e = lineOf(box);
   if (!e) return;
   const old = e.getAnimations().find((a) => a.id === 'sweep'), rest = box.classList.contains('sung') || still();
-  const text = rest ? '' : e.textContent, over = rest ? 0 : e.offsetWidth - box.clientWidth, by = over > 1 ? over + 6 : 0;
+  const text = rest ? '' : e.textContent, over = rest ? 0 : e.offsetWidth - (box.classList.contains('long') ? 6 : 0) - box.clientWidth, by = over > 1 ? over + 14 : 0;
   box.classList.toggle('long', by > 0);
   if (swept.e === e && swept.text === text && swept.by === by && !!old === by > 0) return;
   swept = { e, text, by };
