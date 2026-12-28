@@ -3,9 +3,10 @@ html, body { pointer-events: none; }
 .pill, .card, #island:is([data-view=search], [data-view=buds]) { backdrop-filter: blur(20px) saturate(1.2); }
 #panel:not(.open) { backdrop-filter: none; }
 #cursor { position: fixed; left: 0; top: 0; z-index: 9; width: 26px; height: 26px; filter: drop-shadow(0 2px 4px rgb(0 0 0 / .4)); }
-#cursor svg { width: 26px; height: 26px; transform-origin: 4px 3px; transition: scale .1s; }
-#cursor.down svg { scale: .82; }
+#cursor svg { width: 26px; height: 26px; }
 .caps { position: fixed; inset: 0; mask: linear-gradient(#000 calc(100% - 110px), transparent); }
+/* 판이 기울 때 바탕의 알약이 판 끝에서 칼로 자른 듯 보이지 않게 한다. */
+.fly .caps { mask: linear-gradient(#000 calc(100% - 110px), transparent), linear-gradient(90deg, transparent, #000 140px calc(100% - 140px), transparent); mask-composite: intersect; }
 .caps i { position: absolute; border-radius: 999px; rotate: -32deg; }
 .caps .cobalt { width: 1240px; height: 390px; right: -130px; bottom: -40px; background: linear-gradient(90deg, #1550cf, #5a97ff); }
 .caps .lemon { width: 560px; height: 170px; right: 40px; bottom: 60px; background: linear-gradient(90deg, #ffc61a, #ffe27a); }
@@ -14,6 +15,8 @@ html, body { pointer-events: none; }
 /* 소개 글을 가리지 않도록 시작 화면을 낮춘다. */
 #start { height: 460px; }
 #sky { max-height: 460px; }
+/* 높이를 줄여 스크롤하는 동안 유리 테두리가 내용과 함께 밀려 올라와 보이지 않게 한다. */
+#sky::before { display: none; }
 /* 창이 하나인 앱에서 여럿인 앱으로 옮길 때, 폭이 늘어나는 동안 카드가 두 줄로 접히지 않게 한다. */
 #preview { flex-wrap: nowrap; }
 .peek { flex: none; }

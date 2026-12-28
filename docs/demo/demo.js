@@ -36,7 +36,12 @@ const answers = {
   app_windows: ({ id }) => wins.flatMap((w, i) => (w[0] === id ? [win(i)] : [])), window_shot: ({ hwnd }) => shot(hwnd - 1),
   window_action: ({ hwnd, action }) => { if (action !== 'close') activate(hwnd); },
   open_windows: () => [], find_files: () => [], start_pins: () => settings.start_pins,
-  timer_action: ({ action, ms }) => { timer = action === 'start' ? { end: Date.now() + ms, total: ms, paused: null, ringing: false } : null; emit('timer', timer); },
+  timer_action: ({ action, ms }) => {
+    const mine = timer = action === 'start' ? { end: Date.now() + ms, total: ms, paused: null, ringing: false } : null;
+    emit('timer', timer);
+    if (mine) setTimeout(() => { if (timer === mine) { mine.ringing = true; emit('timer', { ...mine }); } }, ms);
+  },
+  track_queue: () => songs.filter((s) => s.title !== media.title).map(({ title, artist }) => ({ title, artist })),
   app_menu: () => structuredClone(menu),
   app_menu_act: ({ action, key }) => {
     const [pinned, recent] = menu.groups, i = recent.items.findIndex((it) => it.key === key);
@@ -45,17 +50,28 @@ const answers = {
   call_details: () => ({ channel: '작업실', server: '치코 스튜디오', connected: true, people: ['치코', '뿡댕이', '피엔나', '아르냥'], inputs: ['헤드셋 마이크'], outputs: ['헤드셋'], volume: 80, voice: 'd' }),
 };
 window.__TAURI__ = { core: { invoke: async (name, args) => answers[name]?.(args) ?? null }, event: { listen: async (name, f) => { (on[name] ??= []).push(f); return () => {}; } } };
-// 날씨와 환율도 예시 값으로 답해 바깥에 접속하지 않는다.
-window.fetch = async (url) => ({ ok: true, json: async () => (String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
+// 날씨, 환율, 가사도 예시 값으로 답해 바깥에 접속하지 않는다.
+// 가사는 지금 재생 중인 곡의 것으로 답해 언제나 맞는 가사가 나온다.
+// 브라우저 확장 프로그램이 window.fetch를 바꿔도 영향이 없게, build.ps1이 앱의 fetch를 이 함수로 바꿔 묶는다.
+window.demoFetch = async (url) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => (String(url).includes('lrclib') ? lyric(media.title, media.artist, media.duration / 1000) : String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
 // 보고 있던 페이지의 초점과 스크롤을 빼앗지 않는다. 가짜 커서에는 실제 포인터가 없다.
+// 앱이 곡이 바뀐 뒤 가사(1.5초)와 다음 트랙(0.7초)을 찾기 전에 기다리는 시간을 줄인다.
+const later = window.setTimeout;
+window.setTimeout = (f, ms, ...a) => later(f, ms === 1500 || ms === 700 ? 60 : ms, ...a);
 HTMLElement.prototype.focus = () => {};
 Element.prototype.setPointerCapture = () => {};
 
 /* ---------- 멈추기 ---------- 바깥 페이지가 화면 밖이거나 멈춤 단추를 누르면 알려 준다. */
 /** 데모 빠르기. 키우면 기다리는 시간과 커서 이동이 함께 짧아진다. */
-const SPEED = 1.75;
+const SPEED = 2.6;
 let running = true;
-addEventListener('message', (e) => { if (e.source === parent) running = e.data !== 'pause'; });
+const far = $('.caps').style;
+addEventListener('message', ({ source, data }) => {
+  if (source !== parent) return;
+  // 바탕의 알약은 멀리 있는 것처럼 카메라가 다가가도 커지지 않는다.
+  if (data.zoom) { far.transformOrigin = `${data.x}px 100%`; far.scale = 1 / Math.max(1, data.zoom); }
+  else running = data !== 'pause';
+});
 const frame = () => new Promise(requestAnimationFrame);
 async function wait(ms) {
   ms /= SPEED;
@@ -97,9 +113,7 @@ async function press(name, target, ...p) {
   const e = typeof target === 'string' ? $(target) : target;
   if (!seen(e)) return false;
   await go(e, ...p);
-  cursor.classList.add('down');
   await wait(110);
-  cursor.classList.remove('down');
   if (e.isConnected) fire(e, MouseEvent, name);
   return true;
 }
@@ -108,21 +122,22 @@ async function type(input, text) {
   for (const c of text) { input.value += c; input.dispatchEvent(new Event('input', { bubbles: true })); await wait(110); }
 }
 
+/* ---------- 카메라가 볼 자리 ---------- 열린 카드가 있으면 그 카드에서 쓰는 자리를, 없으면 커서 둘레를 본다. 움직임은 바깥의 site.js가 맡는다. */
+const look = { key: '', x: 0, y: 0, moved: true };
+function watch() {
+  const cards = [...document.querySelectorAll('.card, .toast, #island:is([data-view=search], [data-view=buds], .ringing)')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.id !== 'panel' || e.classList.contains('open')));
+  const boxes = cards.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 20);
+  const key = cards.map((e) => e.id || 'toast').join();
+  // 막 열린 카드는 위쪽부터 보여 주고, 커서가 움직이면 커서를 따라간다.
+  if (key !== look.key) Object.assign(look, { key, x, y, moved: false });
+  if (Math.hypot(x - look.x, y - look.y) > 40) look.moved = true;
+  const box = boxes.length ? [Math.min(...boxes.map((r) => r.left)), innerHeight - Math.min(...boxes.map((r) => r.top)), Math.max(...boxes.map((r) => r.right))] : [x - 330, 200, x + 330];
+  parent.postMessage({ box, focus: look.moved || !boxes.length ? innerHeight - y : box[1] }, '*');
+}
+
 /* ---------- 써 보이기 ---------- */
+
 const scenes = {
-  async media() {
-    if (!await click('#w-media .m-title')) return;
-    await wait(1300);
-    const bar = $('#media input');
-    const from = bar.value / bar.max;
-    await go(bar, from);
-    const r = bar.getBoundingClientRect();
-    await glide(at(bar, .72), () => { bar.value = (x - r.x) / r.width * bar.max; bar.dispatchEvent(new Event('input', { bubbles: true })); });
-    bar.dispatchEvent(new Event('change', { bubbles: true }));
-    await wait(600);
-    await click('#media .m-next'); await wait(2000);
-    await click('#w-media .m-title');
-  },
   async call() {
     if (innerWidth < 1851) return;
     setCall({ app: 'Discord', icon: I('discord'), since: Date.now() - 754000, muted: false, deaf: false, leave: true }); await wait(800);
@@ -134,9 +149,9 @@ const scenes = {
   async search() {
     await click('#clock');
     await wait(600);
-    await type($('#query'), '100달러'); await wait(1500);
+    await type($('#query'), '100달러'); await wait(4200);
     $('#query').value = '';
-    await type($('#query'), '타이머 10분'); await wait(500);
+    await type($('#query'), '타이머 5초'); await wait(500);
     await click('#results [data-result]', .3); await wait(1000);
   },
   async preview() {
@@ -150,6 +165,22 @@ const scenes = {
     if (!card) return;
     fire($('#preview'), PointerEvent, 'pointerenter');
     await click(card); await wait(500);
+  },
+  /* 창 미리보기를 보는 사이 5초가 지나 타이머가 울리면 눌러서 끈다. */
+  async timer() {
+    while (timer && !timer.ringing) await wait(50);
+    if (!timer) return;
+    await wait(2600);
+    await click('#timer'); await wait(700);
+  },
+  async media() {
+    if (!await click('#w-media .m-title')) return;
+    await wait(3600);
+    // 두 줄 앞의 가사를 눌러 그 부분으로 옮긴다.
+    const line = $('#media .m-line.now');
+    await click(line?.previousElementSibling?.previousElementSibling, .3); await wait(3000);
+    await click('#media .m-next'); await wait(5000);
+    await click('#w-media .m-title');
   },
   async weather() {
     if (!await click('#weather')) return;
@@ -166,9 +197,9 @@ const scenes = {
     await click('#status'); await wait(1100);
     for (const [id, to] of [['brightness', .92], ['volume', .68]]) {
       const track = $(`[data-slider=${id}]`), fill = track.firstElementChild;
-      await go(track, parseFloat(fill.style.width) / 100);
+      await go(track, .5, 1 - parseFloat(fill.style.height) / 100);
       fire(track, PointerEvent, 'pointerdown');
-      await glide(at(track, to), () => fire(track, PointerEvent, 'pointermove'));
+      await glide(at(track, .5, 1 - to), () => fire(track, PointerEvent, 'pointermove'));
       fire(track, PointerEvent, 'pointerup');
       await wait(450);
     }
@@ -224,7 +255,9 @@ const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2
   if (still) { cursor.hidden = true; emit('start'); return; }
   let t = 24;
   setInterval(() => { if (running) usage(t++); }, 1200);
+  document.body.classList.add('fly');
   parent.postMessage('demo-ready', '*');
+  setInterval(() => { if (running) watch(); }, 60);
   await wait(900);
   for (;;) {
     for (const [name, scene] of Object.entries(scenes)) {
