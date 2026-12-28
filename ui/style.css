@@ -922,7 +922,8 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 /* ---------- 리퀴드 글라스 ----------
    뒤 화면을 비추고 색을 살리는 일은 glass.rs가 한다. 여기서는 그 위에 색, 테두리의 반짝임, 두께, 커서를 따르는 빛을 얹는다.
    유리 위에는 유리를 다시 얹지 않고(안쪽 칸은 옅은 색만), 큰 카드일수록 두껍고 진하게, 모서리는 안팎이 같은 중심을 갖게 한다. */
-@property --glow { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* 물려주면 커서가 떠난 조각까지 함께 빛나므로 각자만 갖는다. */
+@property --glow { syntax: "<number>"; inherits: false; initial-value: 0; }
 .liquid {
   --shine: 255 255 255; --rim: .62; --rim-low: .1; --inner: .16; --edge: 0 0 0 / .22;
   /* 글자가 읽히는 만큼만 덮는다. 설정의 "배경 진하기"를 따르고, 밝은 배경화면에서는 조금 더 덮는다. */
@@ -939,9 +940,6 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 }
 .liquid button.pill:hover { background: var(--lamp), color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) calc(34% * var(--wash)), var(--pill-hi)) min(var(--veil) + 5%, 97%), transparent); }
 .liquid .pill:hover { --glow: 1; }
-.liquid .pill:active { --glow: 1.9; }
-/* 누르면 젤리처럼 옆으로 퍼진다. */
-.liquid button.pill:active { scale: 1.035 .93; }
 .liquid .card, .liquid #island:is([data-view=search], [data-view=buds]) {
   background: var(--lamp), color-mix(in srgb, var(--glass-tint) min(var(--veil) + 16%, 97%), transparent);
   box-shadow: inset 0 0 16px rgb(var(--shine) / calc(var(--inner) * .6)), inset 0 -12px 18px -15px rgb(var(--shine) / var(--inner)), 0 0 0 .5px rgb(var(--edge)), 0 16px 46px rgb(0 0 0 / .38);
@@ -976,16 +974,10 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
   .liquid :is(.pill, .card)::before { background: var(--ink); }
 }
 
-/* 굴절(lens.rs)이 켜지면 색과 테두리까지 셰이더가 그리므로 웹 화면은 커서의 빛과 그림자만 얹는다. */
-.lens.liquid :is(.pill, .card:not(#panel:not(.open)), #island:is([data-view=search], [data-view=buds])), .lens.liquid #panel.apart .pane { background: var(--lamp); box-shadow: 0 3px 14px rgb(0 0 0 / .2); }
-.lens.liquid :is(.card, #island:is([data-view=search], [data-view=buds])):not(.apart, #panel:not(.open)) { box-shadow: 0 14px 40px rgb(0 0 0 / .3); }
-.lens.liquid button.pill:hover { background: var(--lamp), rgb(var(--shine) / .07); }
-.lens.liquid :is(.pill, .card, .pane)::before { display: none; }
-
 /* 퀵패널의 첫 화면: 카드 없이 유리 조각들이 떠 있다. 배치와 크기는 Flipside(MIT)의 제어 센터를 따랐다. */
-.liquid #panel.apart, .lens.liquid #panel.apart { background: none !important; box-shadow: none !important; border-radius: 0; overflow: visible; transition: none; }
+.liquid #panel.apart { background: none !important; box-shadow: none !important; border-radius: 0; overflow: visible; transition: none; }
 .liquid #panel.apart::before { display: none; }
-.liquid #panel.apart #panel-body { filter: none; transition: opacity .13s; }
+.liquid #panel.apart #panel-body { filter: none; transition: opacity .26s; }
 #panel.apart .pane {
   --lamp: radial-gradient(circle 90px at var(--gx, 50%) var(--gy, 0), rgb(var(--shine) / calc(.2 * var(--glow))), transparent);
   position: relative; margin: 0 0 10px; transition: background .2s, scale .25s var(--spring), --glow .35s;
@@ -999,7 +991,6 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 }
 #panel.apart .pane:hover { --glow: .8; }
 #panel.apart .head.pane { height: 52px; padding: 0 11px; gap: 11px; border-radius: 26px; }
-#panel.apart .tiles { gap: 10px; }
 .liquid #panel.apart .tile.pane { height: 64px; border-radius: 32px; color: inherit; }
 #panel.apart .tile .main { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 17px 0 10px; }
 #panel.apart .tile .main > i { width: 38px; height: 38px; flex: none; background: rgb(var(--tone) / .18); color: var(--ink); }
@@ -1007,19 +998,9 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 #panel.apart .tile.on .sub { color: var(--dim); opacity: 1; }
 #panel.apart .tile .main > span { flex: 1; }
 #panel.apart .tile .go { right: 0; top: 0; bottom: 0; height: auto; width: 20px; display: grid; place-items: center; padding: 0 5px 0 0; background: none; }
-/* 막대는 가늘게, 커서를 올리면 손잡이가 나온다. */
-#panel.apart .slider.pane { height: 48px; padding: 0 16px 0 46px; gap: 6px; border-radius: 24px; }
-#panel.apart .track { height: 5px; border-radius: 3px; overflow: visible; background: rgb(var(--tone) / .24); }
-#panel.apart .track::before { content: ""; position: absolute; inset: -18px -8px; }
-#panel.apart .track i { border-radius: 3px; }
-#panel.apart .track i::after { content: ""; position: absolute; right: -11px; top: 50%; width: 23px; height: 16px; border-radius: 8px; translate: 0 -50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .35); scale: 0; transition: scale .25s var(--spring); }
-#panel.apart .slider:hover .track i::after, #panel.apart .track.grab i::after { scale: 1; }
-#panel.apart .track button, #panel.apart .track.low button { left: -31px; top: -7px; color: var(--ink); }
-#panel.apart .quick { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 10px; }
-#panel.apart .quick button { height: 44px; margin: 0; flex-direction: row; gap: 7px; border-radius: 22px; font-size: 12px; }
-#panel.apart .quick span { color: inherit; }
-#panel.apart .quick button svg { width: 16px; height: 16px; }
-.liquid #panel.apart .quick button.on { background: rgb(255 255 255 / .95); color: #1b1b1a; }
+#panel.apart .quick { margin: 0 0 10px; }
+#panel.apart .quick button { margin: 0; }
+#panel.apart .quick button.on { background: var(--lamp), var(--accent); }
 #panel.apart .tray.pane { padding: 10px 14px 11px; border-radius: 24px; }
 #panel.apart .power.pane { border-radius: 27px; }
 #panel.apart .native.pane { height: 42px; margin: 0; padding: 0 16px; border-radius: 21px; }
@@ -1028,3 +1009,26 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .liquid .app:hover > :is(img, svg) { scale: 1.24; }
 .liquid .app:hover + .app > :is(img, svg), .liquid .app:has(+ .app:hover) > :is(img, svg) { scale: 1.1; }
 .calm .app > :is(img, svg) { scale: none !important; }
+
+/* 퀵패널 첫 화면: 왼쪽에 네트워크·블루투스를 쌓고, 오른쪽에 밝기·소리를 세로 막대로 둔다. */
+.controls { display: flex; gap: 8px; }
+.controls .tiles { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.controls .tall { width: 66px; margin: 0; flex-direction: column-reverse; justify-content: space-between; padding: 10px 0 38px; border-radius: 24px; background: var(--tile); }
+.controls .tall .num { width: auto; font-size: 12px; text-align: center; }
+.controls .tall .track { width: 6px; flex: 1; margin-top: 8px; border-radius: 3px; overflow: visible; background: rgb(var(--tone) / .22); }
+.tall .track::before { content: ""; position: absolute; inset: -30px -30px -8px; }
+.tall .track i { inset: auto 0 0; border-radius: 3px; transition: height .5s var(--spring); }
+.tall .track.live i { transition: none; }
+/* 커서를 올리면 손잡이가 나온다. */
+.tall .track i::after { content: ""; position: absolute; left: 50%; top: -8px; width: 23px; height: 16px; border-radius: 8px; translate: -50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .35); scale: 0; transition: scale .25s var(--spring); }
+.tall:hover .track i::after, .tall .track.grab i::after { scale: 1; }
+.tall .track button { left: 50%; top: calc(100% + 10px); translate: -50%; color: var(--ink); }
+#panel.apart .controls { gap: 10px; margin-bottom: 10px; }
+#panel.apart .controls .tiles { gap: 10px; }
+#panel.apart .controls .pane { margin: 0; }
+
+/* 글자와 앱 아이콘이 배경에서 살짝 떠 보이게 한다. */
+.pill, .card { text-shadow: 0 1px 2.5px rgb(0 0 0 / .32); }
+.light :is(.pill, .card) { text-shadow: 0 1px 2px rgb(0 0 0 / .14); }
+.app > :is(img, svg) { filter: drop-shadow(0 1.5px 2.5px rgb(0 0 0 / .34)); }
+.light .app > :is(img, svg) { filter: drop-shadow(0 1.5px 2px rgb(0 0 0 / .22)); }
