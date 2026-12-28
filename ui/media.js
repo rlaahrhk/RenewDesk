@@ -31,8 +31,8 @@ export function pill() {
   if (!media) return null;
   const lines = hooks.option('lyrics') === 'all' && timed(), missing = lacking();
   const words = ahead.shown ? `다음 트랙: ${ahead.title}` : lines ? media.playing && lines[song.line]?.text : missing && song.tell && missing;
-  // 줄마다 알약 너비가 바뀌면 옆 위젯이 흔들려, 가사가 나오는 곡은 너비를 고정한다. 가사가 없다고 알리는 곡도 같다.
-  return [`${cover('m-thumb')}<b class="m-title${lines || ahead.shown ? ' sung' : missing ? ' missing' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
+  // 가사나 안내로 바뀔 때 알약 너비가 달라지면 옆 위젯이 흔들리므로, 가사를 찾는 곡은 처음부터 너비를 고정한다. 긴 제목은 안에서 오간다(sweep).
+  return [`${cover('m-thumb')}<b class="m-title${hooks.option('lyrics') === 'all' && wanted() || ahead.shown ? ' fixed' : ''}${words ? ' sung' : ''}"><span>${esc(words || media.title)}</span></b><span class="wave" aria-hidden="true">${'<i></i>'.repeat(BARS)}</span>${toggle()}`, [media.title, media.artist].filter(Boolean).join(' - ')];
 }
 
 const card = popover(document.querySelector('#media'), draw, '.m-top, .m-seek, .m-keys, .m-queue, .m-side', () => hooks);
@@ -76,9 +76,15 @@ async function jumpTo(to) {
 const LEAD = 200; // 글자가 바뀌는 데 걸리는 시간만큼 미리 넘긴다(ms).
 const NOTE = { wait: '가사를 찾는 중…', none: '가사를 찾을 수 없습니다.', fail: '가사를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' };
 const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
-/** Spotify에서 듣는 곡만 찾는다. 광고처럼 가수나 길이가 없으면 묻지 않는다. */
+/** 광고처럼 가수나 길이가 없으면 묻지 않는다. */
 const spotify = () => !!media && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
-const wanted = () => spotify() && (hooks.option('lyrics') ?? 'off') !== 'off';
+const BROWSER = /edge|chrome|chromium|firefox|whale|brave|opera|vivaldi|arc|웨일|크롬/i;
+/** 브라우저에서는 노래로 보이는 영상만 찾는다. 다른 영상의 제목을 가사 서버에 보내지 않기 위해서다. */
+const video = (m) => m.duration >= 60000 && m.duration <= 720000 && (/ - topic$|vevo$/i.test(m.artist) || lyrics.isSong(m.title));
+const songLike = () => spotify() || (hooks.option('lyrics_from') === 'all' && !!media?.artist && media.duration > 0 && (!BROWSER.test(media.app) || video(media)));
+/** 켜 둔 가사 소스를 정한 차례로. */
+const sources = () => lyrics.order(hooks.option('lyrics_order')).filter((id) => !(hooks.option('lyrics_off') ?? []).includes(id));
+const wanted = () => songLike() && (hooks.option('lyrics') ?? 'off') !== 'off';
 const timed = () => (wanted() && song.key === keyOf(media) && song.data?.lines.length ? song.data.lines : null);
 
 /** 바에 가사를 보이는데 곡에 가사가 없으면 알릴 말. 움직임을 줄였거나 멈춰 있으면 알리지 않는다. */
@@ -90,12 +96,13 @@ function lacking() {
 
 function follow() {
   announce();
+  sweep();
   if (!wanted()) {
     if (song.key) { song = { key: '', state: 'none', line: -1 }; changed(); }
     return;
   }
   const key = keyOf(media);
-  if (song.key !== key || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
+  if (song.key !== key || song.from !== sources().join() || (song.state === 'fail' && Date.now() - song.at > 60000)) look(key);
   // 곡 이름을 3초 보인 뒤 한 번만 알린다.
   if (lacking()) song.lack ??= Date.now();
   const passed = Date.now() - song.lack, tell = !!lacking() && passed >= 3000 && passed < 5500;
@@ -153,12 +160,12 @@ function nextBox() {
 
 /** 곡이 바뀐 직후에는 길이가 앞 곡의 것일 수 있어 잠깐 기다렸다 찾는다. 빨리 넘긴 곡은 묻지 않는다. */
 async function look(key) {
-  const mine = song = { key, state: 'wait', line: -1 };
+  const mine = song = { key, state: 'wait', line: -1, from: sources().join() };
   changed();
   await new Promise((done) => setTimeout(done, 1500));
   if (song !== mine || !media) return;
   try {
-    mine.data = await lyrics.find(media);
+    mine.data = await lyrics.find(media, sources());
     mine.state = mine.data ? 'ok' : 'none';
   } catch { mine.state = 'fail'; }
   mine.at = Date.now();
@@ -176,7 +183,7 @@ function lyricsBox() {
   const body = data.lines.length
     ? data.lines.map((l, i) => `<button class="m-line" data-at="${i}" ${media.seek ? '' : 'disabled'}>${esc(l.text) || '♪'}</button>`).join('')
     : `<p class="m-plain">${esc(data.plain)}</p>`;
-  return `<div class="m-lyrics" data-id="${esc(song.key)}"><div>${body}</div></div>`;
+  return `<div class="m-lyrics" data-id="${esc(song.key)}"><div>${body}</div></div><p class="m-from sub">${lyrics.credit(data.from)}</p>`;
 }
 /** 지금 줄을 밝히고 가운데로 데려온다. 직접 넘겨 보는 동안에는 따라가지 않는다. */
 function mark(jump = false) {
@@ -195,6 +202,21 @@ function slideLine() {
   e.getAnimations().filter((a) => a.id === 'slide').forEach((a) => a.cancel());
   const over = e.offsetWidth - e.parentElement.clientWidth, left = (ahead.shown ? media.duration : lines[song.line + 1]?.at ?? media.duration) - place(media);
   if (over > 12 && left > 1200) play(e, [{ translate: '0px' }, { translate: `${-over}px` }], Math.min(left - 900, over * 40), 'linear', { delay: 500, fill: 'both', id: 'slide' });
+}
+/** 알약보다 긴 제목은 너비를 늘리지 않고, 양 끝에서 잠깐씩 쉬며 안에서 오가게 한다. */
+let swept = { text: '', by: 0 };
+function sweep() {
+  const box = document.querySelector('#w-media .m-title'), e = box?.firstElementChild;
+  if (!e) return;
+  const old = e.getAnimations().find((a) => a.id === 'sweep'), rest = box.classList.contains('sung') || still();
+  const text = rest ? '' : e.textContent, over = rest ? 0 : e.offsetWidth - box.clientWidth, by = over > 1 ? over + 6 : 0;
+  box.classList.toggle('long', by > 0);
+  if (swept.e === e && swept.text === text && swept.by === by && !!old === by > 0) return;
+  swept = { e, text, by };
+  old?.cancel();
+  if (!by) return;
+  const run = by * 32, wait = 1600, all = run + wait * 2;
+  play(e, [{ translate: '0px' }, { translate: '0px', offset: wait / all, easing: 'ease-in-out' }, { translate: `${-by}px`, offset: 1 - wait / all }, { translate: `${-by}px` }], all, 'linear', { iterations: Infinity, direction: 'alternate', id: 'sweep' });
 }
 card.root.addEventListener('wheel', (e) => { if (e.target.closest('.m-lyrics')) held = Date.now(); }, { passive: true });
 card.root.addEventListener('click', (e) => {

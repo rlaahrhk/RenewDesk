@@ -335,7 +335,7 @@ function redraw(body) {
   motion.morph(body, setView());
   for (const [key, b] of picked()) motion.slide(old.get(key), b);
 }
-const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || v === 'alerts' || devices.has(v) ? 1 : v.includes('/') ? 3 : 2);
+const depth = (v) => (!v || v === 'main' ? 0 : v === 'settings' || v === 'alerts' || devices.has(v) ? 1 : v.includes('/') || v === 'lyrics_src' ? 3 : 2);
 
 async function openPanel(next = 'main') {
   preview.close();
@@ -699,6 +699,7 @@ $('#city .start-find i').innerHTML = icons.search;
 const heard = new Set();
 // target이 없으면 다른 바에만 보낸 소식까지 듣는다.
 const on = (name, run) => listen(name, (e) => { heard.add(name); run(e); }, { target: LABEL });
+config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 await Promise.all([
   on('apps', (e) => { apps = e.payload; preview.remember(apps); drawApps(); }),
   on('tint', (e) => { tint = e.payload; paintTint(); }),

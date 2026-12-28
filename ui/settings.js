@@ -1,6 +1,7 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
 import { ACCENTS, DEFAULTS } from './defaults.js';
+import { SOURCES, order } from './lyrics.js';
 import { chosen } from './places.js';
 
 export { DEFAULTS };
@@ -52,9 +53,12 @@ export const PAGES = {
   ] },
   widgets: { icon: 'grid', title: '위젯', sub: '바 양쪽에 보일 정보', groups: [
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
-    ['음악', [seg('lyrics', 'Spotify 가사', [['off', '끄기'], ['card', '카드에만'], ['all', '바와 카드']], '곡 이름, 가수, 길이를 LRCLIB에 보내 가사를 찾습니다.'), sw('next_track', '다음 트랙 미리 알림', 'Spotify 곡이 끝나기 10초 전부터 바에 다음 곡 제목을 보입니다.')]],
+    ['음악', [seg('lyrics', '가사', [['off', '끄기'], ['card', '카드에만'], ['all', '바와 카드']], '곡 이름, 가수, 앨범, 길이를 켜 둔 가사 소스에 보내 찾습니다.'), seg('lyrics_from', '가사를 찾을 앱', [['spotify', 'Spotify만'], ['all', '모든 앱']], '모든 앱을 고르면 YouTube 커버곡도 찾습니다. 브라우저에서는 노래로 보이는 영상만 묻습니다.'), { type: 'link', view: 'lyrics_src', title: '가사 소스', sub: '찾을 곳과 순서를 고릅니다.' }, sw('next_track', '다음 트랙 미리 알림', 'Spotify 곡이 끝나기 10초 전부터 바에 다음 곡 제목을 보입니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
     ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
+  ] },
+  lyrics_src: { icon: 'music', title: '가사 소스', sub: '찾을 곳과 순서', back: 'widgets', groups: [
+    ['위에서부터 차례로 찾습니다', [{ type: 'sources' }]],
   ] },
   panel: { icon: 'sliders', title: '퀵패널', sub: '보일 항목, 막대 색', groups: [
     ['항목', [['brightness', '밝기'], ['volume', '소리'], ['battery', '배터리'], ['tray', '트레이'], ['windows', 'Windows 퀵패널 열기']].map(([id, name]) => sw(`panel_hidden:${id}`, name))],
@@ -139,6 +143,8 @@ function row(r, c, page) {
     case 'city': return `<button class="row" data-city="${r.kind}">${label(r.title)}<span class="value">${esc(chosen(r.kind, c.settings).name)}${icons.chevron}</span></button>`;
     case 'colors': return `<div class="row">${label(r.title)}<span class="swatches">${r.options.map(([v, n], i) => `<button data-pick="${r.key}" data-at="${i}" title="${n}" aria-pressed="${v === now}" style="background:rgb(${c.rgb(v)})"></button>`).join('')}</span></div>`;
     case 'range': return `<label class="row stack"><span class="line">${r.title}<b class="num">${now}${r.unit}</b></span><input type="range" data-range="${r.key}" data-unit="${r.unit}" min="${r.min}" max="${r.max}" step="${r.step}" value="${now}"></label>`;
+    case 'link': return `<button class="row" data-view="${r.view}">${label(r.title, r.sub)}${icons.chevron}</button>`;
+    case 'sources': return order(c.settings.lyrics_order).map((id) => { const [, name, sub] = SOURCES.find(([s]) => s === id); return `<div class="row source" data-source="${id}">${toggleRow(`data-set="lyrics_off:${id}"`, name, sub, !c.settings.lyrics_off.includes(id))}<span class="grip" title="끌어서 순서 바꾸기"><i></i></span></div>`; }).join('');
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;
     case 'buds': return `<div class="row">${c.buds ? label(esc(c.buds.name), c.levels || '연결됨') : label('연결된 이어버드가 없습니다.')}</div>`;
     case 'reset': return `<button class="row" data-reset>${c.resetting ? label('한 번 더 누르면 초기화합니다.', '자동 실행과 프로필 사진은 그대로 둡니다.') : label('설정 초기화')}</button>`;
@@ -166,5 +172,39 @@ export function render(view, c) {
     const r = byKey.get(key), now = c.settings[key];
     return `${head(id, r.title)}${note}<div class="scroll" role="radiogroup" aria-label="${r.title}">${group('', r.options.map(([v, n], i) => `<button class="row" role="radio" aria-checked="${v === now}" data-pick="${key}" data-at="${i}">${label(n)}${v === now ? icons.check : ''}</button>`))}</div>`;
   }
-  return `${head('settings', page.title)}${note}<div class="scroll">${page.groups.map(([title, rows]) => group(title, rows.map((r) => row(r, c, id)))).join('')}</div>`;
+  return `${head(page.back ?? 'settings', page.title)}${note}<div class="scroll">${page.groups.map(([title, rows]) => group(title, rows.map((r) => row(r, c, id)))).join('')}</div>`;
+}
+
+/* ---------- 가사 소스 순서 끌기 ---------- */
+let drag = null;
+/** 끄는 동안에는 화면을 다시 그리지 않아야 손을 놓치지 않는다. */
+export const dragging = () => !!drag;
+export function sortable(root, done) {
+  root.addEventListener('pointerdown', (e) => {
+    const item = e.target.closest('.grip')?.parentElement;
+    if (!item || e.button) return;
+    const all = [...item.parentElement.children];
+    root.setPointerCapture(e.pointerId);
+    drag = { item, all, from: all.indexOf(item), to: all.indexOf(item), y: e.clientY, h: item.offsetHeight };
+    item.classList.add('held');
+  });
+  root.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const { item, all, from, h } = drag, by = Math.max(-from * h, Math.min((all.length - 1 - from) * h, e.clientY - drag.y));
+    drag.to = from + Math.round(by / h);
+    all.forEach((r, i) => { r.style.translate = r === item ? `0 ${by}px` : `0 ${i > from && i <= drag.to ? -h : i < from && i >= drag.to ? h : 0}px`; });
+  });
+  const drop = (e) => {
+    if (!drag) return;
+    const { item, all, from, to } = drag, ids = all.map((r) => r.dataset.source);
+    drag = null;
+    item.classList.remove('held');
+    // 옮긴 차례로 다시 그리는 순간에는 미끄러지지 않게 한다.
+    all.forEach((r) => { r.style.transition = 'none'; r.style.translate = ''; });
+    requestAnimationFrame(() => requestAnimationFrame(() => all.forEach((r) => { r.style.transition = ''; })));
+    if (e.type !== 'pointerup' || from === to) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    done(ids);
+  };
+  for (const type of ['pointerup', 'pointercancel']) root.addEventListener(type, drop);
 }
