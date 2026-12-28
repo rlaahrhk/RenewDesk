@@ -84,6 +84,13 @@ kbd { padding: 2px 8px; border-radius: 6px; background: rgb(255 255 255 / .75); 
 .switch .cobalt { --l: 900px; --t: 270px; --x: -4%; --y: 18%; }
 .switch .coral { --l: 700px; --t: 220px; --x: 46%; --y: 8%; }
 .switch .lemon { --l: 420px; --t: 130px; --x: 60%; --y: 74%; }
+.feature.switch.music .ui { max-width: 860px; }
+.music .azure { --l: 700px; --t: 230px; --x: 48%; --y: 6%; }
+.pills { display: flex; justify-content: center; gap: 8px; }
+.pills .ui { flex: 0 1 calc(var(--w) * 1.25px); max-width: none; }
+.feature.sub .azure { --l: 760px; --t: 240px; --x: -8%; --y: 22%; }
+.search.light .coral { --l: 760px; --t: 250px; --x: 38%; --y: 30%; }
+.feature.sub .lemon { --l: 380px; --t: 120px; --x: 30%; --y: 60%; }
 
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(20px, 2.6vw, 36px); margin-top: clamp(44px, 5vw, 72px); }
 .cards > div { display: grid; align-content: start; gap: 48px; }

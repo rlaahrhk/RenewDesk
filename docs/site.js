@@ -3,9 +3,9 @@ const hero = document.querySelector('.hero'), stage = document.querySelector('.s
 let paused = false, visible = true;
 const tell = () => demo.contentWindow.postMessage(paused || !visible ? 'pause' : 'play', '*');
 new ResizeObserver(() => {
-  // 앱 화면은 카드가 다 들어가도록 높이 520px이 필요하다. 넓은 창에서는 바가 첫 화면에 들어오게 창 높이에도 맞춘다.
+  // 앱 화면은 카드가 다 들어가도록 높이 568px이 필요하다. 넓은 창에서는 바가 첫 화면에 들어오게 창 높이에도 맞춘다.
   const w = stage.clientWidth, room = parseFloat(getComputedStyle(hero).paddingBottom);
-  const scale = Math.min(1.2, w / (w >= 1000 ? 1920 : 780), room / 520);
+  const scale = Math.min(1.2, w / (w >= 1000 ? 1920 : 780), room / 568);
   demo.style.cssText = `width:${w / scale}px;height:${stage.clientHeight / scale}px;scale:${scale}`;
 }).observe(stage);
 new IntersectionObserver(([e]) => { visible = e.isIntersecting; tell(); }).observe(hero);

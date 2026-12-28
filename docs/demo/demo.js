@@ -37,6 +37,7 @@ const answers = {
   window_action: ({ hwnd, action }) => { if (action !== 'close') activate(hwnd); },
   open_windows: () => [], find_files: () => [], start_pins: () => settings.start_pins,
   timer_action: ({ action, ms }) => { timer = action === 'start' ? { end: Date.now() + ms, total: ms, paused: null, ringing: false } : null; emit('timer', timer); },
+  track_queue: () => songs.filter((s) => s.title !== media.title).map(({ title, artist }) => ({ title, artist })),
   app_menu: () => structuredClone(menu),
   app_menu_act: ({ action, key }) => {
     const [pinned, recent] = menu.groups, i = recent.items.findIndex((it) => it.key === key);
@@ -45,8 +46,9 @@ const answers = {
   call_details: () => ({ channel: '작업실', server: '치코 스튜디오', connected: true, people: ['치코', '뿡댕이', '피엔나', '아르냥'], inputs: ['헤드셋 마이크'], outputs: ['헤드셋'], volume: 80, voice: 'd' }),
 };
 window.__TAURI__ = { core: { invoke: async (name, args) => answers[name]?.(args) ?? null }, event: { listen: async (name, f) => { (on[name] ??= []).push(f); return () => {}; } } };
-// 날씨와 환율도 예시 값으로 답해 바깥에 접속하지 않는다.
-window.fetch = async (url) => ({ ok: true, json: async () => (String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
+// 날씨, 환율, 가사도 예시 값으로 답해 바깥에 접속하지 않는다.
+const lyricOf = (url) => { const q = new URL(url).searchParams; return lyric(q.get('track_name'), q.get('artist_name'), +q.get('duration')); };
+window.fetch = async (url) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => (String(url).includes('lrclib') ? lyricOf(url) : String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
 // 보고 있던 페이지의 초점과 스크롤을 빼앗지 않는다. 가짜 커서에는 실제 포인터가 없다.
 HTMLElement.prototype.focus = () => {};
 Element.prototype.setPointerCapture = () => {};
@@ -110,19 +112,6 @@ async function type(input, text) {
 
 /* ---------- 써 보이기 ---------- */
 const scenes = {
-  async media() {
-    if (!await click('#w-media .m-title')) return;
-    await wait(1300);
-    const bar = $('#media input');
-    const from = bar.value / bar.max;
-    await go(bar, from);
-    const r = bar.getBoundingClientRect();
-    await glide(at(bar, .72), () => { bar.value = (x - r.x) / r.width * bar.max; bar.dispatchEvent(new Event('input', { bubbles: true })); });
-    bar.dispatchEvent(new Event('change', { bubbles: true }));
-    await wait(600);
-    await click('#media .m-next'); await wait(2000);
-    await click('#w-media .m-title');
-  },
   async call() {
     if (innerWidth < 1851) return;
     setCall({ app: 'Discord', icon: I('discord'), since: Date.now() - 754000, muted: false, deaf: false, leave: true }); await wait(800);
@@ -138,6 +127,15 @@ const scenes = {
     $('#query').value = '';
     await type($('#query'), '타이머 10분'); await wait(500);
     await click('#results [data-result]', .3); await wait(1000);
+  },
+  async media() {
+    if (!await click('#w-media .m-title')) return;
+    await wait(3600);
+    // 두 줄 앞의 가사를 눌러 그 부분으로 옮긴다.
+    const line = $('#media .m-line.now');
+    await click(line?.previousElementSibling?.previousElementSibling, .3); await wait(3000);
+    await click('#media .m-next'); await wait(6000);
+    await click('#w-media .m-title');
   },
   async preview() {
     const icons = $('#apps'), icon = (id) => $(`#apps [data-app=${id}]`), over = async (id, ms) => { if (!seen(icon(id))) return; await go(icon(id)); fire(icon(id), PointerEvent, 'pointerover'); await wait(ms); };
@@ -166,9 +164,9 @@ const scenes = {
     await click('#status'); await wait(1100);
     for (const [id, to] of [['brightness', .92], ['volume', .68]]) {
       const track = $(`[data-slider=${id}]`), fill = track.firstElementChild;
-      await go(track, parseFloat(fill.style.width) / 100);
+      await go(track, .5, 1 - parseFloat(fill.style.height) / 100);
       fire(track, PointerEvent, 'pointerdown');
-      await glide(at(track, to), () => fire(track, PointerEvent, 'pointermove'));
+      await glide(at(track, .5, 1 - to), () => fire(track, PointerEvent, 'pointermove'));
       fire(track, PointerEvent, 'pointerup');
       await wait(450);
     }

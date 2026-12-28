@@ -41,3 +41,8 @@ const forecast={timezone:'Asia/Seoul',current:{temperature_2m:4,apparent_tempera
 // 앱 아이콘을 우클릭하면 나오는 점프 목록
 const jump=(name,ic='edge')=>({key:name,name,tip:name,icon:I(ic)});
 const jumps=()=>({groups:[{kind:'pinned',name:'고정됨',items:[jump('제주 여행 코스')]},{kind:'recent',name:'최근 항목',items:[jump('오늘의 날씨'),jump('주말 전시 안내'),jump('파스타 만드는 법')]},{kind:'tasks',name:'작업',items:[jump('새 창'),jump('새 InPrivate 창')]}],pinned:true,file:true,end:true,zoomed:false,iconic:false,sizable:true});
+
+// 가사 자리에 흐르는 글. 실제 노래 가사가 아니라 기능을 설명하는 문장이다.
+const words=['지금 부르는 가사가 여기에 나옵니다','노래에 맞춰 한 줄씩 넘어가고','바 위의 음악 위젯에도 함께 보입니다','지나간 줄로 돌아가고 싶다면','그 줄을 눌러 다시 들어 보세요','♪'];
+const stamp=(s)=>`[${String(s/60|0).padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}]`;
+const lyric=(trackName,artistName,seconds)=>({trackName,artistName,duration:seconds,instrumental:false,plainLyrics:'',syncedLyrics:Array.from({length:seconds/2.5|0},(_,i)=>stamp(i*2.5)+words[i%words.length]).join('\n')});
