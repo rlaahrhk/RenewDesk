@@ -5,9 +5,10 @@
 src-tauri/src/
 ├─ main.rs       # 진입점, 화면에서 부르는 명령, 복구 프로세스
 ├─ overlay.rs    # 모니터마다 바 창 하나, 클릭 통과, 전체 화면·앱·색 감시
-├─ glass.rs      # 알약 뒤 배경 블러(Windows 합성)
+├─ glass.rs      # 알약 뒤 배경 블러와 유리 색(Windows 합성)
+├─ lens.rs       # 뒤 화면을 읽어 유리처럼 휘어 그리기(D3D11), 셰이더는 lens.hlsl
 ├─ taskbar.rs    # 작업 표시줄 숨김·복구, AppBar 자리 확보
-├─ apps.rs       # 고정 앱·실행 창 목록, 앱 전환
+├─ apps.rs       # 고정 앱·실행 창 목록, 최근에 쓴 창 순서, 앱 전환
 ├─ jump.rs       # 앱 우클릭 메뉴: 점프 목록, 관리자 실행·창 조절·작업 끝내기
 ├─ location.rs   # Windows 위치 서비스로 지금 위치 읽기
 ├─ cli.rs        # gh·claude·codex를 PC마다 다른 설치 자리에서 찾아 실행
@@ -59,7 +60,7 @@ ui/
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)
 ├─ media.js      # 음악 알약과 재생 카드
-├─ lyrics.js     # Spotify 가사 찾기(LRCLIB)와 시각 해석
+├─ lyrics.js     # 가사 찾기(출처 추가는 `SOURCES`·`ASK`)와 시각 해석
 ├─ sky.js        # 날씨 자료, 날씨·세계 시각 알약의 자세한 카드
 ├─ picker.js     # 날씨·세계 시각 도시 고르기 카드
 ├─ places.js     # 도시 목록과 검색(도시 추가는 여기)
@@ -91,7 +92,7 @@ ui/
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
-- Spotify 곡 → media.js `look` → lyrics.js → LRCLIB → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
+- Spotify 곡(설정하면 모든 앱) → media.js `look` → lyrics.js → 설정한 순서의 가사 사이트 → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
 - 음악 카드를 열거나 곡이 끝나기 25초 전 → `track_queue` → queue.rs → 다음 트랙 목록, 바의 "다음 트랙" 안내
 - 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
 - "현재 위치 자동 인식" → main.js `locate` → location.rs → places.js `placeAt`(앱 안의 행정동) → 날씨 지역 저장
@@ -99,7 +100,7 @@ ui/
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
-- 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
+- 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러 → lens.rs 굴절(준비되면 `lens` 이벤트 → `body.lens`)
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기
 - Cargo.toml 버전 올려 master 푸시 → release.yml → Releases의 `latest.json` → update.rs → 설치 → 재실행
@@ -114,7 +115,8 @@ ui/
 - 통계청 SGIS·vuski/admdongkor(CC BY 4.0): 행정동 좌표(출처 표기 필요)
 - Natural Earth: 지구본 지도(world.webp, 퍼블릭 도메인)
 - open.er-api.com: 환율(출처 표기 필요)
-- LRCLIB: Spotify 가사(시각 포함)
+- LRCLIB·BiniLyrics·LyricsPlus·Unison·AMLL: 가사(Unison은 출처 표기 필요)
+- Flipside(MIT): 유리 셰이더와 퀵패널 배치(lens.hlsl의 전문 유지)
 - GitHub CLI(gh): 기여·PR·저장소·검사 상태(선택)
 
 ### Decisions & Constraints
@@ -150,6 +152,9 @@ ui/
 - 키보드 입력을 받는 화면은 island.js `typing`으로만 켜고 끄기
 - 콘솔 없는 실행 파일 유지(복구 프로세스 보호)
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
+- Alt+Tab 순서는 apps.rs `RECENT` 기록으로 정함(창 쌓인 순서는 최소화한 게임을 맨 뒤로 보냄)
+- 굴절이 켜진 바 창은 화면 캡처에서 빠지므로, 갈무리 전에는 `lens::hold`로 잠깐 멈추기
+- 가사 사이트를 더하면 tauri.conf.json CSP에도 추가하고, 봇을 막거나 앱 키가 필요한 곳은 쓰지 않기
 - 화면 전용 설정의 기본값은 ui/defaults.js, Rust도 쓰는 설정은 settings.rs
 - AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근
 - 버즈 채널은 듣기만 하고 잔량을 받으면 바로 닫기(다른 버즈 앱과 충돌 방지)

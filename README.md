@@ -55,8 +55,10 @@ Windows 11 64비트가 필요합니다. WebView2가 없으면 설치하면서 �
 | Windows 위치 서비스 | 날씨의 "현재 위치 자동 인식"을 켰을 때만 위치를 물음(처음에는 꺼짐). 동네 이름은 앱 안에서 찾음 |
 | Photon(OpenStreetMap) | 지역 검색어 |
 | open.er-api.com | 환율 요청 |
-| LRCLIB | Spotify로 듣는 곡의 이름, 가수, 길이(가사를 찾을 때. 설정 → 위젯에서 끌 수 있음) |
+| LRCLIB, BiniLyrics, LyricsPlus, Unison, AMLL | 듣는 곡의 이름, 가수, 앨범, 길이(가사를 찾을 때. 처음에는 Spotify 곡만 찾으며, 설정 → 위젯에서 끄거나 쓸 곳을 고를 수 있음) |
 | GitHub | 새 버전 확인. GitHub 위젯은 GitHub CLI(`gh`)의 로그인을 빌려 사용(설정 → 위젯에서 연결) |
+
+리퀴드 글라스의 "빛 굴절"은 바 뒤 화면을 이 컴퓨터 안에서만 읽어 그리며, 저장하거나 보내지 않습니다. 켜 두면 녹화와 화면 공유에 바가 나오지 않습니다(설정 → 화면에서 끌 수 있음).
 
 ## 개발
 
@@ -95,5 +97,6 @@ GitHub Actions가 시험하고 설치 파일을 만들어 Releases에 올립니�
 - 행정동 좌표: 통계청 SGIS, [vuski/admdongkor](https://github.com/vuski/admdongkor) 가공(CC BY 4.0)
 - 지구본 지도: [Natural Earth](https://www.naturalearthdata.com)
 - 환율: [Rates By Exchange Rate API](https://www.exchangerate-api.com)
-- 가사: [LRCLIB](https://lrclib.net)
+- 가사: [LRCLIB](https://lrclib.net), [BiniLyrics](https://lrc.red), [LyricsPlus](https://lyricsplus.binimum.org), Lyrics from [Unison](https://unison.boidu.dev), [AMLL](https://github.com/amll-dev/amll-ttml-db)
+- 유리 굴절과 퀵패널 배치: [Flipside](https://github.com/blixfncs123-blip/Flipside)(MIT, 전문은 [lens.hlsl](src-tauri/src/lens.hlsl))
 - 글꼴: [Pretendard](https://github.com/orioncactus/pretendard)([SIL OFL 1.1](ui/fonts/LICENSE.txt))
