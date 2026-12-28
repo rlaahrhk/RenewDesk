@@ -34,9 +34,10 @@ const liveRow = (l) => `<button class="cz-row live" data-id="${esc(l.id)}" data-
 const offRow = (c) => `<button class="cz-row off" data-id="${esc(c.id)}" data-href="https://chzzk.naver.com/${esc(c.id)}">${face(c)}<b>${esc(c.name)}</b></button>`;
 
 function body() {
+  if (state.step === 'off') return '<p class="sub">네이버에 로그인하면 팔로우한 스트리머의 방송을 보여 드립니다. 로그인할 때 ‘로그인 상태 유지’를 켜 주세요.</p><button class="gh-open" data-act="chzzk-connect">치지직 연결</button>';
   if (state.step === 'expired') return '<p class="sub">로그인이 풀렸습니다. 다시 로그인하면 이어서 보여 드립니다.</p><button class="gh-open" data-act="chzzk-connect">다시 로그인</button>';
   if (state.step === 'failed') return '<p class="sub">치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.</p>';
-  if (state.step === 'login') return '<p class="sub">로그인 창에서 로그인해 주세요.</p>';
+  if (state.step === 'login') return '<p class="sub">로그인 창에서 로그인해 주세요.</p><button class="gh-open" data-act="chzzk-connect">로그인 창 앞으로 가져오기</button>';
   if (state.step !== 'ok') return '<p class="sub">팔로우한 스트리머를 불러오는 중…</p>';
   const on = new Set(state.live.map((l) => l.id)), live = [...state.live].sort((a, b) => b.since - a.since), off = state.all.filter((c) => !on.has(c.id)).sort((a, b) => byName(a.name, b.name));
   return `<section><h2>방송 중 <b class="num">${live.length}</b></h2>${live.map(liveRow).join('') || '<p class="sub">지금 방송 중인 스트리머가 없습니다.</p>'}</section>
@@ -53,11 +54,10 @@ export function toggle(anchor) {
 export function close() { card.close(); }
 
 /* ---------- 알약 ---------- */
-/** 연결하기 전에는 자리도 차지하지 않는다. 아무도 방송하지 않으면 로고가 흐려진다. */
+/** 연결하기 전에도 로고를 보여, 눌러서 연결할 수 있게 한다. 아무도 방송하지 않으면 로고가 흐려진다. */
 export function pill() {
-  if (state.step === 'off' || (state.step === 'login' && !state.all.length)) return null;
   const n = state.live.length;
-  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}${n ? DOT : ''}</span>`, state.step === 'expired' ? '치지직에 다시 로그인해 주세요' : n ? `치지직 · ${n}명 방송 중` : '치지직 · 방송 중인 스트리머 없음'];
+  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}${n ? DOT : ''}</span>`, state.step === 'off' ? '눌러서 치지직 연결' : state.step === 'login' ? '치지직 로그인 창에서 로그인해 주세요' : state.step === 'expired' ? '치지직에 다시 로그인해 주세요' : n ? `치지직 · ${n}명 방송 중` : state.step === 'ok' ? '치지직 · 방송 중인 스트리머 없음' : '치지직'];
 }
 
 /* ---------- 방송을 켰을 때 튀어나오는 카드 ---------- */
