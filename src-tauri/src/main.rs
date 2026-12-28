@@ -4,6 +4,7 @@ mod accent;
 mod apps;
 mod avatar;
 mod bluetooth;
+mod browser;
 mod buds;
 mod call;
 mod center;
@@ -31,7 +32,6 @@ mod timer;
 mod tray;
 mod update;
 mod widgets;
-mod youtube;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, WebviewWindow};

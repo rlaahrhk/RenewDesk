@@ -1,5 +1,5 @@
 //! 음악·영상 재생 정보: Windows 미디어 세션(볼륨 조절 창에 나오는 것과 같은 자료)을 읽고 재생을 조절한다.
-use crate::{apps, call, image, system, youtube};
+use crate::{apps, browser, call, image, system};
 use serde::Serialize;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -32,6 +32,8 @@ pub struct Media {
     rate: f64,
     /// YouTube 영상 번호
     video: Option<String>,
+    /// SoundCloud에서 튼 곡인지
+    soundcloud: bool,
     at: i64,
     /// 길이를 모르는 생방송은 0
     duration: i64,
@@ -48,7 +50,7 @@ impl Media {
         let rate = if self.playing { self.rate } else { 0. };
         let moved = (self.position - o.position) as f64 - (self.at - o.at) as f64 * rate;
         (&self.id, &self.app, &self.title, &self.artist, &self.album, &self.art) == (&o.id, &o.app, &o.title, &o.artist, &o.album, &o.art)
-            && (self.rate, &self.video, self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.rate, &o.video, o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
+            && (self.rate, &self.video, self.soundcloud, self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.rate, &o.video, o.soundcloud, o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
             && moved.abs() < 120.
     }
 }
@@ -109,7 +111,7 @@ struct Art {
     song: [String; 4],
     tries: u32,
     data: Option<String>,
-    /// 영상 번호를 찾아본 때
+    /// 어느 사이트인지 찾아본 때
     looked: Option<Instant>,
 }
 impl Art {
@@ -142,13 +144,16 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
         position += ((at - updated).max(0) as f64 * rate) as i64;
     }
     let position = if duration > 0 { position.clamp(0, duration) } else { 0 };
-    let video = youtube::video(&title);
+    let (video, soundcloud) = match browser::site(&title) {
+        Some(browser::Site::YouTube(id)) => (Some(id), false),
+        site => (None, site.is_some()),
+    };
     let controls = info.Controls()?;
     let window = apps::window_of(|w, exe| w == id || plays(&id, exe));
     // 창 제목은 재생 정보보다 늦게 바뀌고 다른 탭을 보고 있을 수도 있어, 찾을 때까지 3초마다 본다.
     if let Some((_, exe)) = window.as_ref().filter(|_| art.looked.is_none_or(|t| t.elapsed() >= Duration::from_secs(3))) {
         art.looked = Some(Instant::now());
-        youtube::look(exe, &title, || { POKE.get().map(|p| p.send(())); });
+        browser::look(exe, &title, || { POKE.get().map(|p| p.send(())); });
     }
     let (app, icon) = window.map(|(_, exe)| apps::describe_exe(&exe)).unwrap_or_else(|| (short(&id).to_owned(), None));
     Ok(Media {
@@ -162,6 +167,7 @@ fn read(s: &GlobalSystemMediaTransportControlsSession, art: &mut Art) -> Result<
         position,
         rate,
         video,
+        soundcloud,
         at,
         duration,
         prev: controls.IsPreviousEnabled()?,
@@ -295,7 +301,7 @@ mod tests {
     }
     #[test]
     fn only_jumps_count_as_changes() {
-        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, rate: 1., video: None, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
+        let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, rate: 1., video: None, soundcloud: false, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
         assert!(m.same(&Media { position: 3000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { position: 2700, at: 52_000, ..m.clone() }), "0.3초만 밀려도 가사가 늦는다");
         assert!(!m.same(&Media { position: 6000, at: 52_000, ..m.clone() }));

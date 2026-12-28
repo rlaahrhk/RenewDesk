@@ -25,7 +25,7 @@ src-tauri/src/
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
 ├─ media.rs      # 재생 중인 음악·영상 정보, 재생 조절, 소리 크기
-├─ youtube.rs    # 브라우저 주소창에서 재생 중인 YouTube 영상 번호 읽기(커버용)
+├─ browser.rs    # 브라우저 주소창에서 YouTube 영상 번호(커버용)와 SoundCloud인지(가사용) 읽기
 ├─ queue.rs      # Spotify 창에서 다음 트랙 읽기(접근성)
 ├─ controls.rs   # 통화 앱 창의 단추 읽기·누르기, Discord 채널·참가자 읽기(접근성)
 ├─ timer.rs      # 타이머 시간·알림음·저장
@@ -92,7 +92,7 @@ ui/
 - 블루투스 연결 → buds.rs가 상태 메시지 듣기 → `buds` 이벤트 → 연결 카드·퀵패널
 - 통화 앱 녹음 세션 → call.rs → `call`·`call-level` 이벤트 → ui/call.js → `act`(call-*) → controls.rs → 앱 단추, 카드가 열린 동안만 `call_details`
 - Windows 미디어 세션 → media.rs → `media`·`media-level` 이벤트 → ui/media.js → `act`(media-*)
-- Spotify 곡(설정하면 모든 앱) → media.js `look` → lyrics.js → 설정한 순서의 가사 사이트 → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
+- 재생 중인 곡(설정하면 Spotify만, 브라우저는 SoundCloud와 노래로 보이는 영상만) → media.js `look` → lyrics.js → 설정한 순서의 가사 사이트 → 알약의 지금 줄, 카드의 가사(누르면 그 자리로 이동)
 - 음악 카드를 열거나 곡이 끝나기 25초 전 → `track_queue` → queue.rs → 다음 트랙 목록, 바의 "다음 트랙" 안내
 - 날씨·세계 시각 알약 → sky.js 카드(Open-Meteo) → "바꾸기"·설정 → picker.js → places.js·dong.js(없으면 온라인 검색) → 설정 저장
 - "현재 위치 자동 인식" → main.js `locate` → location.rs → places.js `placeAt`(앱 안의 행정동) → 날씨 지역 저장

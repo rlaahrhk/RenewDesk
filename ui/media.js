@@ -29,7 +29,8 @@ export const place = (m, now = Date.now()) => Math.min(m.duration, Math.max(0, m
  * 영상의 그림은 가로로 길고(film), 위아래에 검은 띠를 붙인 4:3으로 오기도 한다(boxed).
  */
 let shape = { key: '', src: null, name: '' }, stale = null;
-const given = () => (media.art && media.art !== stale ? media.art : null);
+// SoundCloud는 앨범의 곡들이 같은 그림을 쓰므로 그대로 믿는다.
+const given = () => (media.art && (media.art !== stale || media.soundcloud) ? media.art : null);
 const shapeKey = () => `${media.video ?? ''} ${given() ?? ''}`;
 const load = (src) => new Promise((done) => { const img = new Image(); img.onload = () => done(img); img.onerror = () => done(null); img.src = src; });
 async function measure() {
@@ -106,8 +107,8 @@ const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
 /** 광고처럼 가수나 길이가 없으면 묻지 않는다. */
 const spotify = () => !!media && /spotify/i.test(media.app) && !!media.artist && media.duration > 0;
 const BROWSER = /edge|chrome|chromium|firefox|whale|brave|opera|vivaldi|arc|웨일|크롬/i;
-/** 브라우저에서는 노래로 보이는 영상만 찾는다. 다른 영상의 제목을 가사 서버에 보내지 않기 위해서다. */
-const video = (m) => m.duration >= 60000 && m.duration <= 720000 && (/ - topic$|vevo$/i.test(m.artist) || lyrics.isSong(m.title));
+/** 브라우저에서는 SoundCloud 곡과 노래로 보이는 영상만 찾는다. 다른 영상의 제목을 가사 서버에 보내지 않기 위해서다. 그림이 가로로 길면 SoundCloud 곡이 아니다. */
+const video = (m) => m.duration >= (m.soundcloud ? 30000 : 60000) && m.duration <= 720000 && ((m.soundcloud && !film()) || / - topic$|vevo$/i.test(m.artist) || lyrics.isSong(m.title));
 const songLike = () => spotify() || (hooks.option('lyrics_from') === 'all' && !!media?.artist && media.duration > 0 && (!BROWSER.test(media.app) || video(media)));
 /** 켜 둔 가사 소스를 정한 차례로. */
 const sources = () => lyrics.order(hooks.option('lyrics_order')).filter((id) => !(hooks.option('lyrics_off') ?? []).includes(id));
