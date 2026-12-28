@@ -73,7 +73,7 @@ async function jumpTo(to) {
 }
 
 /* ---------- 가사 ---------- */
-const LEAD = 200; // 글자가 바뀌는 데 걸리는 시간만큼 미리 넘긴다(ms).
+const LEAD = 350; // 다음 줄이 올라오는 데 걸리는 시간만큼 미리 넘긴다(ms).
 const NOTE = { wait: '가사를 찾는 중…', none: '가사를 찾을 수 없습니다.', fail: '가사를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.' };
 const keyOf = (m) => [m.title, m.artist, m.album].join('\n');
 /** 광고처럼 가수나 길이가 없으면 묻지 않는다. */
@@ -85,7 +85,24 @@ const songLike = () => spotify() || (hooks.option('lyrics_from') === 'all' && !!
 /** 켜 둔 가사 소스를 정한 차례로. */
 const sources = () => lyrics.order(hooks.option('lyrics_order')).filter((id) => !(hooks.option('lyrics_off') ?? []).includes(id));
 const wanted = () => songLike() && (hooks.option('lyrics') ?? 'off') !== 'off';
-const timed = () => (wanted() && song.key === keyOf(media) && song.data?.lines.length ? song.data.lines : null);
+const timed = () => (wanted() && song.key === keyOf(media) && song.lines?.length ? song.lines : null);
+
+/** 이용자가 맞춘 싱크. 이 PC에만 곡마다 적어 둔다. */
+const SYNC = 'lyric-sync', syncs = () => { try { return JSON.parse(localStorage.getItem(SYNC)) ?? {}; } catch { return {}; } };
+const syncKey = () => [song.key, song.data.from, song.data.lines[0]?.at].join('\n');
+let picking = false;
+function retime(change) {
+  const all = syncs(), key = syncKey();
+  if (change !== undefined) {
+    delete all[key];
+    if (change) all[key] = change;
+    // 오래된 것부터 지워 삼백 곡까지만 남긴다.
+    localStorage.setItem(SYNC, JSON.stringify(Object.fromEntries(Object.entries(all).slice(-300))));
+  }
+  song.sync = all[key];
+  song.lines = lyrics.tune(song.data.lines, song.sync);
+  song.line = -2;
+}
 
 /** 바에 가사를 보이는데 곡에 가사가 없으면 알릴 말. 움직임을 줄였거나 멈춰 있으면 알리지 않는다. */
 function lacking() {
@@ -113,7 +130,7 @@ function follow() {
   if (!ahead.shown) { hooks.redraw(); slideLine(); }
   mark();
 }
-setInterval(follow, 150);
+setInterval(follow, 90);
 
 /** 끝나기 10초 전부터 바에 다음 곡을 알린다. 읽는 데 시간이 걸려 25초 전에 미리 알아 둔다. */
 function announce() {
@@ -167,6 +184,7 @@ async function look(key) {
   try {
     mine.data = await lyrics.find(media, sources());
     mine.state = mine.data ? 'ok' : 'none';
+    if (song === mine && mine.data) { picking = false; retime(); }
   } catch { mine.state = 'fail'; }
   mine.at = Date.now();
   if (song === mine) changed();
@@ -181,9 +199,10 @@ function lyricsBox() {
   const { data, state } = song, note = data?.instrumental && !data.lines.length ? '가사가 없는 연주곡입니다.' : NOTE[state];
   if (note) return `<p class="m-note sub">${note}</p>`;
   const body = data.lines.length
-    ? data.lines.map((l, i) => `<button class="m-line" data-at="${i}" ${media.seek ? '' : 'disabled'}>${esc(l.text) || '♪'}</button>`).join('')
+    ? data.lines.map((l, i) => `<button class="m-line" data-at="${i}" ${media.seek || picking ? '' : 'disabled'}>${esc(l.text) || '♪'}</button>`).join('')
     : `<p class="m-plain">${esc(data.plain)}</p>`;
-  return `<div class="m-lyrics" data-id="${esc(song.key)}"><div>${body}</div></div><p class="m-from sub">${lyrics.credit(data.from)}</p>`;
+  const sync = data.lines.length ? `<div class="m-sync"><button data-sync="-500" title="가사가 늦을 때: 0.5초 당기기">빨리</button><button data-sync="pick" aria-pressed="${picking}" title="누른 뒤 지금 부르는 줄을 고르면 그 줄에 맞춥니다. 두 군데서 맞추면 사이도 맞춰집니다.">${picking ? '지금 부르는 줄을 고르세요' : '지금 줄에 맞추기'}</button><button data-sync="500" title="가사가 이를 때: 0.5초 미루기">늦게</button>${song.sync ? '<button data-sync="reset" title="맞춘 것 지우기">처음대로</button>' : ''}</div>` : '';
+  return `<div class="m-lyrics ${picking ? 'picking' : ''}" data-id="${esc(song.key)}"><div>${body}</div></div><div class="m-from sub">${sync}${lyrics.credit(data.from)}${data.guess ? ' · 시각은 어림한 값' : ''}</div>`;
 }
 /** 지금 줄을 밝히고 가운데로 데려온다. 직접 넘겨 보는 동안에는 따라가지 않는다. */
 function mark(jump = false) {
@@ -195,7 +214,7 @@ function mark(jump = false) {
   seen = song.line;
   box.scrollTo({ top: now ? now.offsetTop - (box.clientHeight - now.offsetHeight) / 2 : 0, behavior: jump || still() ? 'auto' : 'smooth' });
 }
-const lineOf = (box) => box?.querySelector('.turn:not(.gone) > span');
+const lineOf = (box) => box?.querySelector('.roll-line:not(.gone) > span');
 /** 알약보다 긴 줄은 다음 줄이 나오기 전까지 옆으로 흘려 끝까지 보여 준다. */
 function slideLine() {
   const box = document.querySelector('#w-media .m-title.sung'), e = lineOf(box), lines = timed();
@@ -221,10 +240,25 @@ function sweep() {
 }
 card.root.addEventListener('wheel', (e) => { if (e.target.closest('.m-lyrics')) held = Date.now(); }, { passive: true });
 card.root.addEventListener('click', (e) => {
+  const sync = e.target.closest('[data-sync]')?.dataset.sync;
+  if (sync && song.data?.lines.length) {
+    if (sync === 'pick') picking = !picking;
+    else { picking = false; retime(sync === 'reset' ? null : lyrics.nudge(song.sync, Number(sync))); }
+    held = 0;
+    // 누른 단추가 바로 없어지면 카드 밖을 누른 것으로 보여 카드가 닫힌다.
+    setTimeout(draw);
+    return;
+  }
   const line = e.target.closest('.m-line');
   if (!line || !timed()) return;
   held = 0;
-  jumpTo(song.data.lines[line.dataset.at].at);
+  if (picking) {
+    picking = false;
+    retime(lyrics.pin(song.sync, song.data.lines[line.dataset.at].at, Math.round(place(media))));
+    draw();
+    return;
+  }
+  jumpTo(timed()[line.dataset.at].at);
 });
 
 export function receive(next) {

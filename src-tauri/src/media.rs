@@ -39,12 +39,12 @@ pub struct Media {
 }
 
 impl Media {
-    /// 시간이 흘러 위치만 달라진 것은 같은 것으로 본다. 화면이 스스로 이어서 센다.
+    /// 시간이 흘러 위치만 달라진 것은 같은 것으로 본다. 화면이 스스로 이어서 센다. 버퍼링 등으로 조금만 어긋나도 가사가 밀리므로 바로 알린다.
     fn same(&self, o: &Media) -> bool {
         let moved = if self.playing { (self.position - self.at) - (o.position - o.at) } else { self.position - o.position };
         (&self.id, &self.app, &self.title, &self.artist, &self.album, &self.art) == (&o.id, &o.app, &o.title, &o.artist, &o.album, &o.art)
             && (self.playing, self.duration, self.prev, self.next, self.seek, self.looping) == (o.playing, o.duration, o.prev, o.next, o.seek, o.looping)
-            && moved.abs() < 1200
+            && moved.abs() < 120
     }
 }
 
@@ -281,6 +281,7 @@ mod tests {
     fn only_jumps_count_as_changes() {
         let m = Media { id: "a".into(), app: "a".into(), icon: None, title: "t".into(), artist: String::new(), album: String::new(), art: None, playing: true, position: 1000, at: 50_000, duration: 9000, prev: true, next: true, seek: true, looping: false };
         assert!(m.same(&Media { position: 3000, at: 52_000, ..m.clone() }));
+        assert!(!m.same(&Media { position: 2700, at: 52_000, ..m.clone() }), "0.3초만 밀려도 가사가 늦는다");
         assert!(!m.same(&Media { position: 6000, at: 52_000, ..m.clone() }));
         assert!(!m.same(&Media { playing: false, ..m.clone() }));
         let paused = Media { playing: false, ..m };

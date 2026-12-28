@@ -62,10 +62,10 @@ function digit(c) {
 }
 /** 글 한 줄을 시계 숫자처럼 위로 밀어내고 다음 줄을 아래에서 올린다. 줄마다 새 요소라 옆으로 흐르던 자리가 남지 않는다. */
 export function turn(e, text) {
-  const old = e.querySelector('.turn:not(.gone)'), had = e.dataset.now;
+  const old = e.querySelector('.roll-line:not(.gone)'), had = e.dataset.now;
   if (old && had === text) return;
   e.dataset.now = text;
-  const next = Object.assign(document.createElement('span'), { className: 'turn' });
+  const next = Object.assign(document.createElement('span'), { className: 'roll-line' });
   next.append(Object.assign(document.createElement('span'), { textContent: text }));
   if (still() || !old) { e.replaceChildren(next); return; }
   e.querySelectorAll('.gone').forEach((g) => g.remove());

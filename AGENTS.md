@@ -153,6 +153,7 @@ ui/
 - 합성 객체는 메인 스레드에서만 다루고, 투명 효과가 꺼지면 불투명 배경 사용
 - Alt+Tab 순서는 apps.rs `RECENT` 기록으로 정함(창 쌓인 순서는 최소화한 게임을 맨 뒤로 보냄)
 - 바 창을 화면 캡처·화면 공유에서 숨기지 않기(뒤 화면을 읽어 휘는 굴절은 숨겨야만 되므로 쓰지 않음)
+- 재생 위치는 0.12초만 어긋나도 다시 알리기(media.rs `same`), 가사 시각은 원래 값을 두고 lyrics.js `tune`으로만 고치기
 - 가사 사이트를 더하면 tauri.conf.json CSP에도 추가하고, 봇을 막거나 앱 키가 필요한 곳은 쓰지 않기
 - 화면 전용 설정의 기본값은 ui/defaults.js, Rust도 쓰는 설정은 settings.rs
 - AppBar 요청은 taskbar.rs `request`, 원래 작업 표시줄은 `main_taskbar`로만 접근

@@ -694,12 +694,12 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .m-title.fixed { width: 180px; }
 /* 긴 제목은 안에서 오가고, 긴 가사 줄은 한 번 흐른다. */
 .m-title.long { text-overflow: clip; mask-image: linear-gradient(90deg, transparent, #000 6px calc(100% - 8px), transparent); }
-.m-title.long .turn > span { padding-left: 6px; }
+.m-title.long .roll-line > span { padding-left: 6px; }
 .m-title.sung { text-overflow: clip; mask-image: linear-gradient(90deg, #000 calc(100% - 12px), transparent); }
-.turn { display: block; white-space: nowrap; }
-.turn > span { display: inline-block; vertical-align: top; }
-.turn.gone { position: absolute; left: 0; top: 0; }
-.m-title.sung .turn > span { padding-right: 12px; }
+.roll-line { display: block; white-space: nowrap; }
+.roll-line > span { display: inline-block; vertical-align: top; }
+.roll-line.gone { position: absolute; left: 0; top: 0; }
+.m-title.sung .roll-line > span { padding-right: 12px; }
 #w-media .wave { height: 16px; }
 #w-media .wave i { background: var(--accent-light); transition-duration: .09s; }
 #w-media .m-toggle { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgb(var(--tone) / .14); transition: background .2s, scale .22s var(--spring); }
@@ -710,8 +710,14 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 #media.wide { width: min(700px, calc(100vw - 20px)); display: grid; grid-template-columns: 308px minmax(0, 1fr); gap: 20px; }
 .m-main { min-width: 0; }
 .m-side { position: relative; min-height: 300px; }
-.m-side > .m-lyrics { position: absolute; inset: 0 0 18px; height: auto; margin: 0 -6px 0 0; }
-.m-from { position: absolute; inset: auto 0 0; font-size: 11px; text-align: center; opacity: .8; }
+.m-side > .m-lyrics { position: absolute; inset: 0 0 46px; height: auto; margin: 0 -6px 0 0; }
+.m-from { position: absolute; inset: auto 0 0; font-size: 11px; text-align: center; }
+.m-sync { display: flex; justify-content: center; gap: 6px; margin-bottom: 5px; }
+.m-sync button { height: 23px; padding: 0 10px; border-radius: 12px; background: var(--raise); color: var(--ink); transition: background .2s, scale .18s; }
+.m-sync button:hover { background: var(--raise-hi); }
+.m-sync button:active { scale: .95; }
+.m-sync [aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+.picking .m-line { opacity: .75; }
 .m-side > .m-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
 .wide .m-line { font-size: 17px; padding: 6px 10px; }
 .m-queue { margin-top: 12px; padding: 10px 6px 6px 12px; border-radius: 16px; background: var(--tile); }

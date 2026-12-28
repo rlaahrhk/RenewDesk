@@ -132,18 +132,51 @@ function original(all, cover) {
   return n >= 3 && n >= others.length * .6 ? others.filter((c) => flat(c.t.artistName).startsWith(who)) : [];
 }
 
+/** 길이가 다른 판의 시각을 옮긴다. 영상은 앞뒤에 소개가 붙어 길어질 때가 많고, 아주 다르면 빠르기가 다른 것으로 본다. */
+export function refit(t, seconds) {
+  const lines = linesOf(t), last = lines.at(-1), long = t.duration || Math.max(last.end ?? 0, last.at) / 1000 + 8, more = seconds - long;
+  const move = Math.abs(more) > long * .25 ? (at) => at * seconds / long : (at) => at + Math.min(8, Math.max(0, more * .3)) * 1000;
+  return lines.map((l) => ({ ...l, at: Math.round(move(l.at)) }));
+}
+/** 시각이 없는 가사를 글자 수에 맞춰 곡 안에 고루 놓는다. 빈 줄은 쉬는 자리다. */
+export function spread(words, seconds) {
+  const rows = words.split(/\r?\n/).map((s) => s.trim()).filter((s, i, all) => !/^\[.*\]$/.test(s) && (s || all[i - 1]));
+  // 한글과 가나는 한 글자, 한자는 두 글자, 알파벳은 모음 덩어리를 한 박으로 센다.
+  const beats = (s) => (s ? 2 + (s.match(/[가-힣ぁ-んァ-ヶ]/g)?.length ?? 0) + 2 * (s.match(/\p{Script=Han}/gu)?.length ?? 0) + (s.match(/[aeiouy]+/gi)?.length ?? 0) : 6);
+  const from = Math.min(15, seconds * .07), room = seconds - from - Math.max(10, seconds * .07), all = rows.reduce((sum, s) => sum + beats(s), 0) || 1;
+  let sung = 0;
+  return rows.map((text) => { const at = Math.round((from + room * sung / all) * 1000); sung += beats(text); return { at, text }; }).filter((l) => l.text);
+}
+/** 이용자가 맞춘 값으로 시각을 고친다. points는 [원래 시각, 실제 시각]이고, 둘 사이는 고르게 늘이거나 줄인다. */
+export function tune(lines, { shift = 0, points = [] } = {}) {
+  const move = (t) => {
+    if (!points.length) return t + shift;
+    const i = points.findIndex(([src]) => src > t), [a, b] = [points[i - 1], points[i]];
+    if (a && b) return a[1] + (t - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+    const [src, real] = b ?? points.at(-1);
+    return t + real - src;
+  };
+  return lines.map((l) => ({ ...l, at: Math.max(0, Math.round(move(l.at))) }));
+}
+/** 원래 `src`에 있던 줄을 지금(`real`) 부르고 있다고 적는다. 차례가 뒤집히는 예전 표시는 버린다. */
+export const pin = ({ points = [] } = {}, src, real) => ({ points: [...points.filter(([s, r]) => s !== src && (s < src) === (r < real)), [src, real]].sort((a, b) => a[0] - b[0]) });
+export const nudge = ({ shift = 0, points = [] } = {}, by) => (points.length ? { points: points.map(([s, r]) => [s, r + by]) } : { shift: shift + by });
+
 export function best(list, want) {
   const all = same(list, want), cover = isCover(want), right = all.filter((c) => close(c, cover));
   const done = (t, lines, plain, instrumental = false) => ({ lines, plain, instrumental, from: t.from });
   const timed = right.find((c) => linesOf(c.t).length > 2);
   if (timed) return done(timed.t, linesOf(timed.t), timed.t.plainLyrics?.trim() ?? '');
   if (right[0]?.artist && right[0].t.instrumental) return done(right[0].t, [], '', true);
-  // 길이가 다른 판뿐이면 시각은 버리고 글만 보여 준다.
-  const words = [...right, ...all.filter((c) => c.artist), ...original(all, cover)].find((c) => wordsOf(c.t));
-  return words ? done(words.t, [], wordsOf(words.t)) : null;
+  // 길이가 다른 판뿐이면 길이 차이로 시각을 옮기고, 글만 있으면 글자 수로 시각을 어림한다. 어림한 것은 guess로 알린다.
+  const rest = [...right, ...all.filter((c) => c.artist), ...original(all, cover)], seconds = want.duration / 1000;
+  const near = rest.filter((c) => linesOf(c.t).length > 2).sort((a, b) => a.off - b.off)[0], words = near ?? rest.find((c) => wordsOf(c.t));
+  if (!words) return null;
+  return { ...done(words.t, near ? refit(near.t, seconds) : spread(wordsOf(words.t), seconds), wordsOf(words.t)), guess: true };
 }
 
 /* ---------- 물어볼 곳마다의 꼴 ---------- */
+const sure = (r) => !!r?.lines.length && !r.guess;
 const uniq = (list) => [...new Map(list.map((q) => [JSON.stringify(q), q])).values()];
 /** 찾은 가사 후보를 차례로 내놓는다. 받는 쪽은 맞는 것이 나오면 그만 묻는다. */
 const ASK = {
@@ -196,7 +229,7 @@ const ASK = {
 };
 
 /**
- * { lines: 시각이 있는 줄, plain: 시각이 없는 가사, instrumental: 연주곡, from: 찾은 곳 }. 없으면 null, 한 곳도 답하지 않으면 오류.
+ * { lines: 시각이 있는 줄, guess: 시각을 어림했는지, plain: 시각이 없는 가사, instrumental: 연주곡, from: 찾은 곳 }. 없으면 null, 한 곳도 답하지 않으면 오류.
  * 시각이 맞는 가사가 나올 때까지 `sources` 차례로 묻는다.
  */
 export async function find(want, sources = IDS) {
@@ -209,13 +242,13 @@ export async function find(want, sources = IDS) {
       for await (const list of ASK[id](want, names, first)) {
         seen.push(...list.map((t) => ({ ...t, from: id })));
         result = best(seen, want);
-        if (result?.lines.length || result?.instrumental) break search;
+        if (sure(result) || result?.instrumental) break search;
       }
     } catch { failed++; }
   }
   if (!result && failed && failed === sources.length) throw new Error('가사 서버가 답하지 않습니다.');
   // 답하지 않은 곳이 있으면 다음에 이 곡을 들을 때 다시 묻는다.
-  if (result?.lines.length || !failed) cache.set(key, result);
+  if (sure(result) || !failed) cache.set(key, result);
   if (cache.size > 60) cache.delete(cache.keys().next().value);
   return result;
 }
