@@ -62,17 +62,14 @@ function glassShape(e) {
   const rects = [...(recent.get(e) ?? []), now].slice(-3);
   recent.set(e, rects);
   const style = getComputedStyle(e);
-  // 퀵패널의 유리 조각은 감싼 칸과 함께 나타나고 사라진다.
-  let shown = Number(style.opacity);
-  if (e.classList.contains('pane')) for (let p = e.parentElement; p && p.id !== 'panel'; p = p.parentElement) shown *= Number(getComputedStyle(p).opacity);
   // 가장자리는 0.5px 안쪽으로 둔다.
   const x = Math.max(...rects.map((r) => r.left)) * k + .5, y = Math.max(...rects.map((r) => r.top)) * k + .5;
   const w = Math.min(...rects.map((r) => r.right)) * k - .5 - x, h = Math.min(...rects.map((r) => r.bottom)) * k - .5 - y;
-  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(style.borderTopLeftRadius) * k, w / 2, h / 2), o: shown } : null;
+  return w > 0 && h > 0 ? { x, y, w, h, r: Math.min(parseFloat(style.borderTopLeftRadius) * k, w / 2, h / 2), o: Number(style.opacity) } : null;
 }
 function sendGlass() {
   const body = document.body.classList;
-  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card:not(.apart), .apart .pane') : [];
+  const all = body.contains('glass') && body.contains('ready') ? document.querySelectorAll('.pill, .card') : [];
   const liquid = body.contains('liquid'), shapes = [...all].map(glassShape).filter(Boolean), text = JSON.stringify([liquid, shapes]);
   if (text === lastGlass) return false;
   lastGlass = text;
@@ -100,7 +97,7 @@ for (const type of ['pointerover', 'pointerout']) {
 }
 // 리퀴드 글라스: 커서 쪽에서 빛이 번지고, 테두리의 반짝임이 커서를 따라 돈다.
 addEventListener('pointermove', (e) => {
-  const glass = document.body.classList.contains('liquid') && e.target.closest?.('.pane, .pill, .card');
+  const glass = document.body.classList.contains('liquid') && e.target.closest?.('.pill, .card');
   if (!glass) return;
   const r = glass.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   glass.style.setProperty('--gx', `${Math.round(x)}px`);
@@ -257,17 +254,17 @@ const face = `<svg class="face" viewBox="0 0 32 32" aria-hidden="true"><rect y="
 
 const avatar = () => (info.avatar ? `<img class="face" src="${info.avatar}" alt="" draggable="false">` : face);
 
-const tile = (act, go, icon, title, sub, on) => `<div class="tile pane ${on ? 'on' : ''}">
+const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : ''}">
   <button class="main" ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" title="${title}${sub ? `&#10;${esc(sub)}` : ''}" aria-pressed="${!!on}"><i>${icon}</i><span><b>${title}</b>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span></button>
   <button class="go" data-view="${go}" title="${title} 자세히">${icons.chevron}</button></div>`;
 
 /** 퀵패널 첫 화면의 세로 막대 */
-const slider = (id, icon, value, label) => `<div class="slider tall pane">
+const slider = (id, icon, value, label) => `<div class="slider tall">
   <div class="track" data-slider="${id}"><i style="height:${value}%"></i>
   <button ${id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
   <span class="num">${value}</span></div>`;
 
-const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="pane ${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
+const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
 
 function remaining(b) {
   if (b.charging) return '충전 중';
@@ -289,18 +286,18 @@ function mainView() {
   const b = status.battery;
   const buttons = [['mic', 'mic', status.mic_muted ? icons.micOff : icons.mic, '마이크'], ['snip', 'snip', icons.snip, '캡처'], ['night', 'night', icons.moon, '야간', info.night], ['output', 'sound', icons.output, '소리'], ['power', 'power', icons.bolt, '전원'], ['lock', 'lock', icons.lock, '잠금']]
     .filter(([id]) => shows(id)).map(([, ...rest]) => quick(...rest)).join('');
-  return `<div class="head pane"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
+  return `<div class="head"><button class="avatar" data-view="settings" title="프로필 사진 바꾸기">${avatar()}</button><div class="who"><b>${esc(info.user)}</b><span>${date}</span></div>
       <button class="round ${info.dark ? 'on' : ''}" data-act="dark" title="Windows 다크 모드">${icons.moon}</button>
       <button class="round bell" data-view="alerts" title="알림 ${notices.count()}개">${icons.bell}${notices.count() ? '<em></em>' : ''}</button>
       <button class="round" data-view="settings" title="설정">${icons.gear}</button></div>
     <div class="controls"><div class="tiles">${net}${bt}</div>
     ${info.brightness == null || !shows('brightness') ? '' : slider('brightness', icons.sun, info.brightness, '밝기')}
     ${status.volume == null || !shows('volume') ? '' : slider('volume', volumeIcon(), status.muted ? 0 : status.volume, '소리')}</div>
-    ${b && shows('battery') ? `<div class="power pane"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
+    ${b && shows('battery') ? `<div class="power"><div class="text"><b>${b.percent}%</b><span class="sub">${remaining(b)}</span></div>
       <div class="meter"><i style="width:${b.percent}%"></i></div><button data-view="power">${icons.leaf}전원 모드</button></div>` : ''}
     ${buttons ? `<div class="quick">${buttons}</div>` : ''}
-    ${tray.length && shows('tray') ? `<div class="tray pane"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
-    ${shows('windows') ? `<button class="native pane" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
+    ${tray.length && shows('tray') ? `<div class="tray"><span class="sub">트레이</span><div>${tray.map((t) => `<button data-tray="${esc(t.id)}" title="${esc(t.tip)}"><img src="${t.image}" alt="${esc(t.tip)}" draggable="false"></button>`).join('')}</div></div>` : ''}
+    ${shows('windows') ? `<button class="native" data-act="open-quick">${icons.windows}<span>Windows 퀵패널 열기</span>${icons.chevron}</button>` : ''}
     ${['ready', 'installing'].includes(update.step) ? config.updateRow(update) : ''}
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
@@ -312,7 +309,6 @@ const isTop = () => settings.position === 'top';
 function placePanel(expanded) {
   requestAnimationFrame(() => followGlass());
   const p = $('#panel').style, from = panelPill().getBoundingClientRect();
-  if (!expanded && $('#panel').matches('.apart:not([hidden])') && !open) { fly(true); return; }
   if (!expanded) {
     Object.assign(p, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
     return;
@@ -322,21 +318,9 @@ function placePanel(expanded) {
   Object.assign(p, { left: `${left}px`, top: `${isTop() ? from.bottom + 8 : from.y - 8 - h}px`, width: `${PANEL_WIDTH}px`, height: `${h}px` });
 }
 
-/** 떠 있는 조각들도 카드처럼 누른 알약에서 커져 나오고, 닫을 때 알약으로 돌아간다. */
-function fly(away) {
-  const body = $('#panel-body'), pill = panelPill().getBoundingClientRect(), panel = $('#panel');
-  fly.now?.cancel();
-  const x = pill.x + pill.width / 2 - panel.offsetLeft - body.offsetWidth / 2, y = pill.y + pill.height / 2 - panel.offsetTop - body.offsetHeight / 2;
-  const small = { translate: `${x}px ${y}px`, scale: .2 }, full = { translate: '0px 0px', scale: 1 };
-  fly.now = away ? motion.play(body, [full, small], 340, undefined, { fill: 'both' }) : motion.play(body, [small, full], 460, motion.SPRING);
-  followGlass(480);
-}
-
 const scrolls = new Map();
 function drawPanel() {
   if (!info || config.dragging()) return;
-  // 첫 화면은 떠 있는 유리 조각들로, 안쪽 화면은 카드 하나로 보인다.
-  if (open) $('#panel').classList.toggle('apart', view === 'main' && document.body.classList.contains('liquid'));
   if (open) devices.enter(view);
   const body = $('#panel-body'), old = $('.scroll', body), before = drawPanel.view;
   if (old) scrolls.set(before, old.scrollTop);
@@ -355,7 +339,6 @@ function drawPanel() {
   }
   drawPanel.view = view;
   if (open) placePanel(true);
-  if (open && !before && $('#panel').classList.contains('apart')) fly(false);
 }
 /** 같은 화면은 달라진 곳만 고쳐 스위치와 막대가 이어서 움직이게 한다. */
 function redraw(body) {
@@ -374,7 +357,6 @@ async function openPanel(next = 'main') {
   view = next; notice = ''; resetting = false; drawPanel.view = null;
   const panel = $('#panel');
   clearTimeout(closePanel.timer);
-  fly.now?.cancel();
   if (!info) info = await invoke('panel');
   open = true;
   panel.hidden = false;

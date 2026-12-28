@@ -118,8 +118,8 @@ function patch(old, next) {
     return;
   }
   if (old.tagName === 'IMG' && old.getAttribute('src') !== next.getAttribute('src')) pop(old);
-  // 유리 조각에 적어 둔 커서의 빛 자리는 다시 그려도 남긴다.
-  const lit = old.matches('.pane, .pill, .card');
+  // 알약과 카드에 적어 둔 커서의 빛 자리는 다시 그려도 남긴다.
+  const lit = old.matches('.pill, .card');
   for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && !(lit && name === 'style')) old.removeAttribute(name);
   for (const { name, value } of next.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
   if (old.tagName === 'INPUT') { if (old !== document.activeElement && next.hasAttribute('value')) old.value = next.value; return; }

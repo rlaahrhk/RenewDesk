@@ -80,9 +80,8 @@ fn set_hits(window: WebviewWindow, rects: Vec<overlay::Rect>) {
 
 #[tauri::command(async)]
 fn set_glass(app: AppHandle, window: WebviewWindow, shapes: Vec<glass::Shape>, liquid: bool) {
-    let scale = window.scale_factor().unwrap_or(1.) as f32;
     let Ok(hwnd) = window.hwnd().map(|h| h.0 as isize) else { return };
-    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes, liquid, scale));
+    let _ = app.run_on_main_thread(move || glass::show(hwnd, &shapes, liquid));
 }
 
 #[tauri::command(async)]

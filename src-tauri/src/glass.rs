@@ -28,9 +28,6 @@ pub struct Shape {
     o: f32,
 }
 
-/// 유리 테두리의 두께(바 창 기준 배율 1일 때 픽셀)
-const RIM: f32 = 3.;
-
 /// 색 행렬 효과. 합성기는 이 이름표만 읽고 실제 그림은 그래픽 카드가 그린다. Windows는 뒤 화면의 색은 바꾸게 해 주지만 휘거나 옮기는 것은 막는다.
 #[implement(IGraphicsEffect, IGraphicsEffectSource, IGraphicsEffectD2D1Interop)]
 struct Effect {
@@ -99,20 +96,15 @@ struct Glass {
     compositor: Compositor,
     root: ContainerVisual,
     brush: CompositionBackdropBrush,
-    /// 테두리와 안쪽 붓의 틀. 효과를 만들지 못하면 흐린 층만 쓴다.
-    lenses: Option<(CompositionEffectFactory, CompositionEffectFactory)>,
-    panes: Vec<Pane>,
+    /// 색을 살리는 붓의 틀. 만들지 못하면 흐리게만 비춘다.
+    lens: Option<CompositionEffectFactory>,
+    panes: Vec<Layer>,
 }
 
 struct Layer {
     visual: SpriteVisual,
     outline: CompositionRoundedRectangleGeometry,
     lens: Option<CompositionEffectBrush>,
-}
-/// 알약 하나: 테두리 층 위에 조금 작은 안쪽 층을 얹는다. 기존 블러에서는 테두리 층만 쓴다.
-struct Pane {
-    rim: Layer,
-    body: Layer,
 }
 
 // 합성 객체는 만든 스레드(메인)에서만 다룬다.
@@ -166,54 +158,47 @@ impl Glass {
             root.SetRelativeSizeAdjustment(Vector2 { X: 1., Y: 1. })?;
             target.SetRoot(&root)?;
             let brush = compositor.CreateHostBackdropBrush()?;
-            let lenses = lens(&compositor, 1.9, 1.45).and_then(|rim| Ok((rim, lens(&compositor, 1.55, 1.06)?))).inspect_err(|e| eprintln!("유리 효과를 쓸 수 없습니다: {e}")).ok();
-            Ok(Self { _target: target, compositor, root, brush, lenses, panes: Vec::new() })
+            let lens = lens(&compositor, 1.5, 1.12).inspect_err(|e| eprintln!("유리 효과를 쓸 수 없습니다: {e}")).ok();
+            Ok(Self { _target: target, compositor, root, brush, lens, panes: Vec::new() })
         }
     }
 
-    fn layer(&self, factory: Option<&CompositionEffectFactory>) -> Result<Layer> {
+    fn layer(&self) -> Result<Layer> {
         let (visual, outline) = (self.compositor.CreateSpriteVisual()?, self.compositor.CreateRoundedRectangleGeometry()?);
         visual.SetClip(&self.compositor.CreateGeometricClipWithGeometry(&outline)?)?;
         self.root.Children()?.InsertAtTop(&visual)?;
-        let lens = factory.map(|f| f.CreateBrush().and_then(|b| b.SetSourceParameter(&"behind".into(), &self.brush).map(|_| b))).transpose()?;
+        let lens = self.lens.as_ref().map(|f| f.CreateBrush().and_then(|b| b.SetSourceParameter(&"behind".into(), &self.brush).map(|_| b))).transpose()?;
         Ok(Layer { visual, outline, lens })
     }
 
-    /// `liquid`면 테두리가 밝고 색이 살아나는 유리로, 아니면 흐리게만 비춘다.
-    fn show(&mut self, shapes: &[Shape], liquid: bool, scale: f32) -> Result<()> {
+    /// `liquid`면 색이 살아나는 유리로, 아니면 흐리게만 비춘다.
+    fn show(&mut self, shapes: &[Shape], liquid: bool) -> Result<()> {
         while self.panes.len() < shapes.len() {
-            let (rim, body) = (self.lenses.as_ref().map(|l| &l.0), self.lenses.as_ref().map(|l| &l.1));
-            let pane = Pane { rim: self.layer(rim)?, body: self.layer(body)? };
+            let pane = self.layer()?;
             self.panes.push(pane);
         }
-        let liquid = liquid && self.lenses.is_some();
         for (i, pane) in self.panes.iter().enumerate() {
-            pane.rim.visual.SetIsVisible(i < shapes.len())?;
-            pane.body.visual.SetIsVisible(i < shapes.len() && liquid)?;
+            pane.visual.SetIsVisible(i < shapes.len())?;
             let Some(s) = shapes.get(i) else { continue };
-            pane.rim.place(s, 0., liquid, &self.brush)?;
-            if liquid {
-                pane.body.place(s, RIM * scale, true, &self.brush)?;
-            }
+            pane.place(s, liquid, &self.brush)?;
         }
         Ok(())
     }
 }
 
 impl Layer {
-    /// 자리에서 `inset`만큼 안쪽에 놓는다. `vivid`가 아니면 흐리게만 비춘다.
-    fn place(&self, s: &Shape, inset: f32, vivid: bool, plain: &CompositionBackdropBrush) -> Result<()> {
-        let size = Vector2 { X: (s.w - inset * 2.).max(0.), Y: (s.h - inset * 2.).max(0.) };
-        let r = (s.r - inset).max(0.);
+    /// `vivid`가 아니면 흐리게만 비춘다.
+    fn place(&self, s: &Shape, vivid: bool, plain: &CompositionBackdropBrush) -> Result<()> {
+        let size = Vector2 { X: s.w, Y: s.h };
         match &self.lens {
             Some(lens) if vivid => self.visual.SetBrush(lens)?,
             _ => self.visual.SetBrush(plain)?,
         }
-        self.visual.SetOffset(Vector3 { X: s.x + inset, Y: s.y + inset, Z: 0. })?;
+        self.visual.SetOffset(Vector3 { X: s.x, Y: s.y, Z: 0. })?;
         self.visual.SetOpacity(s.o)?;
         self.visual.SetSize(size)?;
         self.outline.SetSize(size)?;
-        self.outline.SetCornerRadius(Vector2 { X: r, Y: r })
+        self.outline.SetCornerRadius(Vector2 { X: s.r, Y: s.r })
     }
 }
 
@@ -229,9 +214,9 @@ pub fn start(hwnd: HWND) {
 }
 
 /// 메인 스레드에서 부른다.
-pub fn show(hwnd: isize, shapes: &[Shape], liquid: bool, scale: f32) {
+pub fn show(hwnd: isize, shapes: &[Shape], liquid: bool) {
     GLASS.with_borrow_mut(|all| {
-        if let Some(Err(e)) = all.get_mut(&hwnd).map(|g| g.show(shapes, liquid, scale)) {
+        if let Some(Err(e)) = all.get_mut(&hwnd).map(|g| g.show(shapes, liquid)) {
             eprintln!("배경 블러를 옮기지 못했습니다: {e}");
         }
     });
