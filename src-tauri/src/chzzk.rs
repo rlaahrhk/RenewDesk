@@ -39,6 +39,9 @@ pub struct Live {
     category: String,
     /// 방송을 켠 때(유닉스 밀리초). 모르면 0
     since: i64,
+    /// 지금 보고 있는 사람 수
+    #[serde(default)]
+    viewers: u64,
 }
 
 /// step: off · login(로그인 창이 떠 있음) · wait · ok · expired(다시 로그인해야 함) · failed(응답 없음)
@@ -159,7 +162,7 @@ const JOB: &str = r#"window.__rd = null; (async (full) => {
     if (!d) {
       try { d = await get(`polling/v2/channels/${c.id}/live-status`, 'omit'); seen.set(c.id, d); } catch { d = {}; }
     }
-    live.push({ ...c, title: info.liveTitle ?? d.liveTitle ?? '', category: info.liveCategoryValue ?? d.liveCategoryValue ?? '', since: d.openDate ? Date.parse(d.openDate.replace(' ', 'T') + '+09:00') || 0 : 0 });
+    live.push({ ...c, title: info.liveTitle ?? d.liveTitle ?? '', category: info.liveCategoryValue ?? d.liveCategoryValue ?? '', since: d.openDate ? Date.parse(d.openDate.replace(' ', 'T') + '+09:00') || 0 : 0, viewers: Number(info.concurrentUserCount ?? d.concurrentUserCount) || 0 });
   };
   for (let i = 0; i < items.length; i += 8) await Promise.all(items.slice(i, i + 8).map(one));
   for (const id of [...seen.keys()]) if (!live.some((l) => l.id === id)) seen.delete(id);
@@ -339,7 +342,7 @@ mod tests {
     use super::*;
 
     fn live(id: &str, since: i64) -> Live {
-        Live { channel: Channel { id: id.into(), name: id.into(), image: None }, title: String::new(), category: String::new(), since }
+        Live { channel: Channel { id: id.into(), name: id.into(), image: None }, title: String::new(), category: String::new(), since, viewers: 0 }
     }
 
     #[test]
@@ -357,8 +360,8 @@ mod tests {
 
     #[test]
     fn page_answer_is_read() {
-        let found: Found = serde_json::from_str(r#"{"live":[{"id":"a","name":"가","image":null,"title":"t","category":"저스트 채팅","since":5}],"all":null}"#).unwrap();
-        assert_eq!((found.live[0].channel.name.as_str(), found.live[0].since, found.all.is_none()), ("가", 5, true));
+        let found: Found = serde_json::from_str(r#"{"live":[{"id":"a","name":"가","image":null,"title":"t","category":"저스트 채팅","since":5,"viewers":1234}],"all":null}"#).unwrap();
+        assert_eq!((found.live[0].channel.name.as_str(), found.live[0].since, found.live[0].viewers, found.all.is_none()), ("가", 5, 1234, true));
         assert!(serde_json::from_str::<Found>(r#"{"error":"http"}"#).is_err());
     }
 }

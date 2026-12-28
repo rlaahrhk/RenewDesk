@@ -24,9 +24,13 @@ export function lasted(since, now = Date.now()) {
 }
 const byName = new Intl.Collator('ko-KR', { numeric: true }).compare;
 
+/** 방송 중임을 알리는 빨간 점. 고리가 퍼져 나간다. */
+const DOT = '<i class="cz-dot" aria-hidden="true"></i>';
+const about = (l) => `<span class="cz-about"><span class="cz-tag">${esc(l.category || '주제 없음')}</span>${l.viewers ? `<span class="cz-viewers" title="시청자 수">${icons.viewer}<b class="num">${l.viewers.toLocaleString('ko-KR')}</b>명</span>` : ''}</span>`;
+
 /* ---------- 목록 카드 ---------- */
-const liveRow = (l) => `<button class="cz-row live" data-id="${esc(l.id)}" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-top"><b>${esc(l.name)}</b><span class="sub num">${lasted(l.since)}</span></span>
-  <span class="cz-title">${esc(l.title || '제목 없음')}</span><span class="cz-tag">${esc(l.category || '주제 없음')}</span></span></button>`;
+const liveRow = (l) => `<button class="cz-row live" data-id="${esc(l.id)}" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-top"><b>${esc(l.name)}</b><span class="sub num">${DOT}${lasted(l.since)}</span></span>
+  <span class="cz-title">${esc(l.title || '제목 없음')}</span>${about(l)}</span></button>`;
 const offRow = (c) => `<button class="cz-row off" data-id="${esc(c.id)}" data-href="https://chzzk.naver.com/${esc(c.id)}">${face(c)}<b>${esc(c.name)}</b></button>`;
 
 function body() {
@@ -53,7 +57,7 @@ export function close() { card.close(); }
 export function pill() {
   if (state.step === 'off' || (state.step === 'login' && !state.all.length)) return null;
   const n = state.live.length;
-  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}</span>`, state.step === 'expired' ? '치지직에 다시 로그인해 주세요' : n ? `치지직 · ${n}명 방송 중` : '치지직 · 방송 중인 스트리머 없음'];
+  return [`<span class="cz-logo${n ? ' on' : ''}">${icons.chzzk}${n ? DOT : ''}</span>`, state.step === 'expired' ? '치지직에 다시 로그인해 주세요' : n ? `치지직 · ${n}명 방송 중` : '치지직 · 방송 중인 스트리머 없음'];
 }
 
 /* ---------- 방송을 켰을 때 튀어나오는 카드 ---------- */
@@ -75,8 +79,8 @@ function next() {
   if ($('.card.open')) { next.timer = setTimeout(next, 1000); return; }
   const now = waiting.splice(0, 3);
   clearTimeout(closing);
-  pop.innerHTML = now.map((l) => `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say"><b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
-    <span class="cz-title">${esc(l.title)}</span><span class="cz-tag">${esc(l.category || '주제 없음')}</span></span></button>`).join('');
+  pop.innerHTML = now.map((l) => `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
+    <span class="cz-title">${esc(l.title)}</span>${about(l)}</span></button>`).join('');
   pop.hidden = false;
   const own = $('#w-chzzk'), from = (own?.offsetWidth ? own : $('#island')).getBoundingClientRect(), w = pop.offsetWidth, mid = from.x + from.width / 2;
   const left = Math.max(10, Math.min(innerWidth - w - 10, mid - w / 2));
@@ -93,7 +97,7 @@ pop.addEventListener('pointerleave', () => { if (pop.classList.contains('open'))
 
 /** 설정에서 모양을 미리 본다. 방송 중인 스트리머가 있으면 그 방송으로 보여 준다. */
 export function preview() {
-  waiting = [state.live[0] ?? { id: '', name: '스트리머', image: null, title: '방송 제목이 여기에 나옵니다', category: '저스트 채팅', since: Date.now() }];
+  waiting = [state.live[0] ?? { id: '', name: '스트리머', image: null, title: '방송 제목이 여기에 나옵니다', category: '저스트 채팅', since: Date.now(), viewers: 1234 }];
   next();
 }
 
