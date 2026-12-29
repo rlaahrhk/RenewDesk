@@ -197,6 +197,9 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
 
 /// 보이는 창부터 네 개씩 미리보기를 만든다. 그 사이 전환기가 닫히면 멈춘다.
 fn capture(app: AppHandle, windows: Vec<apps::OpenWindow>, round: usize) {
+    // 고른 크기(ui/switcher.js)에 맞춰 흐리지 않을 만큼만 크게 담는다.
+    let size = crate::settings::get().ui.get("switch_size").and_then(|v| v.as_f64()).unwrap_or(1.35);
+    let (w_max, h_max) = if size > 1.5 { (620, 366) } else { (480, 284) };
     std::thread::spawn(move || {
         // 짧게 눌러 바로 바꾸는 경우에는 캡처하지 않는다.
         std::thread::sleep(Duration::from_millis(60));
@@ -208,7 +211,7 @@ fn capture(app: AppHandle, windows: Vec<apps::OpenWindow>, round: usize) {
                     while OPEN.load(SeqCst) == round {
                         let Some(w) = windows.get(next.fetch_add(1, SeqCst)) else { break };
                         if !w.minimized {
-                            let image = image::window(HWND(w.hwnd as *mut _), 440, 260);
+                            let image = image::window(HWND(w.hwnd as *mut _), w_max, h_max);
                             let _ = app.emit("switcher", Event::Thumb { hwnd: w.hwnd, image });
                         }
                     }

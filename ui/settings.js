@@ -77,7 +77,7 @@ export const PAGES = {
   ] },
   switcher: { icon: 'layers', title: '창 전환기', sub: 'Alt+Tab, 창 배치', groups: [
     ['', [sw('replace_alt_tab', 'Alt+Tab 창 미리보기', '끄면 Windows 기본 화면을 씁니다.'), sw('switch_minimized', '최소화한 창도 표시')]],
-    ['배치', [seg('switch_cols', '한 줄에 보일 창', [[4, '4개'], [5, '5개'], [6, '6개']]), seg('switch_rows', '한 번에 보일 줄', [[1, '1줄'], [2, '2줄'], [3, '3줄']])]],
+    ['배치', [seg('switch_size', '크기', [[1, '작게'], [1.35, '보통'], [1.7, '크게']], '화면이 좁으면 한 번에 보이는 창이 줄어듭니다.'), seg('switch_cols', '한 줄에 보일 창', [[4, '4개'], [5, '5개'], [6, '6개']]), seg('switch_rows', '한 번에 보일 줄', [[1, '1줄'], [2, '2줄'], [3, '3줄']])]],
   ] },
   timer: { icon: 'timer', title: '타이머', sub: '알림음, 울리는 시간', groups: [
     ['', [pick('timer_sound', '알림음', SOUNDS, '고르면 미리 들려줍니다.'), seg('timer_ring_seconds', '울리는 시간', [[30, '30초'], [60, '1분'], [180, '3분']])]],

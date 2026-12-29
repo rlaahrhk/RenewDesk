@@ -3,7 +3,13 @@ import { find, toHangul } from './hangul.js';
 import { fade, rise, stagger, swap } from './motion.js';
 
 const { invoke } = window.__TAURI__.core;
-const CARD = { w: 214, h: 172, gap: 6 }, PAD = 12, FOOT = 38;
+const PAD = 12, FOOT = 38;
+/** 고른 크기 배율에 맞춘 카드. 그림이 주로 커지고 글자는 조금만 커진다. */
+function sized(k) {
+  const name = Math.round(38 + (k - 1) * 16), shot = Math.round(122 * k);
+  return { k, name, shot, w: Math.round(202 * k) + 12, h: shot + name + 12, gap: 6 };
+}
+let CARD = sized(1);
 const root = document.querySelector('#switcher'), list = document.querySelector('#switch-list');
 const frame = document.querySelector('#switch-frame'), queryBox = document.querySelector('#switch-query');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -43,13 +49,18 @@ function filter() {
 }
 
 function draw() {
+  const k = hooks.option('switch_size');
+  if (CARD.k !== k || !root.style.getPropertyValue('--win-w')) {
+    CARD = sized(k);
+    for (const [name, v] of [['w', CARD.w], ['h', CARD.h], ['shot', CARD.shot], ['name', CARD.name], ['text', 12 + (k - 1) * 4], ['icon', 20 + (k - 1) * 12]]) root.style.setProperty(`--win-${name}`, `${v}px`);
+  }
   queryBox.classList.toggle('typed', !!query);
   shown = filter();
   at = Math.max(0, Math.min(at, shown.length - 1));
   const limit = Math.max(2, Math.min(hooks.option('switch_cols'), Math.floor((innerWidth - 40 - PAD * 2) / (CARD.w + CARD.gap))));
   // 검색으로 줄어도 아래 안내가 들어갈 너비는 남긴다.
   const cols = Math.max(2, Math.min(limit, shown.length));
-  const rows = Math.max(1, Math.ceil(shown.length / cols)), seen = Math.min(hooks.option('switch_rows'), rows);
+  const rows = Math.max(1, Math.ceil(shown.length / cols)), fit = Math.floor((innerHeight - 60 - PAD - FOOT + CARD.gap) / (CARD.h + CARD.gap)), seen = Math.max(1, Math.min(hooks.option('switch_rows'), rows, fit));
   const row = Math.floor(at / cols), first = Math.max(0, Math.min(rows - seen, row - seen + 1));
   const place = (e, i) => { e.style.translate = `${(i % cols) * (CARD.w + CARD.gap)}px ${(Math.floor(i / cols) - first) * (CARD.h + CARD.gap)}px`; };
 
