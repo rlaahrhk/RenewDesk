@@ -748,7 +748,7 @@ body:not(.flip) .news .s-news, .flip .news .s-marks { opacity: 0; transition-del
 .u-meter.wait i { animation: u-wait 1.2s ease-in-out infinite alternate; }
 @keyframes u-wait { from { opacity: .3; } }
 
-#toasts { position: absolute; right: 12px; bottom: 56px; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+#toasts { position: absolute; right: 12px; bottom: 56px; width: 340px; display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: translate .3s cubic-bezier(.2, .9, .3, 1); }
 .top #toasts { bottom: auto; top: 56px; }
 [data-toasts=left] #toasts { right: auto; left: 12px; }
 [data-toasts=center] #toasts { right: calc(50% - 170px); }

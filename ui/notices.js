@@ -36,6 +36,19 @@ function fillIcons(box, items) {
 /* ---------- 떠오르는 카드 ---------- */
 const side = () => (hooks.option('toast_side') === 'left' ? -40 : 40);
 
+/** 열려 있는 카드와 겹치면 가까운 빈 옆자리로 비켜선다. 자리가 없으면 그대로 둔다. */
+export function avoid() {
+  if (!root.children.length) return;
+  const moved = parseFloat(root.style.translate) || 0;
+  // 옮기는 중이어도 원래 자리를 기준으로 고른다.
+  const home = root.offsetLeft, w = root.offsetWidth, top = root.offsetTop, bottom = top + root.offsetHeight;
+  const others = [...document.querySelectorAll('.card.open, #menu:not([hidden]), #island:is([data-view=search], [data-view=buds]), #w-chzzk.alert')].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.top < bottom && r.bottom > top);
+  const free = (x) => x >= 12 && x + w <= innerWidth - 12 && others.every((r) => x + w + 8 <= r.left || x >= r.right + 8);
+  const spots = [home, ...others.flatMap((r) => [Math.floor(r.left) - 10 - w, Math.ceil(r.right) + 10])].filter((x, i) => (i === 0 && !others.some((r) => x + w > r.left && x < r.right)) || free(x));
+  const x = (spots.sort((a, b) => Math.abs(a - home) - Math.abs(b - home))[0] ?? home) - home;
+  if (x !== moved) root.style.translate = `${x}px`;
+}
+
 function wait(card) {
   clearTimeout(timers.get(card));
   timers.set(card, setTimeout(() => hide(card), hooks.option('toast_ms')));
@@ -65,6 +78,8 @@ function show(n) {
   card.addEventListener('pointerenter', () => clearTimeout(timers.get(card)));
   card.addEventListener('pointerleave', () => { if (timers.has(card)) wait(card); });
   root.append(card);
+  // 처음 뜨는 카드는 미끄러지지 않고 빈자리에서 바로 나타난다.
+  if (root.children.length === 1) { root.style.transition = 'none'; avoid(); root.offsetWidth; root.style.transition = ''; }
   fillIcons(card, [n]);
   wait(card);
   play(card, [{ opacity: 0, translate: `${side()}px`, scale: .94 }, { opacity: 1, translate: '0px', scale: 1 }], 420, 'cubic-bezier(.3, 1.28, .45, 1)');

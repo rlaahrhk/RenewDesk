@@ -47,6 +47,7 @@ setPx();
 addEventListener('resize', setPx);
 let lastHits = '';
 function syncHits() {
+  notices.avoid();
   const k = devicePixelRatio;
   const rects = [...document.querySelectorAll('.hit')].filter((e) => !e.hidden).map((e) => {
     const r = e.getBoundingClientRect();
