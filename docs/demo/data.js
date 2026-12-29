@@ -21,8 +21,10 @@ const buds={name:'Galaxy Buds3 Pro',left:92,right:88,case:74,single:null};
 const face='face.svg';
 const N=(id,app,title,body,ago,buttons=[],picture=null)=>({id,app,name:NAMES[app],title,body,at:now-ago,picture,buttons});
 const tray=['discord','steam','spotify'].map(id=>({id,tip:NAMES[id],image:I(id)}));
+// 앱 아이콘에 다는 안 읽은 수
+const badge=(n)=>svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="#e5484d"/><text x="8" y="11.8" text-anchor="middle" font-family="Segoe UI,sans-serif" font-weight="700" font-size="11" fill="#fff">${n}</text></svg>`);
 // 창 번호는 아래 wins의 순서(1부터)다.
-const apps=[app('explorer','파일 탐색기',[2]),app('edge','Microsoft Edge',[1,7],true),app('terminal','터미널',[3]),app('discord','Discord',[6]),app('spotify','Spotify',[5]),app('notepad','메모장',[4]),app('photos','사진')];
+const apps=[app('explorer','파일 탐색기',[2]),app('edge','Microsoft Edge',[1,7],true),app('terminal','터미널',[3]),{...app('discord','Discord',[6]),badge:badge(2)},app('spotify','Spotify',[5]),app('notepad','메모장',[4]),app('photos','사진')];
 const rec=(name,ic,m)=>({name,path:name,at:now-m*6e4,icon:I(ic)});
 const mini=(bg,bar,body)=>svg(`<svg xmlns="http://www.w3.org/2000/svg" width="404" height="244" viewBox="0 0 404 244"><rect width="404" height="244" fill="${bg}"/><rect width="404" height="26" fill="${bar}"/>${body}</svg>`);
 const lines=(x,y,ws,c,h=8,g=17)=>ws.map((v,i)=>`<rect x="${x}" y="${y+i*g}" width="${v}" height="${h}" rx="${h/2}" fill="${c}"/>`).join('');
@@ -38,6 +40,19 @@ const midnight=Math.floor((sec+32400)/86400)*86400-32400, hours=Array.from({leng
 const forecast={timezone:'Asia/Seoul',current:{temperature_2m:4,apparent_temperature:1,relative_humidity_2m:48,wind_speed_10m:2.4,weather_code:1,is_day:1},
  hourly:{time:hours,temperature_2m:hours.map(t=>Math.round(2-5*Math.cos((hourOf(t)-3)/12*Math.PI))),weather_code:hours.map((_,i)=>i<5?1:i<11?3:i<17?71:2),is_day:hours.map(t=>+(hourOf(t)>7&&hourOf(t)<18)),precipitation_probability:hours.map((_,i)=>i<5?0:i<11?20:i<17?70:10)},
  daily:{time:Array.from({length:7},(_,i)=>midnight+i*86400),weather_code:[1,71,3,0,2,61,1],temperature_2m_max:[7,3,4,6,8,9,7],temperature_2m_min:[-3,-4,-6,-4,-1,2,-2],precipitation_probability_max:[20,70,20,0,10,60,10]}};
+// 시스템 사용률 카드에 나오는 프로그램 순위
+const prog=(ic,value,count=1)=>({name:NAMES[ic],icon:I(ic),value,count}), MB=2**20, GB=2**30;
+const programs=()=>{const v=(n)=>n*(.85+Math.random()*.3), sort=(l)=>l.sort((a,b)=>b.value-a.value);return {cores:16,memory_used:15.1*GB,memory_total:32*GB,drive:'C:',disk_free:412*GB,
+ cpu:sort([prog('edge',v(7.2),14),prog('discord',v(4.1),6),prog('spotify',v(2.4),5),prog('explorer',v(1.3)),prog('terminal',v(.7),2)]),
+ gpu:sort([prog('edge',v(9.5),14),prog('discord',v(4.6),6),prog('spotify',v(1.6),5),prog('photos',v(.8))]),
+ memory:sort([prog('edge',2.4*GB,14),prog('discord',780*MB,6),prog('spotify',420*MB,5),prog('photos',260*MB),prog('explorer',190*MB)]),
+ disk:sort([prog('edge',v(3.8*MB),14),prog('spotify',v(1.4*MB),5),prog('explorer',v(.6*MB))])}};
+// 치지직 위젯에 나오는 스트리머. 이름, 그림, 방송 제목은 모두 지어낸 것이다.
+const chan=(id,name,bg,ink)=>({id,name,image:svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="${bg}"/><path d="M20 36 24 16l14 12h4l14-12 4 20" fill="#fff"/><ellipse cx="40" cy="48" rx="24" ry="21" fill="#fff"/><g fill="${ink}"><circle cx="31" cy="46" r="3.500"/><circle cx="49" cy="46" r="3.500"/><path d="M36 53q4 5 8 0z"/></g></svg>`)+'#'});
+const chans=[chan('c1','뿡댕이','#f5b84b','#5a3a10'),chan('c2','피엔나','#8fb0f0','#1d2f5e'),chan('c3','아르냥','#a5d6a0','#22502a'),chan('c4','치코','#e79ab3','#5e1f36')];
+const stream=(i,title,category,minutes,viewers)=>({...chans[i],title,category,since:now-minutes*6e4,viewers});
+const lives=[stream(0,'오늘은 새 게임 첫 도전!','종합 게임',0,412),stream(1,'그림 그리면서 이야기해요','저스트 채팅',134,1286)];
+const chzzk=(n)=>({step:'ok',link:'',live:lives.slice(-n),all:chans});
 // 앱 아이콘을 우클릭하면 나오는 점프 목록
 const jump=(name,ic='edge')=>({key:name,name,tip:name,icon:I(ic)});
 const jumps=()=>({groups:[{kind:'pinned',name:'고정됨',items:[jump('제주 여행 코스')]},{kind:'recent',name:'최근 항목',items:[jump('오늘의 날씨'),jump('주말 전시 안내'),jump('파스타 만드는 법')]},{kind:'tasks',name:'작업',items:[jump('새 창'),jump('새 InPrivate 창')]}],pinned:true,file:true,end:true,zoomed:false,iconic:false,sizable:true});

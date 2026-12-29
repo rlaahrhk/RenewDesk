@@ -7,7 +7,7 @@ const media = { app: 'Spotify', icon: I('spotify'), ...songs[0], playing: true, 
 const status = { battery: { percent: 82, charging: false, minutes: 312 }, network: '우리집 Wi-Fi', wifi: true, volume: 46, muted: false, mic_muted: false };
 const panel = { user: '치코', avatar: null, avatar_custom: false, dark: true, night: false, brightness: 72, wifi_on: true, bluetooth_on: true, bluetooth_device: null };
 const defaults = { replace_taskbar: true, replace_alt_tab: true, alt_space: true, own_start: true, win_key: true, own_toast: true, position: 'bottom', slider_color: 'white', world_zone: 'Asia/Seoul', city: '서울', latitude: 37.5665, longitude: 126.978, search_engine: 'google', hide_on_fullscreen: true, timer_sound: 'Alarm01', timer_ring_seconds: 60, auto_update: true };
-const settings = { ...defaults, glass: 56, clock_hint: false, media_added: true, toast_ms: 4200, buds_ms: 2200, widget_layout: { left: ['memory', 'cpu', 'ai'], right: ['media', 'github'] }, start_pins: ['edge', 'explorer', 'discord', 'spotify', 'terminal', 'notepad', 'photos', 'outlook', 'calc', 'store', 'paint', 'settings'] };
+const settings = { ...defaults, glass: 56, clock_hint: false, media_added: true, toast_ms: 4200, buds_ms: 2200, switch_cols: 4, widget_layout: { left: ['system', 'ai'], right: ['media', 'github', 'chzzk'] }, start_pins: ['edge', 'explorer', 'discord', 'spotify', 'terminal', 'notepad', 'photos', 'outlook', 'calc', 'store', 'paint', 'settings'] };
 let call = null, timer = null, menu = jumps();
 
 const setMedia = (next) => { Object.assign(media, next, { at: Date.now() }); emit('media', { ...media }); };
@@ -28,13 +28,14 @@ const shot = (i) => wins[i][2].replace(encodeURIComponent(songs[0].art), encodeU
 const activate = (hwnd) => { for (const a of apps) a.active = a.windows.includes(hwnd); emit('apps', structuredClone(apps)); };
 const answers = {
   act,
-  ready: () => ({ settings, defaults, version: '', autostart: true, apps, accent: { color: [0, 120, 212], light: [96, 205, 255] }, glass: true, tray, timer, buds: null, widgets, notices: [], call, media: { ...media }, claudeLinked: true, update: { step: 'off' } }),
+  ready: () => ({ settings, defaults, version: '', autostart: true, apps, accent: { color: [0, 120, 212], light: [96, 205, 255] }, glass: true, tray, timer, buds: null, widgets, notices: [], chzzk: chzzk(1), call, media: { ...media }, claudeLinked: true, update: { step: 'off' } }),
   status: () => structuredClone(status), panel: () => ({ ...panel }),
   set_brightness: ({ percent }) => { panel.brightness = percent; }, set_volume: ({ percent }) => { status.volume = percent; },
   installed_apps: () => Object.entries(NAMES).map(([id, name]) => ({ id, name })), app_icon: ({ id }) => I(id),
   recent_files: () => [rec('여행 계획.xlsx', 'notepad', 12), rec('발표 자료.pdf', 'edge', 48), rec('회의 메모.txt', 'notepad', 95)],
   app_windows: ({ id }) => wins.flatMap((w, i) => (w[0] === id ? [win(i)] : [])), window_shot: ({ hwnd }) => shot(hwnd - 1),
   window_action: ({ hwnd, action }) => { if (action !== 'close') activate(hwnd); },
+  programs,
   open_windows: () => [], find_files: () => [], start_pins: () => settings.start_pins,
   timer_action: ({ action, ms }) => {
     const mine = timer = action === 'start' ? { end: Date.now() + ms, total: ms, paused: null, ringing: false } : null;
@@ -55,9 +56,9 @@ window.__TAURI__ = { core: { invoke: async (name, args) => answers[name]?.(args)
 // 브라우저 확장 프로그램이 window.fetch를 바꿔도 영향이 없게, build.ps1이 앱의 fetch를 이 함수로 바꿔 묶는다.
 window.demoFetch = async (url) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => (String(url).includes('lrclib') ? lyric(media.title, media.artist, media.duration / 1000) : String(url).includes('er-api') ? { result: 'success', rates: { USD: 1, KRW: 1400, EUR: .9, JPY: 150 }, time_last_update_unix: sec } : forecast) });
 // 보고 있던 페이지의 초점과 스크롤을 빼앗지 않는다. 가짜 커서에는 실제 포인터가 없다.
-// 앱이 곡이 바뀐 뒤 가사(1.5초)와 다음 트랙(0.7초)을 찾기 전에 기다리는 시간을 줄인다.
+// 앱이 곡이 바뀐 뒤 가사(1.5초)와 다음 트랙(0.7초)을 찾기 전에 기다리는 시간과, 방송 알림이 커져 있는 시간(3초)을 줄인다.
 const later = window.setTimeout;
-window.setTimeout = (f, ms, ...a) => later(f, ms === 1500 || ms === 700 ? 60 : ms, ...a);
+window.setTimeout = (f, ms, ...a) => later(f, ms === 1500 || ms === 700 ? 60 : ms === 3000 ? 1900 : ms, ...a);
 HTMLElement.prototype.focus = () => {};
 Element.prototype.setPointerCapture = () => {};
 
@@ -125,7 +126,7 @@ async function type(input, text) {
 /* ---------- 카메라가 볼 자리 ---------- 열린 카드가 있으면 그 카드에서 쓰는 자리를, 없으면 커서 둘레를 본다. 움직임은 바깥의 site.js가 맡는다. */
 const look = { key: '', x: 0, y: 0, moved: true };
 function watch() {
-  const cards = [...document.querySelectorAll('.card, .toast, #island:is([data-view=search], [data-view=buds], .ringing)')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.id !== 'panel' || e.classList.contains('open')));
+  const cards = [...document.querySelectorAll('.card, .toast, #island:is([data-view=search], [data-view=buds], .ringing), #w-chzzk.alert')].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && (e.id !== 'panel' || e.classList.contains('open')));
   const boxes = cards.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 40 && r.height > 20);
   const key = cards.map((e) => e.id || 'toast').join();
   // 막 열린 카드는 위쪽부터 보여 주고, 커서가 움직이면 커서를 따라간다.
@@ -223,6 +224,15 @@ const scenes = {
     await click('#menu [data-do=more]', .3); await wait(2000);
     await click('#menu [data-do=back]', .3); await wait(500);
   },
+  async system() { if (await click('#w-system')) { await wait(4600); await click('#w-system'); } },
+  /* 방송을 켜면 알리고, 알림이 사라진 뒤 로고를 누르면 목록이 뜬다. 바에 자리가 없어 알약이 커지는 대신 카드가 나온다. */
+  async chzzk() {
+    if (!seen($('#w-chzzk'))) return;
+    await go($('#w-github'));
+    emit('chzzk', { state: chzzk(2), fresh: ['c1'] }); await wait(7000);
+    await click('#w-chzzk'); await wait(3000);
+    await click('#w-chzzk');
+  },
   async github() { if (await click('#w-github')) { await wait(2200); await click('#w-github'); } },
   async ai() { if (await click('#w-ai')) { await wait(2200); await click('#w-ai'); } },
   async buds() { emit('buds', { device: buds, fresh: true }); await wait(4300); emit('buds', { device: null }); },
@@ -246,7 +256,7 @@ setInterval(() => {
   emit('media-level', media.playing ? beat : 0);
   if (call) emit('call-level', [Math.max(0, Math.sin(t * 1.3)) * Math.random(), call.muted ? 0 : Math.max(0, -Math.sin(t * 1.3)) * Math.random()]);
 }, 60);
-const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2), gb: 15.1, cpu: Math.round(18 + 9 * Math.sin(t / 2.1) + 6 * Math.sin(t * 1.7)) });
+const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2), gb: 15.1, cpu: Math.round(18 + 9 * Math.sin(t / 2.1) + 6 * Math.sin(t * 1.7)), gpu: Math.round(14 + 8 * Math.sin(t / 3.3) + 4 * Math.sin(t * 1.3)), disk: Math.max(1, Math.round(5 + 9 * Math.sin(t / 1.6) * Math.sin(t * .7))), ssd: true });
 
 (async () => {
   while (!document.body.classList.contains('ready')) await frame();
@@ -271,5 +281,6 @@ const usage = (t) => emit('usage', { memory: 47 + Math.round(Math.sin(t / 9) * 2
     menu = jumps();
     activate(1);
     setMedia({ ...songs[0], position: 42000, playing: true });
+    emit('chzzk', { state: chzzk(1), fresh: [] });
   }
 })();
