@@ -1,5 +1,5 @@
 // 휠로 굴리던 목록이 맨 위나 맨 아래에 닿으면 내용이 살짝 밀려났다가 튕겨 돌아온다. 넘치는 목록이면 어디든 저절로 적용된다.
-import { still } from './motion.js';
+import { lively, still } from './motion.js';
 
 const MOST = 56; // 아무리 굴려도 이보다 멀리 밀리지 않는다(px).
 const STIFF = 230, DAMP = 17; // 용수철의 세기와 잦아드는 정도
@@ -53,7 +53,7 @@ function arrive(box) {
 }
 
 addEventListener('wheel', (e) => {
-  if (e.ctrlKey || e.shiftKey || !e.deltaY || still()) return;
+  if (e.ctrlKey || e.shiftKey || !e.deltaY || still() || !lively()) return;
   const box = scroller(e.target);
   if (!box) return;
   const now = performance.now(), w = wheels.get(box) ?? { spill: 0, at: 0, goal: 0 };

@@ -1,10 +1,12 @@
 // 움직임 도구. 바뀐 부분만 고쳐 CSS 전환이 살아 있게 하고, 나타나고 옮겨 가는 모습을 그린다.
-export const SPRING = 'cubic-bezier(.3, 1.28, .45, 1)';
+/** 튀는 정도(0~1). style.css의 --spring과 맞춘다. */
+export const lively = () => hooks.lively?.() ?? 1;
+const spring = () => `cubic-bezier(.3, ${1 + .28 * lively()}, .45, 1)`;
 const SMOOTH = 'cubic-bezier(.2, .9, .3, 1)';
 // style.css의 --text와 맞춘다. 옛 글자가 거의 사라졌을 때 새 글자가 나타나기 시작한다.
 const TEXT = 300, WAIT = 250, EASE = 'ease-in-out';
 let hooks = { calm: () => true, follow() {} };
-/** calm: 움직임을 줄일지, follow(ms): 알약이 움직이는 동안 블러가 따라오게 한다. */
+/** calm: 움직임을 줄일지, lively: 튀는 정도, together: 차례 없이 한꺼번에 나타낼지, follow(ms): 알약이 움직이는 동안 블러가 따라오게 한다. */
 export const setup = (h) => { hooks = h; };
 
 export const still = () => hooks.calm() || document.hidden || !document.body.classList.contains('ready');
@@ -14,13 +16,13 @@ export function play(e, frames, duration, easing = SMOOTH, more) {
   return e.animate(frames, { duration, easing, fill: 'backwards', ...more });
 }
 
-export const pop = (e, delay = 0) => play(e, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1 }], 340, SPRING, { delay });
+export const pop = (e, delay = 0) => play(e, [{ opacity: 0, scale: .9 - .5 * lively() }, { opacity: 1, scale: 1 }], 340, spring(), { delay });
 export const rise = (e, delay = 0, y = 10, x = 0) => play(e, [{ opacity: 0, translate: `${x}px ${y}px` }, { opacity: 1, translate: '0px 0px' }], 320, SMOOTH, { delay });
 /** 차례로 나타난다. 뒤쪽이 늦지 않게 간격은 여덟 번째에서 멈춘다. */
-export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i) => show(e, Math.min(i, 8) * gap));
-export const bounce = (e) => play(e, [{ translate: '0 0', easing: 'ease-out' }, { translate: '0 -9px', offset: .3, easing: 'ease-in' }, { translate: '0 0', offset: .6, easing: 'ease-out' }, { translate: '0 -3px', offset: .78, easing: 'ease-in' }, { translate: '0 0' }], 620, 'linear');
+export const stagger = (list, show = rise, gap = 26) => [...list].forEach((e, i) => show(e, hooks.together?.() ? 0 : Math.min(i, 8) * gap));
+export const bounce = (e) => lively() && play(e, [{ translate: '0 0', easing: 'ease-out' }, { translate: `0 ${-9 * lively()}px`, offset: .3, easing: 'ease-in' }, { translate: '0 0', offset: .6, easing: 'ease-out' }, { translate: `0 ${-3 * lively()}px`, offset: .78, easing: 'ease-in' }, { translate: '0 0' }], 620, 'linear');
 export const fade = (e) => play(e, [{ opacity: 0 }, { opacity: 1 }], 220);
-export const grow = (e, delay = 0) => play(e, [{ width: 0 }, {}], 620, SPRING, { delay });
+export const grow = (e, delay = 0) => play(e, [{ width: 0 }, {}], 620, spring(), { delay });
 /** 바뀐 글자를 흐린 상태에서 나타나게 한다. 글자가 바뀌는 곳은 모두 이 속도로 흐려졌다 나타난다. */
 export const swap = (e) => play(e, [{ opacity: 0 }, { opacity: 1 }], TEXT, EASE);
 export function say(e, text) {
@@ -48,7 +50,7 @@ export function digits(e, text) {
     if (before === c) return was[at];
     const cell = digit(c), moving = cell.firstChild;
     if (before) moving.append(Object.assign(document.createElement('i'), { className: 'gone', textContent: before }));
-    moving.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: SPRING }).onfinish = () => moving.querySelector('.gone')?.remove();
+    moving.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: spring() }).onfinish = () => moving.querySelector('.gone')?.remove();
     return cell;
   });
   if (more) e.replaceChildren(...next);
@@ -75,8 +77,8 @@ export function turn(e, text) {
   line.style.translate = at;
   old.classList.add('gone');
   e.append(next);
-  old.animate([{ translate: '0 0' }, { translate: '0 -100%' }], { duration: 420, easing: SPRING, fill: 'forwards' }).onfinish = () => old.remove();
-  next.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: SPRING });
+  old.animate([{ translate: '0 0' }, { translate: '0 -100%' }], { duration: 420, easing: spring(), fill: 'forwards' }).onfinish = () => old.remove();
+  next.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 420, easing: spring() });
 }
 /** data-roll에 적힌 시각은 숫자로, data-line에 적힌 글은 한 줄로 채운다. */
 const fillRolls = (n) => {
@@ -200,5 +202,5 @@ export function leave(e) {
 /** 묶음 단추에서 고른 자리 표시가 예전 자리에서 미끄러져 온다. */
 export function slide(from, to) {
   if (still() || !from || !to || from === to) return;
-  to.animate([{ translate: `${from.offsetLeft - to.offsetLeft}px`, width: `${from.offsetWidth}px` }, { translate: '0px', width: `${to.offsetWidth}px` }], { duration: 340, easing: SPRING, pseudoElement: '::before' });
+  to.animate([{ translate: `${from.offsetLeft - to.offsetLeft}px`, width: `${from.offsetWidth}px` }, { translate: '0px', width: `${to.offsetWidth}px` }], { duration: 340, easing: spring(), pseudoElement: '::before' });
 }

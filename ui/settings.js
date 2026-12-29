@@ -1,7 +1,7 @@
 // 설정 화면의 분류와 항목. 여기에 한 줄을 더하면 화면에 나온다. 값을 저장하고 적용하는 일은 main.js가 한다.
 import { icons } from './icons.js';
 import { LINKING } from './chzzk.js';
-import { ACCENTS, DEFAULTS } from './defaults.js';
+import { ACCENTS, DEFAULTS, motionOf } from './defaults.js';
 import { SOURCES, order } from './lyrics.js';
 import { chosen } from './places.js';
 
@@ -26,8 +26,9 @@ export const PAGES = {
     ['', [seg('theme', '화면 모드', [['dark', '다크'], ['light', '화이트'], ['windows', 'Windows와 같게']])]],
     ['배경', [seg('material', '재질', [['liquid', '리퀴드 글라스'], ['blur', '기본 블러']]), sw('blur', '배경 블러', '끄면 불투명한 배경을 씁니다.'), range('glass', '배경 진하기', 30, 95, 1, '%')]],
     ['색', [colors('accent', '강조색', ACCENTS)]],
-    ['알약에 커서를 올렸을 때', [range('hover_size', '커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '튀는 정도', 0, 100, 5, '%')]],
-    ['움직임', [sw('calm', '애니메이션 줄이기', '켜면 알약도 움직이지 않습니다.')]],
+    ['움직임', [seg('motion', '애니메이션 강도', [['off', '끄기'], ['soft', '약하게'], ['full', '기본']]),
+      range('open_bounce', '열리고 닫힐 때 튀는 정도', 0, 100, 10, '%'), sw('one_by_one', '차례로 나타나기', '끄면 아이콘과 목록이 한꺼번에 나타납니다.'),
+      range('hover_size', '커서를 올리면 커지는 정도', 0, 6, .5, '%'), range('hover_bounce', '커서를 올리면 튀는 정도', 0, 100, 5, '%')]],
     ['Windows', [{ type: 'state', act: 'dark', state: 'dark', title: 'Windows 다크 모드' }, { type: 'state', act: 'night', state: 'night', title: '야간 모드' }, go('open-background', '배경화면 바꾸기')]],
   ] },
   bar: { icon: 'bar', title: '바와 앱 목록', sub: '위치, 작업 표시줄, 아이콘 크기', groups: [
@@ -141,19 +142,21 @@ function aiRow(id, data) {
 }
 
 function row(r, c, page) {
-  const now = c.settings[r.key];
+  const now = r.key === 'motion' ? motionOf(c.settings) : c.settings[r.key];
+  // 애니메이션을 끄면 세부 항목은 쓰이지 않는다.
+  const idle = c.settings.calm && ['open_bounce', 'one_by_one', 'hover_size', 'hover_bounce'].includes(r.key);
   switch (r.type) {
     case 'switch': {
       const [list, id] = r.key.split(':');
       const on = id ? !c.settings[list].includes(id) : r.key === 'autostart' ? c.autostart : r.key === 'claude' ? c.claudeLinked : now;
-      return toggleRow(`data-set="${r.key}"`, r.title, r.sub, on);
+      return toggleRow(`data-set="${r.key}" ${idle ? 'disabled' : ''}`, r.title, r.sub, on);
     }
     case 'state': return toggleRow(`data-act="${r.act}"`, r.title, '', c.info[r.state]);
     case 'segment': return `<div class="row">${label(r.title, r.sub)}<span class="segment" role="radiogroup" aria-label="${r.title}">${r.options.map(([v, n], i) => `<button role="radio" aria-checked="${v === now}" data-pick="${r.key}" data-at="${i}">${n}</button>`).join('')}</span></div>`;
     case 'pick': return `<button class="row" data-view="${page}/${r.key}">${label(r.title, r.sub)}<span class="value">${optionName(r.key, now)}${icons.chevron}</span></button>`;
     case 'city': return `<button class="row" data-city="${r.kind}">${label(r.title)}<span class="value">${esc(chosen(r.kind, c.settings).name)}${icons.chevron}</span></button>`;
     case 'colors': return `<div class="row">${label(r.title)}<span class="swatches">${r.options.map(([v, n], i) => `<button data-pick="${r.key}" data-at="${i}" title="${n}" aria-pressed="${v === now}" style="background:rgb(${c.rgb(v)})"></button>`).join('')}</span></div>`;
-    case 'range': return `<label class="row stack"><span class="line">${r.title}<b class="num">${now}${r.unit}</b></span><input type="range" data-range="${r.key}" data-unit="${r.unit}" min="${r.min}" max="${r.max}" step="${r.step}" value="${now}"></label>`;
+    case 'range': return `<label class="row stack${idle ? ' idle' : ''}"><span class="line">${r.title}<b class="num">${now}${r.unit}</b></span><input type="range" data-range="${r.key}" data-unit="${r.unit}" min="${r.min}" max="${r.max}" step="${r.step}" value="${now}" ${idle ? 'disabled' : ''}></label>`;
     case 'link': return `<button class="row" data-view="${r.view}">${label(r.title, r.sub)}${icons.chevron}</button>`;
     case 'sources': return order(c.settings.lyrics_order).map((id) => { const [, name, sub] = SOURCES.find(([s]) => s === id); return `<div class="row source" data-source="${id}">${toggleRow(`data-set="lyrics_off:${id}"`, name, sub, !c.settings.lyrics_off.includes(id))}<span class="grip" title="끌어서 순서 바꾸기"><i></i></span></div>`; }).join('');
     case 'act': return `<button class="row" data-act="${r.act}">${label(r.title, r.sub)}</button>`;

@@ -12,7 +12,7 @@ export const nameOf = (id) => WIDGETS.find(([w]) => w === id)[1];
 
 /** 화면에서만 쓰는 설정의 기본값. Rust도 쓰는 설정의 기본값은 settings.rs에 있다. */
 export const DEFAULTS = {
-  theme: 'dark', blur: true, material: 'liquid', glass: 64, accent: 'windows', calm: false, hover_size: 3.5, hover_bounce: 50,
+  theme: 'dark', blur: true, material: 'liquid', glass: 64, accent: 'windows', calm: false, open_bounce: 100, one_by_one: true, hover_size: 3.5, hover_bounce: 50,
   start_pins: null, start_recent: true, clock_hint: true, toast_ms: 6000, toast_side: 'right', toast_text: true,
   show_start: true, show_apps: true, show_dots: true, app_icon: 24, app_preview: true, preview_peek: true,
   clock_24: false, clock_seconds: false, clock_month: false, clock_date: true, clock_weekday: true,
@@ -24,6 +24,15 @@ export const DEFAULTS = {
   sub_weather: false, sub_widgets: false, sub_status: false,
   show_call: true, buds_card: true, buds_ms: 4500,
 };
+
+/** 애니메이션 강도: 고르면 세부 항목을 한꺼번에 바꾼다. */
+export const MOTION = {
+  off: { calm: true },
+  soft: { calm: false, open_bounce: 0, one_by_one: false, hover_size: 1, hover_bounce: 0, slider_spring: false },
+  full: { calm: false, ...Object.fromEntries(['open_bounce', 'one_by_one', 'hover_size', 'hover_bounce', 'slider_spring'].map((k) => [k, DEFAULTS[k]])) },
+};
+/** 지금 설정과 맞는 강도. 세부 항목을 따로 바꿨으면 'own'. */
+export const motionOf = (s) => Object.keys(MOTION).find((m) => Object.entries(MOTION[m]).every(([k, v]) => s[k] === v)) ?? 'own';
 
 /** 저장된 설정에 기본값을 채우고, 예전 버전의 모양이면 지금 모양으로 바꾼다. */
 export function complete(saved) {

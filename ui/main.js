@@ -1,5 +1,5 @@
 import { icons } from './icons.js';
-import { accentOf, complete, hexRgb, isHex, textOn } from './defaults.js';
+import { MOTION, accentOf, complete, hexRgb, isHex, textOn } from './defaults.js';
 import * as switcher from './switcher.js';
 import * as island from './island.js';
 import * as widgets from './widgets.js';
@@ -152,6 +152,8 @@ function paintHover(size, bounce) {
   const s = document.documentElement.style;
   s.setProperty('--grow', size / 100);
   s.setProperty('--kick', 1 + bounce * .028);
+  // 앱 아이콘이 커지는 정도도 함께 줄인다. 기본(3.5%)보다 크게 해도 아이콘은 겹치지 않게 그대로 둔다.
+  s.setProperty('--swell', Math.min(1, size / 3.5));
 }
 /** 설정을 바꾸면 가운데 알약이 한 번 커졌다 돌아와 느낌을 바로 보여 준다. */
 function tryHover() {
@@ -632,7 +634,8 @@ async function save(key, value) {
     drawPanel();
     return;
   }
-  if (key === 'autostart') await store({}, true);
+  if (key === 'motion') { await store(MOTION[value]); if (value !== 'off') tryHover(); }
+  else if (key === 'autostart') await store({}, true);
   else if (id) await store((now) => ({ [list]: now[list].includes(id) ? now[list].filter((x) => x !== id) : [...now[list], id] }));
   else await store((now) => ({ [key]: value ?? !now[key] }));
   if (key === 'timer_sound' && !notice) invoke('timer_action', { action: 'preview', ms: 0 });
@@ -664,6 +667,7 @@ function apply(old) {
   paintAccent();
   paintGlass(settings.glass);
   paintHover(settings.hover_size, settings.hover_bounce);
+  root.style.setProperty('--lively', settings.open_bounce / 100);
   setGlass();
   $('#apps').hidden = !settings.show_apps;
   $('#status').hidden = !shown('status');
@@ -684,7 +688,7 @@ function apply(old) {
 /** 알약이 가운데부터 바깥으로 차례로 올라온다. */
 function enterBar() {
   const pills = [...widgets.pills()].filter((e) => e.offsetWidth), middle = pills.indexOf($('#island'));
-  pills.forEach((e, i) => motion.rise(e, Math.abs(i - middle) * 45, isTop() ? -30 : 30));
+  pills.forEach((e, i) => motion.rise(e, settings.one_by_one ? Math.abs(i - middle) * 45 : 0, isTop() ? -30 : 30));
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
@@ -783,7 +787,7 @@ document.addEventListener('click', (e) => {
 });
 
 /* ---------- 시작 ---------- */
-motion.setup({ calm: calmNow, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
+motion.setup({ calm: calmNow, lively: () => (settings?.open_bounce ?? 100) / 100, together: () => settings?.one_by_one === false, follow: (ms) => requestAnimationFrame(() => followGlass(ms)) });
 devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text) => { notice = text; }, dragging: () => !!dragging, info: () => info });
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
