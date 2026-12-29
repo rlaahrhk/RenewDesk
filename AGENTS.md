@@ -25,7 +25,7 @@ src-tauri/src/
 ├─ buds.rs       # 이어버드 연결 감지, 갤럭시 버즈 잔량 읽기
 ├─ call.rs       # 통화 감지(앱의 녹음 세션), 내 소리·상대 소리 크기
 ├─ media.rs      # 재생 중인 음악·영상 정보, 재생 조절, 소리 크기
-├─ browser.rs    # 브라우저 주소창에서 YouTube 번호·SoundCloud, 치지직 팔로우 화면의 글자 읽기
+├─ browser.rs    # 브라우저 주소창에서 YouTube 번호·SoundCloud, 치지직 화면의 채널 번호 읽기
 ├─ chzzk.rs      # 치지직 팔로우 목록 가져오기, 방송 상태
 ├─ queue.rs      # Spotify 창에서 다음 트랙 읽기(접근성)
 ├─ controls.rs   # 통화 앱 창의 단추 읽기·누르기, Discord 채널·참가자 읽기(접근성)
@@ -102,7 +102,7 @@ ui/
 - 앱의 Shell_NotifyIcon → tray.rs의 Shell_TrayWnd 창 → 원래 작업 표시줄에도 전달
 - 사용률 기록(Clau `usage.json`·`--claude-status(-pass)`·Codex 세션) → 5분 넘게 묵으면 `claude -p /usage`·`codex app-server`에 물음 → widgets.rs
 - `gh api`(없거나 로그인 전이면 설정에서 `github-connect`) → widgets.rs → `widgets` 이벤트
-- 치지직 연결 → 기본 브라우저에 팔로우 목록 → browser.rs가 화면 글자 읽기 → `chzzk.json` → chzzk.rs 방송 상태 확인(로그인 없이) → `chzzk` 이벤트 → chzzk.js
+- 치지직 연결 → 기본 브라우저에 치지직 채널별 알림 설정 → browser.rs가 채널 번호 읽기 → `chzzk.json` → chzzk.rs 방송 상태 확인(로그인 없이) → `chzzk` 이벤트 → chzzk.js
 - 알약 자리·모양 → `set_hits`·`set_glass` → overlay.rs 클릭 통과, glass.rs 블러
 - 위젯 편집 → editor.js → `widget_layout` 저장 → widgets.js가 바에 배치
 - 설치 창 → `start_info`(쓰던 설정) → 단계별 선택 → `run_install` → 최신 버전 받기(`latest.json`, 실패하면 안에 든 것) → NSIS `/S` → 바꾼 설정만 settings.json에 덮어쓰기

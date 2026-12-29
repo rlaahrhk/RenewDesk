@@ -1,5 +1,5 @@
-//! 치지직에서 팔로우한 스트리머의 방송 상태. 팔로우 목록은 이용자가 이미 로그인한 브라우저에서 열고, 화면에 나온 글자를 읽는다.
-//! 비밀번호와 쿠키는 읽지 않는다. 방송 상태는 로그인 없이 볼 수 있는 주소로 따로 묻는다.
+//! 치지직에서 팔로우한 스트리머의 방송 상태. 팔로우 목록은 이용자가 이미 로그인한 브라우저에 치지직의 채널별 알림 설정 화면을 열고, 거기 나온 채널 번호를 읽는다.
+//! 비밀번호와 쿠키는 읽지 않는다. 이름과 방송 상태는 로그인 없이 볼 수 있는 주소로 따로 묻는다.
 use crate::{apps, browser, settings, system};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -15,12 +15,14 @@ use windows::Foundation::Uri;
 use windows::Web::Http::Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCacheWriteBehavior, HttpCookieUsageBehavior};
 use windows::Web::Http::HttpClient;
 
-/// 브라우저에서 열 팔로우 목록. 이미 로그인한 브라우저라면 목록이 글자로 나온다.
-const LIST: &str = "https://api.chzzk.naver.com/service/v1/channels/followings?page=0&size=505&sortType=FOLLOW";
-const LOGIN: &str = "https://nid.naver.com/nidlogin.login?url=https%3A%2F%2Fapi.chzzk.naver.com%2Fservice%2Fv1%2Fchannels%2Ffollowings%3Fpage%3D0%26size%3D505%26sortType%3DFOLLOW";
-/// 목록이 열린 창은 제목에 주소가 나온다.
-const HOST: &str = "api.chzzk.naver.com";
-const LIST_TITLE: &str = "api.chzzk.naver.com/service/v1/channels/followings";
+/// 브라우저에서 열 화면. 팔로우한 채널이 프로필 사진과 함께 500명까지 한 번에 나온다.
+const LIST: &str = "https://chzzk.naver.com/settings/channel-notice";
+const LOGIN: &str = "https://nid.naver.com/nidlogin.login?url=https%3A%2F%2Fchzzk.naver.com%2Fsettings%2Fchannel-notice";
+const TITLE: &str = "CHZZK";
+/// 채널마다 있는 알림 확인란의 번호는 이 뒤에 채널 번호가 붙는다.
+const MARK: &str = "channel-notice-";
+/// 로그인하지 않았으면 이 제목만 나오고 목록이 비어 있다.
+const HEADING: &str = "채널별 알림 설정";
 const EVERY: Duration = Duration::from_secs(60);
 /// 로그인할 시간까지 넉넉히 기다린다.
 const LINKING: Duration = Duration::from_secs(5 * 60);
@@ -107,22 +109,29 @@ pub fn connect(app: AppHandle) {
     apps::open_url(LIST);
     std::thread::spawn(move || {
         system::com();
-        let (until, mut asked) = (Instant::now() + LINKING, false);
+        let until = Instant::now() + LINKING;
+        let (mut before, mut bare, mut asked) = (Vec::new(), 0, false);
         while mine() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(700));
-            match browser::page(HOST, look) {
-                Some(Page::List(all)) => {
+            let pages = browser::marks(TITLE, MARK);
+            let ids = channel_ids(pages.iter().flat_map(|(_, ids)| ids));
+            // 목록을 그리는 중일 수 있으므로 두 번 이어서 같을 때 받아들인다.
+            if !ids.is_empty() && ids == before {
+                let all = named(&ids);
+                if !all.is_empty() {
                     if mine() {
                         send(Ask::Linked(all));
                     }
                     return;
                 }
-                Some(Page::SignedOut) if !asked && mine() => {
-                    asked = true;
-                    put(&app, Vec::new(), |s| s.link = "login");
-                    apps::open_url(LOGIN);
-                }
-                _ => {}
+            }
+            before = ids;
+            // 불러오는 동안에도 비어 있으므로 한동안 그대로일 때만 로그인하지 않은 것으로 본다.
+            bare = if before.is_empty() && pages.iter().any(|(text, _)| signed_out(text)) { bare + 1 } else { 0 };
+            if bare >= 7 && !asked && mine() {
+                asked = true;
+                put(&app, Vec::new(), |s| s.link = "login");
+                apps::open_url(LOGIN);
             }
         }
         if mine() {
@@ -131,45 +140,26 @@ pub fn connect(app: AppHandle) {
     });
 }
 
-#[derive(PartialEq, Debug)]
-enum Page {
-    List(Vec<Channel>),
-    SignedOut,
+fn signed_out(text: &str) -> bool {
+    // 그림이 있던 자리는 U+FFFC로 나온다.
+    text.trim_end_matches(['\u{fffc}', '\n', '\r', ' ']).ends_with(HEADING)
 }
-fn look(title: &str, text: &str) -> Option<Page> {
-    if title.contains(LIST_TITLE) && text.contains("followingList") {
-        return Some(Page::List(channels(text)));
-    }
-    // 치지직의 답이 글자로 나오거나, 브라우저의 오류 화면이 나온다.
-    (text.contains("HTTP ERROR 401") || text.trim_start().starts_with(r#"{"code":401"#)).then_some(Page::SignedOut)
-}
-
-/// 화면 글자에서 채널만 골라낸다. 브라우저가 줄 번호나 여백을 넣어 보여도 읽을 수 있게 항목 이름으로 찾는다.
-fn channels(text: &str) -> Vec<Channel> {
-    let mut all: Vec<Channel> = Vec::new();
-    let mut rest = text;
-    while let Some(at) = rest.find("channel") {
-        rest = &rest[at + "channel".len()..];
-        let Some((key, value)) = ["Id", "Name", "ImageUrl"].into_iter().find_map(|k| Some((k, text_value(rest.strip_prefix(k)?)?))) else { continue };
-        match (key, all.last_mut()) {
-            ("Id", last) => {
-                if last.is_none_or(|c| c.id != value) && value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    all.push(Channel { id: value, name: String::new(), image: None });
-                }
-            }
-            ("Name", Some(c)) if c.name.is_empty() => c.name = value,
-            ("ImageUrl", Some(c)) if c.image.is_none() && value.starts_with("https://") => c.image = Some(value),
-            _ => {}
-        }
-    }
+fn channel_ids<'a>(ids: impl Iterator<Item = &'a String>) -> Vec<String> {
     let mut seen = HashSet::new();
-    all.retain(|c| !c.name.is_empty() && seen.insert(c.id.clone()));
-    all
+    ids.filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()) && seen.insert(*id)).cloned().collect()
 }
-/// 항목 이름 뒤의 `": "값"`에서 값을 꺼낸다. 글자가 아니면(null 등) None
-fn text_value(rest: &str) -> Option<String> {
-    let rest = rest.trim_start_matches('"').trim_start().strip_prefix(':')?;
-    serde_json::Deserializer::from_str(rest).into_iter::<String>().next()?.ok()
+/// 채널 번호로 이름과 프로필 사진을 묻는다. 답이 없으면 한 번 더 묻고, 그래도 없는 채널은 뺀다.
+fn named(ids: &[String]) -> Vec<Channel> {
+    let one = |client: &HttpClient, id: &String| {
+        let answer = get(client, &format!("service/v1/channels/{id}"))?;
+        let c = &answer["content"];
+        let name = c["channelName"].as_str().filter(|n| !n.is_empty())?.to_owned();
+        Some(Channel { id: id.clone(), name, image: c["channelImageUrl"].as_str().filter(|u| u.starts_with("https://")).map(str::to_owned) })
+    };
+    let first = each(ids, one);
+    let missed: Vec<String> = first.iter().filter(|(_, c)| c.is_none()).map(|(id, _)| (*id).clone()).collect();
+    let again: Vec<Channel> = each(&missed, one).into_iter().filter_map(|(_, c)| c).collect();
+    first.into_iter().filter_map(|(id, c)| c.or_else(|| again.iter().find(|a| a.id == *id).cloned())).collect()
 }
 
 /// 연결한 팔로우 목록. 로그인 정보는 받지도 적지도 않는다.
@@ -177,7 +167,7 @@ fn file() -> PathBuf {
     settings::dir().join("chzzk.json")
 }
 
-/// 로그인 없이 볼 수 있는 방송 상태만 물으므로 쿠키도 쓰지 않는다.
+/// 로그인 없이 볼 수 있는 것만 물으므로 쿠키도 쓰지 않는다.
 fn client() -> windows::core::Result<HttpClient> {
     let filter = HttpBaseProtocolFilter::new()?;
     filter.SetAllowUI(false)?;
@@ -189,9 +179,8 @@ fn client() -> windows::core::Result<HttpClient> {
     Ok(client)
 }
 
-/// 바깥 None은 답을 받지 못한 것, 안쪽 None은 방송 중이 아닌 것
-fn status(client: &HttpClient, channel: &Channel) -> Option<Option<Live>> {
-    let url = Uri::CreateUri(&HSTRING::from(format!("https://api.chzzk.naver.com/polling/v2/channels/{}/live-status", channel.id))).ok()?;
+fn get(client: &HttpClient, path: &str) -> Option<Value> {
+    let url = Uri::CreateUri(&HSTRING::from(format!("https://api.chzzk.naver.com/{path}"))).ok()?;
     let ask = client.GetStringAsync(&url).ok()?;
     let until = Instant::now() + Duration::from_secs(10);
     // 0은 아직 받는 중
@@ -202,8 +191,35 @@ fn status(client: &HttpClient, channel: &Channel) -> Option<Option<Live>> {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    live_of(channel, &serde_json::from_str(&ask.GetResults().ok()?.to_string()).ok()?)
+    serde_json::from_str(&ask.GetResults().ok()?.to_string()).ok()
 }
+/// 여럿을 나누어 한꺼번에 묻는다. 순서는 그대로다.
+fn each<T: Sync, R: Send>(items: &[T], ask: impl Fn(&HttpClient, &T) -> Option<R> + Sync) -> Vec<(&T, Option<R>)> {
+    let ask = &ask;
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = items
+            .chunks(items.len().div_ceil(WORKERS).max(1))
+            .map(|part| {
+                s.spawn(move || {
+                    system::com();
+                    let client = client().ok();
+                    let mut missed = 0;
+                    part.iter()
+                        .map(|item| {
+                            // 인터넷이 끊겼으면 남은 것까지 하나씩 기다리지 않는다.
+                            let answer = client.as_ref().filter(|_| missed < 3).and_then(|client| ask(client, item));
+                            missed = if answer.is_none() { missed + 1 } else { 0 };
+                            (item, answer)
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+    })
+}
+
+/// 바깥 None은 답을 받지 못한 것, 안쪽 None은 방송 중이 아닌 것
 fn live_of(channel: &Channel, answer: &Value) -> Option<Option<Live>> {
     if answer["code"] != 200 {
         return None;
@@ -229,33 +245,10 @@ fn korean_ms(text: &str) -> Option<i64> {
     Some((((days * 24 + hour - 9) * 60 + minute) * 60 + second) * 1000)
 }
 
-/// 여러 채널을 나누어 묻는다. 답이 없는 채널은 앞서 본 상태를 그대로 둔다. 하나도 답이 없으면 None
+/// 답이 없는 채널은 앞서 본 상태를 그대로 둔다. 하나도 답이 없으면 None
 fn lives(all: &[Channel], before: &[Live]) -> Option<Vec<Live>> {
-    if all.is_empty() {
-        return Some(Vec::new());
-    }
-    let answers: Vec<_> = std::thread::scope(|s| {
-        let jobs: Vec<_> = all
-            .chunks(all.len().div_ceil(WORKERS))
-            .map(|part| {
-                s.spawn(move || {
-                    system::com();
-                    let client = client().ok();
-                    let mut missed = 0;
-                    part.iter()
-                        .map(|c| {
-                            // 인터넷이 끊겼으면 남은 채널까지 하나씩 기다리지 않는다.
-                            let answer = client.as_ref().filter(|_| missed < 3).and_then(|client| status(client, c));
-                            missed = if answer.is_none() { missed + 1 } else { 0 };
-                            (c, answer)
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
-    });
-    if answers.iter().all(|(_, a)| a.is_none()) {
+    let answers = each(all, |client, c| live_of(c, &get(client, &format!("polling/v2/channels/{}/live-status", c.id))?));
+    if !all.is_empty() && answers.iter().all(|(_, a)| a.is_none()) {
         return None;
     }
     Some(answers.into_iter().filter_map(|(c, a)| a.unwrap_or_else(|| before.iter().find(|l| l.channel.id == c.id).cloned())).collect())
@@ -366,16 +359,12 @@ mod tests {
     }
 
     #[test]
-    fn channels_are_read_from_the_page() {
-        let (a, b, c) = ("a".repeat(32), "b".repeat(32), "c".repeat(32));
-        let raw = format!(r#"{{"code":200,"content":{{"totalPage":1,"followingList":[{{"channelId":"{a}","channel":{{"channelId":"{a}","channelName":"가\"나","channelImageUrl":"https://x.pstatic.net/1.png"}},"streamer":{{"openLive":true}}}},{{"channelId":"{b}","channel":{{"channelId":"{b}","channelName":"channelId","channelImageUrl":null}}}}]}}}}"#);
-        let want = vec![Channel { id: a, name: "가\"나".into(), image: Some("https://x.pstatic.net/1.png".into()) }, Channel { id: b, name: "channelId".into(), image: None }];
-        assert_eq!(look(&format!("{LIST_TITLE}?page=0 - Edge"), &raw), Some(Page::List(want)));
-        let spaced = format!("1\n followingList\n2   \"channelId\" : \"{c}\",\n3   \"channelName\" : \"다\"\n");
-        assert_eq!(channels(&spaced), [Channel { id: c, name: "다".into(), image: None }]);
-        assert_eq!(look("api.chzzk.naver.com - Edge", "HTTP ERROR 401"), Some(Page::SignedOut));
-        assert_eq!(look(LIST_TITLE, r#"{"code":401,"message":"권한이 없습니다."} 예쁜 인쇄"#), Some(Page::SignedOut));
-        assert_eq!(look("api.chzzk.naver.com - Edge", "불러오는 중"), None);
+    fn only_channel_numbers_are_taken() {
+        let ids = ["a".repeat(32), "../x".into(), "b".repeat(32), "a".repeat(32), "g".repeat(32)];
+        assert_eq!(channel_ids(ids.iter()), ["a".repeat(32), "b".repeat(32)]);
+        assert!(signed_out("\u{fffc}\n이전 페이지로 이동\n채널별 알림 설정\n\u{fffc}\n\u{fffc}"));
+        assert!(!signed_out("채널별 알림 설정\n알림을 끄면 치지직 앱에서도 해당 채널의 알림을 받지 않습니다."));
+        assert!(!signed_out(""));
     }
 
     #[test]
@@ -390,25 +379,25 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "TITLE이 제목에 든 브라우저 창에서 채널을 읽고, 그 채널들의 방송 상태를 실제로 묻는다"]
+    #[ignore = "브라우저에 열린 채널별 알림 설정 화면에서 채널을 읽고, 이름과 방송 상태를 실제로 묻는다"]
     fn real_page() {
         system::com();
-        let title = std::env::var("TITLE").unwrap();
         let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(15) {
-            let all = browser::page(&title, |_, text| {
-                println!("글자 {} 채널 {} 로그아웃 {}", text.len(), channels(text).len(), look("", text) == Some(Page::SignedOut));
-                Some(channels(text)).filter(|c| !c.is_empty())
-            });
-            println!("{:?}", start.elapsed());
-            let Some(all) = all else {
-                std::thread::sleep(Duration::from_millis(700));
-                continue;
-            };
-            let asked = Instant::now();
-            let live = lives(&all, &[]).unwrap();
-            println!("채널 {} 그림 {} 방송 중 {} 시각 {} 시청자 {} {:?}", all.len(), all.iter().filter(|c| c.image.is_some()).count(), live.len(), live.iter().filter(|l| l.since > 0 && l.since <= now()).count(), live.iter().filter(|l| l.viewers > 0).count(), asked.elapsed());
-            return;
+        while start.elapsed() < Duration::from_secs(8) {
+            let pages = browser::marks(TITLE, MARK);
+            let ids = channel_ids(pages.iter().flat_map(|(_, ids)| ids));
+            println!("창 {} 채널 {} 로그아웃 {} {:?}", pages.len(), ids.len(), pages.iter().any(|(t, _)| signed_out(t)), start.elapsed());
+            if ids.is_empty() {
+                println!("글자 {:?}", pages.iter().map(|(t, _)| t.chars().take(120).collect::<String>()).collect::<Vec<_>>());
+            }
+            if !ids.is_empty() {
+                let asked = Instant::now();
+                let all = named(&ids);
+                println!("이름 {} 그림 {} {:?}", all.len(), all.iter().filter(|c| c.image.is_some()).count(), asked.elapsed());
+                println!("방송 중 {} {:?}", lives(&all, &[]).unwrap().len(), asked.elapsed());
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(700));
         }
     }
 }

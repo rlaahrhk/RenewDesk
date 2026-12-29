@@ -147,25 +147,26 @@ fn address(window: HWND) -> Result<Option<String>> {
     }
 }
 
-/// 제목에 `title`이 든 브라우저 창의 웹 페이지 글자를 읽어 `pick`에 건넨다. 이용자가 연결을 눌러 연 페이지를 읽을 때만 쓴다.
-pub fn page<T>(title: &str, pick: impl Fn(&str, &str) -> Option<T>) -> Option<T> {
-    let ui = controls::client().ok()?;
+/// 제목에 `title`이 든 브라우저 창마다, 웹 페이지의 글자와 번호가 `prefix`로 시작하는 확인란의 나머지 번호를 읽는다.
+/// 이용자가 연결을 눌러 연 페이지를 읽을 때만 쓴다.
+pub fn marks(title: &str, prefix: &str) -> Vec<(String, Vec<String>)> {
+    let Ok(ui) = controls::client() else { return Vec::new() };
     let windows = BROWSERS.iter().chain(&["firefox.exe"]).flat_map(|b| controls::windows_of(b));
-    for (window, caption) in windows.map(|w| (w, caption(w))).filter(|(_, c)| c.contains(title)) {
-        for text in texts(&ui, window).unwrap_or_default() {
-            if let Some(found) = pick(&caption, &text) {
-                return Some(found);
-            }
-        }
-    }
-    None
+    windows.filter(|w| caption(*w).contains(title)).filter_map(|w| read_marks(&ui, w, prefix).ok()).collect()
 }
-fn texts(ui: &IUIAutomation, window: HWND) -> Result<Vec<String>> {
+fn read_marks(ui: &IUIAutomation, window: HWND, prefix: &str) -> Result<(String, Vec<String>)> {
     unsafe {
-        let document = ui.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_DocumentControlTypeId.0))?;
-        let found = ui.ElementFromHandle(window)?.FindAll(TreeScope_Descendants, &document)?;
-        let text = |i| found.GetElement(i)?.GetCurrentPattern(UIA_TextPatternId)?.cast::<IUIAutomationTextPattern>()?.DocumentRange()?.GetText(-1);
-        Ok((0..found.Length()?).filter_map(|i| text(i).ok()).map(|t| t.to_string()).collect())
+        let kind = |k: UIA_CONTROLTYPE_ID| ui.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(k.0));
+        let window = ui.ElementFromHandle(window)?;
+        let pages = window.FindAll(TreeScope_Descendants, &kind(UIA_DocumentControlTypeId)?)?;
+        let text = |i| pages.GetElement(i)?.GetCurrentPattern(UIA_TextPatternId)?.cast::<IUIAutomationTextPattern>()?.DocumentRange()?.GetText(4000);
+        let texts: Vec<String> = (0..pages.Length()?).filter_map(|i| text(i).ok()).map(|t| t.to_string()).collect();
+        let cache = ui.CreateCacheRequest()?;
+        cache.AddProperty(UIA_AutomationIdPropertyId)?;
+        let boxes = window.FindAllBuildCache(TreeScope_Descendants, &kind(UIA_CheckBoxControlTypeId)?, &cache)?;
+        let id = |i| boxes.GetElement(i)?.CachedAutomationId();
+        let ids = (0..boxes.Length()?).filter_map(|i| id(i).ok()).filter_map(|t| t.to_string().strip_prefix(prefix).map(str::to_owned)).collect();
+        Ok((texts.join("\n"), ids))
     }
 }
 

@@ -35,7 +35,7 @@ const offRow = (c) => `<button class="cz-row off" data-id="${esc(c.id)}" data-hr
 
 /** 브라우저에서 팔로우 목록을 가져오는 동안 할 일. 설정 화면에도 쓴다. */
 export const LINKING = {
-  open: '인터넷 창에서 팔로우 목록을 여는 중입니다. 목록이 보이게 잠시 그대로 두세요.',
+  open: '인터넷 창에 연 치지직 화면에서 팔로우 목록을 읽는 중입니다. 잠시 그대로 두세요.',
   login: '인터넷 창에서 네이버에 로그인해 주세요. 로그인하면 이어서 가져옵니다.',
   late: '팔로우 목록을 가져오지 못했습니다. 다시 눌러 주세요.',
 };
@@ -85,7 +85,7 @@ function next() {
   if ($('.card.open')) { next.timer = setTimeout(next, 1000); return; }
   const now = waiting.splice(0, 3);
   clearTimeout(closing);
-  pop.innerHTML = now.map((l) => l.done ? `<p class="cz-done"><b>팔로우한 스트리머 <span class="num">${l.done}</span>명을 가져왔습니다</b><span class="sub">인터넷 창에 열린 글자 화면은 닫아도 됩니다.</span></p>` : `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
+  pop.innerHTML = now.map((l) => l.done ? `<p class="cz-done"><b>팔로우한 스트리머 <span class="num">${l.done}</span>명을 가져왔습니다</b><span class="sub">인터넷 창에 열린 치지직 화면은 닫아도 됩니다.</span></p>` : `<button class="cz-row live" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
     <span class="cz-title">${esc(l.title)}</span>${about(l)}</span></button>`).join('');
   pop.hidden = false;
   const own = $('#w-chzzk'), from = (own?.offsetWidth ? own : $('#island')).getBoundingClientRect(), w = pop.offsetWidth, mid = from.x + from.width / 2;
