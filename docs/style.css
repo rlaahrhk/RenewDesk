@@ -170,7 +170,6 @@ html[data-theme="light"] .page-aurora i:nth-child(6) { background: radial-gradie
 .bcard,
 .wcard,
 .install-box,
-.eyebrow-pill,
 .pause,
 .chip-list li,
 .smartscreen {
@@ -191,7 +190,6 @@ html[data-theme="light"] .page-aurora i:nth-child(6) { background: radial-gradie
 .wcard::before,
 .install-box::before,
 .button.ghost::before,
-.eyebrow-pill::before,
 .pause::before {
   content: "";
   position: absolute;
@@ -419,7 +417,7 @@ kbd {
 .hero {
   position: relative;
   isolation: isolate;
-  padding: clamp(92px, 8vw, 112px) 0 clamp(340px, 100svh - 400px, 500px);
+  padding: clamp(108px, 9vw, 128px) 0 clamp(340px, 100svh - 400px, 500px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -483,19 +481,6 @@ html[data-theme="light"] .grid-plane {
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-.eyebrow-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 15px;
-  margin-bottom: 18px;
-  border-radius: 999px;
-  background: var(--ghost-bg);
-  font-size: 12.5px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--ink-2);
-  box-shadow: 0 10px 24px -14px rgba(0, 0, 0, 0.45), inset 0 1px 0.5px rgba(255, 255, 255, 0.35);
 }
 .hero-br { display: none; }
 .hero .lead {
