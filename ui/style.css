@@ -248,6 +248,9 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .side.right { margin: 0 2px 0 9px; }
 .side:not(:has(> :not([hidden]))) { display: none; }
 .widget { gap: 7px; font-size: 13px; }
+/* 값의 자릿수가 바뀌어도 알약 너비가 그대로이게 가장 긴 값(100%, 99.9 GB)만큼 자리를 둔다. */
+#w-cpu > b, #w-memory > b { min-width: 38px; text-align: right; }
+#w-memory > .dim { min-width: 50px; text-align: right; }
 .widget > svg:not(.ring, .spark) { width: 16px; height: 16px; color: var(--accent-light); }
 /* 로고는 강조색 대신 제 색을 쓴다. */
 .widget > .logo.claude, .wcard > .logo.claude { color: #d97757; }
