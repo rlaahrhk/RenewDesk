@@ -274,20 +274,34 @@ fn file_name(path: &str) -> String {
     path.rsplit('\\').next().unwrap_or_default().to_lowercase()
 }
 
+/// 이 부모 아래의 창과 그 프로세스
+fn each_window(parent: Option<HWND>) -> Vec<(isize, u32)> {
+    let (mut prev, mut seen, mut found) = (None, HashSet::new(), Vec::new());
+    while let Ok(h) = unsafe { FindWindowExW(parent, prev, PCWSTR::null(), PCWSTR::null()) } {
+        // 훑는 사이 창 순서가 바뀌면 지나온 창으로 되돌아갈 수 있다.
+        if !seen.insert(h.0 as isize) {
+            break;
+        }
+        found.push((h.0 as isize, owner(h.0 as isize)));
+        prev = Some(h);
+    }
+    found
+}
+
+/// 방송은 메시지 전용 창에 가지 않는다. 등록을 받지 못한 앱의 그런 창에는 직접 알린다.
+fn nudge(pids: &HashSet<u32>, message: u32) {
+    for (hwnd, _) in each_window(Some(HWND_MESSAGE)).into_iter().filter(|(_, pid)| pids.contains(pid)) {
+        let _ = unsafe { SendNotifyMessageW(HWND(hwnd as *mut _), message, WPARAM(0), LPARAM(0)) };
+    }
+}
+
 /// 실행 파일 이름별 창. 트레이 아이콘은 메시지 전용 창에 달려 있기도 하다.
 fn windows_by_exe() -> HashMap<String, Vec<isize>> {
     let (mut names, mut found) = (HashMap::<u32, String>::new(), HashMap::<String, Vec<isize>>::new());
     for parent in [None, Some(HWND_MESSAGE)] {
-        let (mut prev, mut seen) = (None, HashSet::new());
-        while let Ok(h) = unsafe { FindWindowExW(parent, prev, PCWSTR::null(), PCWSTR::null()) } {
-            // 훑는 사이 창 순서가 바뀌면 지나온 창으로 되돌아갈 수 있다.
-            if !seen.insert(h.0 as isize) {
-                break;
-            }
-            let pid = owner(h.0 as isize);
+        for (hwnd, pid) in each_window(parent) {
             let name = names.entry(pid).or_insert_with(|| file_name(&sound::exe_of(pid).unwrap_or_default()));
-            found.entry(name.clone()).or_default().push(h.0 as isize);
-            prev = Some(h);
+            found.entry(name.clone()).or_default().push(hwnd);
         }
     }
     found
@@ -558,6 +572,8 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
             SetTimer(Some(hwnd), GATHERED, 3000, None);
             let created = RegisterWindowMessageW(w!("TaskbarCreated"));
             let _ = SendNotifyMessageW(HWND_BROADCAST, created, WPARAM(0), LPARAM(0));
+            let pids = STAND_INS.lock().unwrap().iter().map(|m| owner(m.hwnd)).collect();
+            nudge(&pids, created);
             LRESULT(0)
         }
         WM_TIMER if wp.0 == GATHERED => {
@@ -692,6 +708,26 @@ mod tests {
             let way = way_of(&ways, &m.exe, m.uid, m.guid.as_ref()).and_then(|w| Some((locate(m.clone(), &w)?, w))).map(|(m, w)| (m.hwnd, m.uid, w.callback, w.version));
             println!("{} guid {} 맞음 {} 첫 창이 맞음 {}", file_name(&m.exe), m.guid.is_some(), real == way, real.is_some_and(|r| r.0 == guess));
             assert!(real.is_none() || real == way);
+        }
+    }
+    #[test]
+    fn hidden_message_windows_are_told_too() {
+        static GOT: AtomicBool = AtomicBool::new(false);
+        unsafe extern "system" fn hear(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            if m == WM_APP + 9 {
+                GOT.store(true, SeqCst);
+            }
+            DefWindowProcW(h, m, w, l)
+        }
+        unsafe {
+            let class = w!("RenewDeskNudgeTest");
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear), lpszClassName: class, ..Default::default() });
+            let window = CreateWindowExW(Default::default(), class, None, WS_POPUP, 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None).unwrap();
+            nudge(&HashSet::new(), WM_APP + 9);
+            assert!(!GOT.load(SeqCst), "놓친 앱에만 보낸다");
+            nudge(&HashSet::from([std::process::id()]), WM_APP + 9);
+            assert!(GOT.load(SeqCst));
+            let _ = DestroyWindow(window);
         }
     }
     #[test]
