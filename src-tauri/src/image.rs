@@ -218,7 +218,8 @@ mod tests {
     /// 인터넷 바로가기가 정한 아이콘이 나오는지 본다. 빈 문서 그림이면 다른 주소의 것과 똑같다.
     #[test]
     fn internet_shortcut_shows_its_own_icon() {
-        crate::system::com();
+        // 앱이 쓰는 스레드처럼 다중 스레드 아파트에서 부른다.
+        unsafe { let _ = CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED); }
         let make = |name: &str, index: i32| {
             let path = std::env::temp_dir().join(format!("renewdesk-{}-{name}.url", std::process::id()));
             let shell = std::path::Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\shell32.dll");
