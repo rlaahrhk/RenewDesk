@@ -793,7 +793,7 @@ ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
 usage.setup({ changed: moved, top: isTop });
-chzzk.setup({ changed: () => { moved(); requestAnimationFrame(() => followGlass(500)); }, top: isTop, option: (key) => settings?.[key], main: () => !SUB });
+chzzk.setup({ changed: () => { moved(); requestAnimationFrame(() => followGlass(500)); }, top: isTop, option: (key) => settings?.[key], main: () => !SUB, redraw: () => { if (widgets.draw()) syncHits(); } });
 config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 media.setup({ changed: moved, top: isTop, option: (key) => (key === 'lyrics' && !shown('widgets') ? 'off' : settings?.[key]), redraw: () => { if (widgets.draw()) syncHits(); } });
 picker.setup({ changed: moved, top: isTop, calm: calmNow, tone: () => accentNow().light, settings: () => settings, save: saveCity });

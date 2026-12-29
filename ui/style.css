@@ -257,7 +257,7 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .ready #bar, .top .ready #bar { opacity: 1; translate: 0; }
 
 /* 위젯 */
-.side { display: flex; gap: inherit; }
+.side { display: flex; align-items: inherit; gap: inherit; }
 .side:not(:has(> :not([hidden]))) { display: none; }
 .widget { gap: 7px; font-size: 13px; }
 /* 값의 자릿수가 바뀌어도 알약 너비가 그대로이게 가장 긴 값(100%, 99.9 GB)만큼 자리를 둔다. */
@@ -310,7 +310,7 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .glass #clock, .glass #weather, .glass .widget { --dim: var(--glass-dim); }
 
 /* 퀵패널, 메뉴, 창 전환기와 가운데서 커지는 카드도 비친다. 안쪽 칸은 바탕이 밝든 어둡든 구분되게 흰색을 옅게 얹는다. */
-.glass .card, .glass #island:is([data-view=search], [data-view=buds]) {
+.glass .card, .glass #island:is([data-view=search], [data-view=buds]), .glass #w-chzzk.alert {
   --glass-tint: color-mix(in srgb, rgb(var(--tint, 30 30 30)) calc(18% * var(--wash)), var(--pill));
   --dim: var(--glass-dim-card); --tile: rgb(var(--tone) / .08); --tile-hi: rgb(var(--tone) / .16);
   background: color-mix(in srgb, var(--glass-tint) min(var(--glass, 64%) + var(--more) + 8%, 97%), transparent);
@@ -704,6 +704,16 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .light .cz-viewers { color: #d92626; }
 .cz-viewers svg { width: 11px; height: 11px; margin-right: 3px; }
 .cz-tag { min-width: 0; padding: 1px 8px; border-radius: 9px; background: rgb(0 214 138 / .2); font-size: 11px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 방송 알림: 알약이 카드 크기로 커진다. 내용은 처음부터 다 큰 너비로 두고 가장자리만 열린다. */
+#w-chzzk.alert { position: relative; overflow: hidden; border-radius: 24px; transition: width .46s var(--spring), height .46s var(--spring), border-radius .3s, background .3s, scale .42s var(--bounce); }
+#w-chzzk.alert.leaving { border-radius: 18px; }
+#w-chzzk.alert:hover { scale: 1; }
+#w-chzzk.alert > .cz-logo { opacity: 0; transition: opacity .12s; }
+#w-chzzk.leaving > .cz-logo { opacity: 1; transition: opacity .2s .24s; }
+.cz-alert { position: absolute; left: 50%; bottom: 0; translate: -50%; padding: 8px 16px; text-align: left; white-space: nowrap; animation: cz-in .3s .1s backwards; }
+.top .cz-alert { bottom: auto; top: 0; }
+.leaving > .cz-alert { opacity: 0; transition: opacity .16s; }
+@keyframes cz-in { from { opacity: 0; } }
 #chzzk-live {
   width: 340px; bottom: 50px; padding: 9px 16px; border-radius: 24px; opacity: 0; translate: 0 34px; scale: .3; transform-origin: var(--from, 50%) bottom;
   transition: opacity .2s, translate .3s ease-in, scale .3s ease-in;
@@ -1056,7 +1066,7 @@ body:not(.flip) .news .s-news, .flip .news .s-marks { opacity: 0; transition-del
 }
 .liquid button.pill:hover { background: var(--lamp), color-mix(in srgb, color-mix(in srgb, rgb(var(--tint, 30 30 30)) calc(34% * var(--wash)), var(--pill-hi)) min(var(--veil) + 5%, 97%), transparent); }
 .liquid .pill:hover { --glow: 1; }
-.liquid .card, .liquid #island:is([data-view=search], [data-view=buds]) {
+.liquid .card, .liquid #island:is([data-view=search], [data-view=buds]), .liquid #w-chzzk.alert {
   background: var(--lamp), color-mix(in srgb, var(--glass-tint) min(var(--veil) + 16%, 97%), transparent);
   box-shadow: 0 0 0 .5px rgb(var(--edge)), 0 16px 46px rgb(0 0 0 / .38);
 }

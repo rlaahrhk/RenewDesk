@@ -57,7 +57,7 @@ export const PAGES = {
     ['', [go('edit-widgets', '위젯 편집', '순서를 바꾸거나 넣고 뺍니다.')]],
     ['음악', [seg('lyrics', '가사', [['off', '끄기'], ['card', '카드에만'], ['all', '바와 카드']], '곡 이름, 가수, 앨범, 길이를 켜 둔 가사 소스에 보내 찾습니다.'), seg('lyrics_from', '가사를 찾을 앱', [['spotify', 'Spotify만'], ['all', '모든 앱']], '모든 앱을 고르면 SoundCloud와 YouTube 커버곡도 찾습니다. 브라우저에서는 SoundCloud 곡과 노래로 보이는 영상만 묻습니다.'), { type: 'link', view: 'lyrics_src', title: '가사 소스', sub: '찾을 곳과 순서를 고릅니다.' }, sw('next_track', '다음 트랙 미리 알림', 'Spotify 곡이 끝나기 10초 전부터 바에 다음 곡 제목을 보입니다.')]],
     ['자세히', [sw('memory_gb', '메모리 용량 표시'), sw('memory_bar', '메모리 막대 표시'), sw('cpu_graph', 'CPU 그래프 표시'), sw('github_days', 'GitHub 7일 기록 표시'), city('world_zone', '세계 시각 도시', 'world')]],
-    ['치지직', [{ type: 'chzzk' }, sw('chzzk_alert', '방송 시작 알리기', '팔로우한 스트리머가 방송을 켜면 바에서 카드가 튀어나옵니다.'), go('chzzk-try', '알림 미리보기')]],
+    ['치지직', [{ type: 'chzzk' }, sw('chzzk_alert', '방송 시작 알리기', '팔로우한 스트리머가 방송을 켜면 치지직 위젯이 3초 동안 커져서 알려 줍니다.'), go('chzzk-try', '알림 미리보기')]],
     ['연결', [{ type: 'github' }, { type: 'ai', id: 'claude' }, { type: 'ai', id: 'codex' }, sw('claude', 'Claude 사용률 바로 받기', '켜지 않아도 5분마다 확인합니다. 켜면 터미널에서 쓰는 동안 바로 바뀝니다. Claude Code 상태 표시줄 명령 앞에 RenewDesk를 추가하고, 끄면 되돌립니다.')]],
   ] },
   lyrics_src: { icon: 'music', title: '가사 소스', sub: '찾을 곳과 순서', back: 'widgets', groups: [
