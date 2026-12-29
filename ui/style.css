@@ -53,6 +53,8 @@ button.pill:hover { background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) ca
   content: ""; position: absolute; bottom: 2px; left: 50%; translate: -50%; width: 0; height: 2.5px; border-radius: 2px;
   background: #8d8d8d; transition: width .3s var(--spring), background .2s;
 }
+/* 앱이 단 배지(안 읽은 수 등) */
+.app > .badge { position: absolute; right: 1px; top: 3px; width: calc(var(--app-icon, 24px) * .58); height: calc(var(--app-icon, 24px) * .58); pointer-events: none; }
 .app.running::after { width: 5px; }
 .app.active::after { width: 14px; background: var(--accent-light); }
 

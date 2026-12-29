@@ -224,7 +224,12 @@ function placeApps(box) {
     }
     // 처음에 읽지 못한 아이콘이 나중에 올 수 있다.
     const face = a.icon ?? a.name;
-    if (b.face !== face) { b.face = face; b.innerHTML = a.icon ? `<img src="${a.icon}" alt="" draggable="false">` : `<b>${esc(a.name[0])}</b>`; }
+    if (b.face !== face) { b.face = face; b.mark = null; b.innerHTML = a.icon ? `<img src="${a.icon}" alt="" draggable="false">` : `<b>${esc(a.name[0])}</b>`; }
+    if ((b.mark ?? null) !== (a.badge ?? null)) {
+      b.mark = a.badge;
+      b.querySelector('.badge')?.remove();
+      if (a.badge) { b.insertAdjacentHTML('beforeend', `<img class="badge" src="${a.badge}" alt="" draggable="false">`); motion.pop(b.lastElementChild); }
+    }
     // 미리보기가 뜨는 앱에는 이름표가 겹치지 않게 한다.
     b.title = a.windows.length && settings?.app_preview ? '' : a.name;
     b.setAttribute('aria-label', a.name);

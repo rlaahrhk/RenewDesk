@@ -1,5 +1,5 @@
 //! 고정된 앱과 실행 중인 창 목록, 앱 전환.
-use crate::image;
+use crate::{image, tray};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -46,6 +46,8 @@ pub struct App {
     pub name: String,
     pub icon: Option<String>,
     pub active: bool,
+    /// 앱이 작업 표시줄 아이콘에 단 작은 그림
+    pub badge: Option<String>,
     pub windows: Vec<isize>,
     pub pinned: bool,
     #[serde(skip)]
@@ -442,7 +444,7 @@ pub fn refresh() -> Vec<App> {
         let source = if pin.name == "파일 탐색기" { &pin.target } else { &pin.lnk };
         let (name, icon) = cached(source, || pin.name.clone());
         let packaged = pin.target.is_empty() && !pin.aumid.is_empty();
-        apps.push(App { id: pin.id.clone(), name, icon, active: false, windows: vec![], pinned: true, launch: pin.lnk.clone(), aumid: pin.aumid.clone(), exe: pin.target.clone(), packaged });
+        apps.push(App { id: pin.id.clone(), name, icon, active: false, badge: None, windows: vec![], pinned: true, launch: pin.lnk.clone(), aumid: pin.aumid.clone(), exe: pin.target.clone(), packaged });
     }
     let mut wins = windows_in_z_order();
     // 새 창은 핸들 순서로 붙여서 z 순서가 바뀌어도 아이콘 자리가 흔들리지 않게 한다.
@@ -464,7 +466,7 @@ pub fn refresh() -> Vec<App> {
                     .or(stem)
                     .unwrap_or_default()
             });
-            apps.push(App { id, name, icon, active: false, windows: vec![], pinned: false, launch: source, aumid: String::new(), exe: String::new(), packaged: false });
+            apps.push(App { id, name, icon, active: false, badge: None, windows: vec![], pinned: false, launch: source, aumid: String::new(), exe: String::new(), packaged: false });
             apps.len() - 1
         });
         let app = &mut apps[index];
@@ -480,6 +482,7 @@ pub fn refresh() -> Vec<App> {
     }
     for app in &mut apps {
         app.windows.sort_by_key(|h| z.iter().position(|x| x == h));
+        app.badge = tray::badge(&app.windows);
     }
     *APPS.lock().unwrap() = apps.clone();
     apps

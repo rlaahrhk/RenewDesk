@@ -18,7 +18,7 @@ src-tauri/src/
 ├─ notify.rs     # Windows 알림 읽기·누르기, 앱별 배너 끄기·복구
 ├─ center.rs     # 알림 센터를 열어 알림을 대신 누르기(Discord 등)
 ├─ files.rs      # 파일 이름 색인·검색, 휴지통 비우기
-├─ tray.rs       # 트레이 아이콘 수신·클릭 전달
+├─ tray.rs       # 트레이 아이콘과 앱 배지: 작업 표시줄로 가는 메시지를 함께 받기
 ├─ bluetooth.rs # 블루투스 기기 목록·연결·페어링
 ├─ sound.rs     # 출력·입력 장치 변경, 마이크·앱별 음량
 ├─ network.rs   # 네트워크 상태, Wi-Fi 목록·연결

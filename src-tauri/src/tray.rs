@@ -1,4 +1,4 @@
-//! 시스템 트레이: 앱이 작업 표시줄로 보내는 아이콘 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
+//! 시스템 트레이와 앱 아이콘의 배지: 앱이 작업 표시줄로 보내는 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
 use crate::{apps, image, settings, sound, system, taskbar};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -98,6 +98,42 @@ pub fn announce() {
         let _ = unsafe { PostMessageW(Some(HWND(host as *mut _)), WM_TIMER, WPARAM(SOON), LPARAM(0)) };
     }
 }
+
+/// 앱이 배지를 단 창과 그 그림(Discord의 안 읽은 수 등)
+static BADGES: Mutex<Vec<(isize, String)>> = Mutex::new(Vec::new());
+/// ITaskbarList3가 보내는 메시지. 진행률(값, 상태)과 배지는 창 번호와 값만 담겨 있어 그대로 넘길 수 있다.
+const PROGRESS: std::ops::RangeInclusive<u32> = WM_USER + 64..=WM_USER + 65;
+const OVERLAY: u32 = WM_USER + 79;
+
+/// 이 앱의 창들 가운데 처음 나오는 배지
+pub fn badge(windows: &[isize]) -> Option<String> {
+    let badges = BADGES.lock().unwrap();
+    windows.iter().find_map(|w| badges.iter().find(|(h, _)| h == w)).map(|(_, image)| image.clone())
+}
+fn set_badge(window: isize, image: Option<String>) {
+    let mut badges = BADGES.lock().unwrap();
+    badges.retain(|(h, _)| *h != window && unsafe { IsWindow(Some(HWND(*h as *mut _))) }.as_bool());
+    badges.extend(image.map(|image| (window, image)));
+}
+
+/// 앱은 작업 표시줄의 TaskbandHWND 속성에 적힌 창으로 배지를 보낸다. 속성이 없으면 배지를 아예 달지 못한다.
+unsafe extern "system" fn band(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg != OVERLAY && !PROGRESS.contains(&msg) {
+        // 나머지에는 받는 프로세스의 번호로 만든 공유 메모리가 들어 있기도 해서 넘기지 않는다.
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+    // 탐색기가 받은 그림을 지울 수 있으므로 먼저 그린다.
+    if msg == OVERLAY {
+        set_badge(wp.0 as isize, (lp.0 != 0).then(|| image::from_icon(HICON(lp.0 as *mut _))).flatten());
+    }
+    let mut result = 0usize;
+    let real = taskbar::main_taskbar().map(|t| HWND(GetPropW(t, BAND).0)).filter(|h| !h.is_invalid());
+    if let Some(real) = real {
+        SendMessageTimeoutW(real, msg, wp, lp, SMTO_ABORTIFHUNG, 1000, Some(&mut result));
+    }
+    LRESULT(result as isize)
+}
+const BAND: PCWSTR = w!("TaskbandHWND");
 
 fn owner(hwnd: isize) -> u32 {
     let mut pid = 0;
@@ -465,6 +501,14 @@ pub fn listen() {
         else {
             return;
         };
+        let name = w!("RenewDeskTaskband");
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(band), hInstance: module.into(), lpszClassName: name, ..Default::default() });
+        if let Ok(band) = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, name, None, WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None) {
+            for m in PROGRESS.chain([OVERLAY]) {
+                let _ = ChangeWindowMessageFilterEx(band, m, MSGFLT_ALLOW, None);
+            }
+            let _ = SetPropW(hwnd, BAND, Some(HANDLE(band.0)));
+        }
         taskbar::TRAY_HOST.store(hwnd.0 as isize, SeqCst);
         let _ = ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None);
         SetTimer(Some(hwnd), KEEP_TOP, 200, None);
@@ -487,6 +531,16 @@ mod tests {
     }
     fn draw(_: u32) -> Option<String> {
         Some("png".into())
+    }
+    #[test]
+    fn badges_follow_their_windows() {
+        let real = unsafe { GetDesktopWindow() }.0 as isize;
+        set_badge(real, Some("3".into()));
+        assert_eq!((badge(&[1, real]).as_deref(), badge(&[1])), (Some("3"), None));
+        set_badge(real, Some("4".into()));
+        assert_eq!(badge(&[real]).as_deref(), Some("4"));
+        set_badge(real, None);
+        assert_eq!(badge(&[real]), None);
     }
     #[test]
     fn layout_matches_shell() {
