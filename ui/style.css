@@ -254,9 +254,7 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .ready #bar, .top .ready #bar { opacity: 1; translate: 0; }
 
 /* 위젯 */
-.side { display: flex; gap: 7px; }
-.side.left { margin-right: 9px; }
-.side.right { margin: 0 2px 0 9px; }
+.side { display: flex; gap: inherit; }
 .side:not(:has(> :not([hidden]))) { display: none; }
 .widget { gap: 7px; font-size: 13px; }
 /* 값의 자릿수가 바뀌어도 알약 너비가 그대로이게 가장 긴 값(100%, 99.9 GB)만큼 자리를 둔다. */
