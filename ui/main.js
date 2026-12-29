@@ -543,8 +543,8 @@ $('#panel').addEventListener('pointerdown', (e) => {
 });
 
 /* ---------- 메뉴 ---------- */
-function showMenu(anchor, items, keep) {
-  const html = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('');
+function showMenu(anchor, items, keep, note) {
+  const html = items.map(([label, , now], i) => `<button role="menuitem" data-item="${i}" class="${now ? 'now' : ''}">${label}</button>`).join('') + (note ? `<p class="note">${note}</p>` : '');
   placeMenu(anchor, html, (t) => { const i = t.closest('[data-item]')?.dataset.item; if (i != null) { hideMenu(); items[i][1](); } }, keep);
 }
 /** html이 null이면 내용은 두고 자리만 다시 잡는다. again: 열린 메뉴 안에서 화면만 바꾼다. */
@@ -578,8 +578,8 @@ document.addEventListener('contextmenu', (e) => {
   e.preventDefault();
   if (jump.context(e.target) || e.target.closest('#menu')) return;
   const icon = e.target.closest('[data-tray]');
-  // 앱의 메뉴를 부를 방법을 모르는 아이콘은 여는 것만 할 수 있다.
-  if (icon && tray.find((t) => t.id === icon.dataset.tray)?.stand_in) { showMenu(icon, [['열기', () => invoke('tray_click', { id: icon.dataset.tray, button: 'left' })]], true); return; }
+  // 앱의 메뉴를 부를 방법을 아직 받지 못한 아이콘은 여는 것만 할 수 있다. 앱을 다시 켜면 받고, 그 뒤로는 기억한다.
+  if (icon && tray.find((t) => t.id === icon.dataset.tray)?.stand_in) { showMenu(icon, [['열기', () => invoke('tray_click', { id: icon.dataset.tray, button: 'left' })]], true, '이 앱을 완전히 종료했다가 다시 켜면 앱의 메뉴가 나옵니다.'); return; }
   if (icon) { invoke('tray_click', { id: icon.dataset.tray, button: 'right' }); return; }
   const more = island.moreOf(e.target);
   if (more) { showMenu(e.target.closest('.result'), [more], true); return; }

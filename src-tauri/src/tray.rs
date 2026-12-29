@@ -1,7 +1,7 @@
 //! 시스템 트레이와 앱 아이콘의 배지: 앱이 작업 표시줄로 보내는 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
 use crate::{apps, image, settings, sound, system, taskbar};
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
@@ -74,6 +74,8 @@ pub struct Shown {
 struct Missed {
     id: String,
     hwnd: isize,
+    uid: u32,
+    guid: Option<[u32; 4]>,
     exe: String,
 }
 
@@ -171,6 +173,88 @@ fn save(icons: &[Icon]) {
             let _ = settings::write(&state_file(), &text);
         }
         *last = now;
+        learn(icons);
+    }
+}
+
+/// 앱을 누르는 방법. 앱마다 정해져 있어, 한 번 받으면 등록을 놓친 때에도 쓸 수 있다.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Debug)]
+struct Way {
+    callback: u32,
+    version: u32,
+    uid: u32,
+    /// 메시지를 받는 창의 종류. GUID로 등록한 아이콘은 어느 창의 것인지 이것으로만 알 수 있다.
+    class: String,
+}
+
+fn class_of(hwnd: isize) -> String {
+    let mut buf = [0u16; 256];
+    let n = unsafe { GetClassNameW(HWND(hwnd as *mut _), &mut buf) } as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+fn ways_file() -> std::path::PathBuf {
+    settings::dir().join("tray-apps.json")
+}
+
+fn way_key(exe: &str, uid: u32, guid: Option<&[u32; 4]>) -> String {
+    format!("{}|{}", file_name(exe), guid.map_or(uid.to_string(), guid_id))
+}
+
+fn ways() -> BTreeMap<String, Way> {
+    std::fs::read_to_string(ways_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn learn(icons: &[Icon]) {
+    let before = ways();
+    let mut all = before.clone();
+    // 0xC000부터는 Windows를 켤 때마다 달라지는 번호라 기억해도 쓸 수 없다.
+    for icon in icons.iter().filter(|i| (1..0xC000).contains(&i.callback)) {
+        if let Some(exe) = sound::exe_of(icon.pid) {
+            all.insert(way_key(&exe, icon.uid, icon.guid.as_ref()), Way { callback: icon.callback, version: icon.version, uid: icon.uid, class: class_of(icon.hwnd) });
+        }
+    }
+    if all != before {
+        if let Ok(text) = serde_json::to_string(&all) {
+            let _ = settings::write(&ways_file(), &text);
+        }
+    }
+}
+
+/// 켤 때마다 아이콘 번호가 달라지는 앱도 있어, 같은 앱에서 받은 방법이 하나뿐이면 그것을 쓴다.
+fn way_of(ways: &BTreeMap<String, Way>, exe: &str, uid: u32, guid: Option<&[u32; 4]>) -> Option<Way> {
+    let app = format!("{}|", file_name(exe));
+    ways.get(&way_key(exe, uid, guid)).or_else(|| {
+        let mut same = ways.iter().filter(|(k, _)| guid.is_none() && k.starts_with(&app)).map(|(_, w)| w);
+        let first = same.next()?;
+        same.all(|w| (w.callback, w.version) == (first.callback, first.version)).then_some(first)
+    }).cloned()
+}
+
+/// GUID로 등록한 아이콘은 창 번호를 모르므로, 기억한 종류의 창을 찾는다. 없으면 엉뚱한 창에 보내지 않게 그만둔다.
+fn locate(mut missed: Missed, way: &Way) -> Option<Missed> {
+    if missed.guid.is_some() {
+        missed.hwnd = *windows_by_exe().get(&file_name(&missed.exe))?.iter().find(|h| class_of(**h) == way.class)?;
+        missed.uid = way.uid;
+    }
+    Some(missed)
+}
+
+/// 누르는 방법을 아는 앱은 등록을 받은 것처럼 목록에 넣는다. 나중에 등록이 오면 그 값으로 바뀐다.
+fn adopt(icons: &mut Vec<Icon>, missed: &Missed, way: &Way, pid: u32, name: String, image: Option<String>) {
+    let index = icons.iter().position(|i| i.id == missed.id).unwrap_or_else(|| {
+        icons.push(Icon { id: missed.id.clone(), ..Default::default() });
+        icons.len() - 1
+    });
+    let icon = &mut icons[index];
+    if icon.callback != 0 {
+        return;
+    }
+    (icon.hwnd, icon.pid, icon.uid, icon.guid) = (missed.hwnd, pid, missed.uid, missed.guid);
+    (icon.callback, icon.version) = (way.callback, way.version);
+    icon.image = icon.image.take().or(image);
+    if icon.tip.is_empty() {
+        icon.tip = name;
     }
 }
 
@@ -215,10 +299,10 @@ fn missed() -> Vec<Missed> {
     let Ok(root) = CURRENT_USER.open(r"Control Panel\NotifyIconSettings") else { return Vec::new() };
     let Ok(keys) = root.keys() else { return Vec::new() };
     let (windows, mut found) = (windows_by_exe(), Vec::new());
-    let mut add = |id: String, hwnd: isize| {
+    let mut add = |id: String, hwnd: isize, uid: u32, guid: Option<[u32; 4]>| {
         // 탐색기의 아이콘은 대신 열 프로그램이 없다.
         if let Some(exe) = sound::exe_of(owner(hwnd)).filter(|exe| file_name(exe) != "explorer.exe") {
-            found.push(Missed { id, hwnd, exe });
+            found.push(Missed { id, hwnd, uid, guid, exe });
         }
     };
     for key in keys.filter_map(|k| root.open(k).ok()) {
@@ -229,14 +313,14 @@ fn missed() -> Vec<Missed> {
             if !BUILT_IN.contains(&guid[0]) && !known.contains(&id) && registered(0, 0, Some(guid)) {
                 let path = key.get_string("ExecutablePath").unwrap_or_default();
                 if let Some(hwnd) = windows.get(&file_name(&path)).and_then(|list| list.first()) {
-                    add(id, *hwnd);
+                    add(id, *hwnd, 0, Some(guid));
                 }
             }
         } else if let (Ok(path), Ok(uid)) = (key.get_string("ExecutablePath"), key.get_u32("UID")) {
             for hwnd in windows.get(&file_name(&path)).into_iter().flatten() {
                 let id = format!("{}:{uid}", *hwnd as u32);
                 if !known.contains(&id) && registered(*hwnd, uid, None) {
-                    add(id, *hwnd);
+                    add(id, *hwnd, uid, None);
                 }
             }
         }
@@ -261,7 +345,18 @@ fn watch() {
         let now = missed();
         let new = now.iter().filter(|m| asked.insert(m.id.clone())).count();
         let before = list();
-        *STAND_INS.lock().unwrap() = now;
+        let ways = ways();
+        let mut unknown = Vec::new();
+        for m in now {
+            let known = way_of(&ways, &m.exe, m.uid, m.guid.as_ref()).and_then(|way| Some((locate(m.clone(), &way)?, way)));
+            let Some((m, way)) = known else {
+                unknown.push(m);
+                continue;
+            };
+            let (name, image) = apps::describe_exe(&m.exe);
+            adopt(&mut ICONS.lock().unwrap(), &m, &way, owner(m.hwnd), name, image);
+        }
+        *STAND_INS.lock().unwrap() = unknown;
         let after = list();
         if before != after {
             if let Some(app) = APP.get() {
@@ -558,12 +653,46 @@ mod tests {
     }
     #[test]
     fn unanswered_icons_are_shown_as_programs() {
-        let missed = |id: &str| (Missed { id: id.into(), hwnd: 1, exe: "a.exe".into() }, ("앱".to_string(), Some("exe".to_string())));
+        let missed = |id: &str| (Missed { id: id.into(), hwnd: 1, uid: 0, guid: None, exe: "a.exe".into() }, ("앱".to_string(), Some("exe".to_string())));
         let icon = |id: &str, callback, hidden| Icon { id: id.into(), callback, hidden, image: Some("own".into()), ..Default::default() };
         let icons = [icon("real", 5, false), icon("part", 0, false), icon("hidden", 0, true)];
         let all = arrange(&icons, ["real", "part", "hidden", "new"].map(missed).to_vec());
         let seen: Vec<_> = all.iter().map(|s| (s.id.as_str(), s.image.as_deref().unwrap(), s.stand_in)).collect();
         assert_eq!(seen, [("real", "own", false), ("part", "own", true), ("new", "exe", true)]);
+    }
+    #[test]
+    fn known_apps_open_their_own_menu_when_missed() {
+        let way = |callback, version| Way { callback, version, ..Default::default() };
+        let ways: BTreeMap<String, Way> = [("a.exe|1", way(0x401, 0)), ("b.exe|1", way(0x500, 4)), ("b.exe|2", way(0x501, 4))].map(|(k, w)| (k.to_string(), w)).into();
+        assert_eq!(way_of(&ways, r"C:\1.2\A.exe", 1, None), Some(way(0x401, 0)));
+        assert_eq!(way_of(&ways, "a.exe", 9, None), Some(way(0x401, 0)), "아이콘 번호만 달라진 앱");
+        assert_eq!(way_of(&ways, "b.exe", 2, None), Some(way(0x501, 4)));
+        assert_eq!(way_of(&ways, "b.exe", 9, None), None, "어느 것인지 알 수 없으면 쓰지 않는다");
+        assert_eq!(way_of(&ways, "aa.exe", 1, None), None);
+
+        let missed = Missed { id: "7:3".into(), hwnd: 7, uid: 3, guid: None, exe: "a.exe".into() };
+        let mut icons = Vec::new();
+        adopt(&mut icons, &missed, &way(0x401, 0), 9, "앱".into(), Some("exe".into()));
+        assert!(!arrange(&icons, vec![(missed.clone(), Default::default())])[0].stand_in);
+        assert_eq!(message_params(&icons[0], WM_RBUTTONUP, 0, 0), (3, WM_RBUTTONUP as isize));
+        // 진짜 등록이 오면 그 값이 남고, 다시 덮어쓰지 않는다.
+        apply(&mut icons, NIM_ADD, &data(NIF_MESSAGE | NIF_ICON | NIF_TIP), draw);
+        adopt(&mut icons, &missed, &way(0x401, 0), 9, "앱".into(), None);
+        assert_eq!((icons.len(), icons[0].callback, icons[0].tip.as_str()), (1, 0x500, "hi"));
+    }
+    #[test]
+    #[ignore = "이 PC의 트레이를 읽는다"]
+    fn real_missed_icons_find_their_way() {
+        let saved = restore();
+        let ways: BTreeMap<String, Way> = saved.iter().filter_map(|i| Some((way_key(&sound::exe_of(i.pid)?, i.uid, i.guid.as_ref()), Way { callback: i.callback, version: i.version, uid: i.uid, class: class_of(i.hwnd) }))).collect();
+        // 목록이 비어 있어 탐색기의 아이콘이 모두 놓친 것으로 나온다.
+        for m in missed() {
+            let real = saved.iter().find(|i| i.id == m.id).map(|i| (i.hwnd, i.uid, i.callback, i.version));
+            let guess = m.hwnd;
+            let way = way_of(&ways, &m.exe, m.uid, m.guid.as_ref()).and_then(|w| Some((locate(m.clone(), &w)?, w))).map(|(m, w)| (m.hwnd, m.uid, w.callback, w.version));
+            println!("{} guid {} 맞음 {} 첫 창이 맞음 {}", file_name(&m.exe), m.guid.is_some(), real == way, real.is_some_and(|r| r.0 == guess));
+            assert!(real.is_none() || real == way);
+        }
     }
     #[test]
     fn guid_from_windows_matches_message() {

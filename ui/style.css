@@ -289,6 +289,7 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .days { display: flex; gap: 2.5px; }
 .days i { width: 6px; height: 6px; border-radius: 2px; background: var(--accent-light); }
 #menu { max-height: 560px; }
+#menu .note { max-width: 210px; margin: 2px 0 0; padding: 6px 11px 7px; color: var(--dim); font-size: 12px; line-height: 1.45; word-break: keep-all; }
 #menu .now { color: var(--accent-light); font-weight: 600; }
 /* 앱 아이콘 메뉴: 점프 목록은 굴리고 아래 단추는 늘 보인다. */
 #menu:has(.part) { width: 280px; display: flex; flex-direction: column; max-height: min(620px, calc(100vh - 66px)); }
