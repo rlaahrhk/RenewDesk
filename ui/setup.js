@@ -86,6 +86,7 @@ const SPARK = '<svg class="spark" viewBox="0 0 34 14"><polyline points="0,11 5,9
 /** 보기용 값. 실제 자료는 설치한 뒤에 나온다. */
 const SAMPLE = {
   media: () => `${icons.music}<b>재생 중인 곡</b>`,
+  system: () => [['CPU', 12], ['GPU', 8], ['RAM', 42], ['SSD', 3]].map(([name, v]) => `<span class="u-item"><span class="dim">${name}</span><b class="num">${v}%</b></span>`).join(''),
   memory: () => `${icons.memory}<b class="num">42%</b>${s.memory_bar ? meter(42) : ''}`,
   cpu: () => `${icons.cpu}<b class="num">12%</b>${s.cpu_graph ? SPARK : ''}`,
   ai: () => `${icons.claude}<b class="num">34%</b>${codexLogo('setup')}<b class="num">18%</b>`,

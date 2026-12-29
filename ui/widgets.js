@@ -4,6 +4,7 @@ import * as ai from './ai.js';
 import * as chzzk from './chzzk.js';
 import * as github from './github.js';
 import * as media from './media.js';
+import * as system from './usage.js';
 import { LAYOUT, WIDGETS, clean, nameOf, unused } from './defaults.js';
 import { chosen, timeAt } from './places.js';
 import { fit, glide, morph, digits } from './motion.js';
@@ -27,8 +28,9 @@ function line(values) {
 
 const views = {
   media: () => media.pill(),
-  memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리'],
-  cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU'],
+  system: () => system.pill(),
+  memory: () => usage && [`${icons.memory}<b class="num">${usage.memory}%</b>${settings.memory_gb ? `<span class="dim num">${usage.gb.toFixed(1)} GB</span>` : ''}${settings.memory_bar ? meter(usage.memory) : ''}`, '메모리, 눌러서 많이 쓰는 프로그램 보기'],
+  cpu: () => usage && [`${icons.cpu}<b class="num">${usage.cpu}%</b>${settings.cpu_graph ? line(cpu) : ''}`, 'CPU, 눌러서 많이 쓰는 프로그램 보기'],
   ai: () => ai.pill(data),
   github: () => github.activityPill(settings.github_days),
   pulls: () => github.pullsPill(),
@@ -49,7 +51,7 @@ function place(layout) {
     const box = $(`.side.${side}`), now = layout[side].map((id) => `w-${id}`);
     if ([...box.children].map((e) => e.id).join() === now.join()) continue;
     box.replaceChildren(...now.map((id) => {
-      const e = document.getElementById(id) ?? document.createElement(['w-world', 'w-ai', 'w-github', 'w-pulls', 'w-chzzk'].includes(id) ? 'button' : 'div');
+      const e = document.getElementById(id) ?? document.createElement(id === 'w-media' ? 'div' : 'button');
       if (!e.id) { Object.assign(e, { id, className: 'pill hit widget', hidden: true }); delete last[id.slice(2)]; }
       return e;
     }));
@@ -76,7 +78,7 @@ export function draw(next = settings) {
   return moved;
 }
 
-export function setUsage(u) { usage = u; cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
+export function setUsage(u) { usage = u; system.receive(u); cpu = [...cpu, u.cpu].slice(-HISTORY); return draw(); }
 export function setData(d) { data = d; github.receive(d.github); return draw(); }
 /** 설정 화면에 보일 연결 상태. */
 export const links = () => data;

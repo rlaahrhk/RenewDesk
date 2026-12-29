@@ -11,7 +11,8 @@ src-tauri/src/
 ├─ jump.rs       # 앱 우클릭 메뉴: 점프 목록, 관리자 실행·창 조절·작업 끝내기
 ├─ location.rs   # Windows 위치 서비스로 지금 위치 읽기
 ├─ cli.rs        # gh·claude·codex를 PC마다 다른 설치 자리에서 찾아 실행
-├─ widgets.rs    # 메모리·CPU·사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
+├─ widgets.rs    # AI 사용률·GitHub(기여·PR·저장소) 자료, Claude Code 연결
+├─ usage.rs      # CPU·GPU·메모리·디스크 사용률, 프로그램별 순위
 ├─ switcher.rs   # Alt+Tab·Alt+Space·Windows 키 후크, 창 미리보기 생성
 ├─ preview.rs    # 앱 창 미리보기 그림, 고른 창 비추기(DWM)
 ├─ start.rs      # 시작 화면 자료: 고정 앱 가져오기, 최근 파일, 전원
@@ -58,6 +59,7 @@ ui/
 ├─ widgets.js    # 바 양쪽 위젯
 ├─ devices.js   # 퀵패널 안 네트워크·블루투스·소리·전원 화면
 ├─ ai.js         # AI 사용 한도 알약과 자세한 카드
+├─ usage.js      # 시스템 사용률 알약, 많이 쓰는 프로그램 카드
 ├─ github.js     # GitHub 기여·PR 알약과 자세한 카드
 ├─ chzzk.js      # 치지직 로고 알약, 팔로우 목록 카드, 방송 시작 카드
 ├─ call.js       # 왼쪽 구석 통화 알약과 자세한 카드(위젯 배치와 별개)

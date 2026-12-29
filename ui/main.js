@@ -19,6 +19,7 @@ import * as notices from './notices.js';
 import * as tools from './tools.js';
 import * as call from './call.js';
 import * as chzzk from './chzzk.js';
+import * as usage from './usage.js';
 import * as preview from './preview.js';
 import './overscroll.js';
 
@@ -687,7 +688,9 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close], 'w-chzzk': ['chzzk', chzzk.toggle, chzzk.close] };
+const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close], 'w-chzzk': ['chzzk', chzzk.toggle, chzzk.close], ...Object.fromEntries([['system', 'cpu'], ['memory', 'memory'], ['cpu', 'cpu']].map(([id, kind]) => [`w-${id}`, ['usage', (t) => usage.toggle(kind, t), usage.close]])) };
+/** 카드와, 그 카드를 여는 알약 모두 */
+const around = (card) => [`#${card}`, ...Object.keys(POPS).filter((pill) => POPS[pill][0] === card).map((pill) => `#${pill}`)].join();
 const closeCards = () => { preview.close(); editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
 
 function openEditor() {
@@ -751,11 +754,11 @@ document.addEventListener('dblclick', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!e.composedPath().some((n) => n.id === 'menu')) hideMenu();
-  for (const [pill, [card, , close]] of Object.entries(POPS)) if (!e.target.closest(`#${pill}, #${card}`)) close();
+  for (const [card, , close] of Object.values(POPS)) if (!e.target.closest(around(card))) close();
   // 시작 화면은 누른 단추를 그 자리에서 다시 그리기도 하므로, 지금 위치가 아니라 누를 때의 경로로 안쪽인지 본다.
   if (!e.composedPath().some((n) => n.matches?.('#start, #menu, [data-act=start]'))) start.close();
   if (!e.composedPath().some((n) => n.matches?.('#city, [data-city], [data-place]'))) picker.close();
-  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], [data-locate], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-chzzk, #w-media');
+  const t = e.target.closest('[data-app], [data-act], [data-dev], [data-view], [data-set], [data-pick], [data-reset], [data-tray], [data-city], [data-place], [data-locate], #status, #clock, #weather, #w-world, #w-ai, #w-github, #w-pulls, #w-chzzk, #w-media, #w-system, #w-memory, #w-cpu');
   if (!t) return;
   if (t.dataset.app) { preview.close(); motion.bounce(t.firstElementChild); closePanel(); invoke('app_action', { id: t.dataset.app, action: 'activate' }); }
   else if (t.dataset.tray) { if (e.detail < 2) invoke('tray_click', { id: t.dataset.tray, button: 'left' }); }
@@ -785,6 +788,7 @@ devices.setup({ draw: () => { if (open && !dragging) drawPanel(); }, fail: (text
 ai.setup({ changed: moved, top: isTop });
 sky.setup({ changed: moved, top: isTop, settings: () => settings, lost: () => locate.error, loaded: () => drawWeather() });
 github.setup({ changed: moved, top: isTop });
+usage.setup({ changed: moved, top: isTop });
 chzzk.setup({ changed: () => { moved(); requestAnimationFrame(() => followGlass(500)); }, top: isTop, option: (key) => settings?.[key], main: () => !SUB });
 config.sortable($('#panel-body'), (lyrics_order) => store({ lyrics_order }));
 media.setup({ changed: moved, top: isTop, option: (key) => (key === 'lyrics' && !shown('widgets') ? 'off' : settings?.[key]), redraw: () => { if (widgets.draw()) syncHits(); } });

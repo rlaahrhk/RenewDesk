@@ -1,4 +1,4 @@
-//! 바 위젯 자료: 메모리·CPU, Claude·Codex 사용률, GitHub 기여·PR·저장소.
+//! 바 위젯 자료: Claude·Codex 사용률, GitHub 기여·PR·저장소.
 use crate::{cli, settings};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -12,10 +12,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use std::fs;
 use tauri::{AppHandle, Emitter};
 use windows::core::HSTRING;
-use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Storage::FileSystem::GetShortPathNameW;
-use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-use windows::Win32::System::Threading::{GetSystemTimes, CREATE_NEW_CONSOLE};
+use windows::Win32::System::Threading::CREATE_NEW_CONSOLE;
 
 #[derive(Clone, Serialize, PartialEq, Debug)]
 pub struct Limit {
@@ -68,27 +66,6 @@ fn codex_folder() -> PathBuf {
 fn modified(path: &Path) -> u64 {
     let time = fs::metadata(path).and_then(|m| m.modified()).ok();
     time.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())
-}
-
-/* ---------- 메모리·CPU ---------- */
-
-fn times() -> (u64, u64) {
-    let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
-    let _ = unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) };
-    let n = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
-    // 커널 시간에는 유휴 시간이 들어 있다.
-    (n(idle), n(kernel) + n(user))
-}
-
-fn cpu_percent(before: (u64, u64), after: (u64, u64)) -> u32 {
-    let (idle, total) = (after.0.saturating_sub(before.0), after.1.saturating_sub(before.1));
-    if total == 0 { 0 } else { (100 * total.saturating_sub(idle) / total) as u32 }
-}
-
-fn memory() -> (u32, f64) {
-    let mut m = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-    let _ = unsafe { GlobalMemoryStatusEx(&mut m) };
-    (m.dwMemoryLoad, (m.ullTotalPhys - m.ullAvailPhys) as f64 / (1u64 << 30) as f64)
 }
 
 /* ---------- Claude·Codex ---------- */
@@ -638,17 +615,6 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Widgets)) {
 }
 
 pub fn watch(app: AppHandle) {
-    let fast = app.clone();
-    std::thread::spawn(move || {
-        let mut before = times();
-        loop {
-            std::thread::sleep(Duration::from_secs(2));
-            let after = times();
-            let (percent, gb) = memory();
-            let _ = fast.emit("usage", json!({ "memory": percent, "gb": gb, "cpu": cpu_percent(before, after) }));
-            before = after;
-        }
-    });
     let github = app.clone();
     std::thread::spawn(move || loop {
         refresh_github(&github, 300);
@@ -670,11 +636,6 @@ pub fn watch(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn cpu_uses_difference_only() {
-        assert_eq!(cpu_percent((100, 200), (150, 300)), 50);
-        assert_eq!(cpu_percent((1, 1), (1, 1)), 0);
-    }
     #[test]
     fn codex_takes_last_record_and_drops_expired() {
         let line = |p: u32| format!(r#"{{"payload":{{"rate_limits":{{"primary":{{"used_percent":{p}.0,"resets_at":500}}}}}}}}"#);

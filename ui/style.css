@@ -262,6 +262,9 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 /* 값의 자릿수가 바뀌어도 알약 너비가 그대로이게 가장 긴 값(100%, 99.9 GB)만큼 자리를 둔다. */
 #w-cpu > b, #w-memory > b { min-width: 38px; text-align: right; }
 #w-memory > .dim { min-width: 50px; text-align: right; }
+#w-system { gap: 12px; }
+.u-item { display: flex; gap: 5px; }
+.u-item > b { min-width: 37px; }
 .widget > svg:not(.ring, .spark) { width: 16px; height: 16px; color: var(--accent-light); }
 /* 로고는 강조색 대신 제 색을 쓴다. */
 .widget > .logo.claude, .wcard > .logo.claude { color: #d97757; }
@@ -488,6 +491,27 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .top .card.pop { bottom: auto; top: 50px; transform-origin: top; translate: 0 -14px; }
 .card.pop.open, .top .card.pop.open { opacity: 1; translate: 0; scale: 1; }
 #ai { width: 400px; }
+#usage { width: 360px; padding: 12px; }
+.u-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.u-tabs button { display: grid; gap: 3px; padding: 9px 11px 10px; border-radius: 15px; background: var(--tile); text-align: left; transition: background .2s, scale .22s var(--spring); }
+.u-tabs button:hover { background: var(--tile-hi); }
+.u-tabs button:active { scale: .96; }
+.u-tabs [aria-selected=true], .u-tabs [aria-selected=true]:hover { background: var(--accent); color: var(--on-accent); }
+.u-tabs [aria-selected=true] .sub { color: inherit; opacity: .85; }
+.u-tabs b { font-size: 17px; line-height: 1.2; }
+.u-tabs .meter { height: 4px; margin-top: 2px; border-radius: 2px; background: rgb(var(--tone) / .16); overflow: hidden; }
+.u-tabs .meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent-light); }
+.u-tabs [aria-selected=true] .meter { background: color-mix(in srgb, currentColor 25%, transparent); }
+.u-tabs [aria-selected=true] .meter i { background: currentColor; }
+.u-head { display: flex; align-items: baseline; justify-content: space-between; margin: 14px 6px 6px; font-size: 13px; }
+/* 여덟 줄 자리를 늘 비워 두어 순위가 바뀌어도 카드 높이가 그대로다. */
+.u-list { display: grid; align-content: start; gap: 2px; height: 270px; }
+.u-list > p { padding: 6px; }
+.u-row { position: relative; isolation: isolate; display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 9px; border-radius: 10px; overflow: hidden; }
+.u-row::before { content: ""; position: absolute; inset: 0 auto 0 0; z-index: -1; width: var(--w); border-radius: 10px; background: rgb(var(--tone) / .09); transition: width .6s cubic-bezier(.2, .9, .3, 1); }
+.u-row > img, .u-row > i { width: 18px; height: 18px; flex: none; color: var(--dim); }
+.u-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.u-row > b { min-width: 58px; text-align: right; }
 .pop header { color: var(--dim); font-size: 12px; font-weight: 600; }
 .service { margin-top: 12px; }
 .service + .service { margin-top: 18px; }

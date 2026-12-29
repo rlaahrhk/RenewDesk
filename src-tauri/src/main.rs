@@ -32,6 +32,7 @@ mod taskbar;
 mod timer;
 mod tray;
 mod update;
+mod usage;
 mod widgets;
 
 use serde_json::{json, Value};
@@ -150,6 +151,13 @@ fn typing(window: WebviewWindow, on: bool, restore: bool) {
 fn installed_apps() -> Vec<apps::Installed> {
     system::com();
     apps::installed()
+}
+
+/// CPU·메모리·GPU·디스크를 많이 쓰는 프로그램
+#[tauri::command(async)]
+fn programs() -> Value {
+    system::com();
+    usage::programs()
 }
 
 #[tauri::command(async)]
@@ -432,7 +440,7 @@ fn main() {
         // 기본값이면 이 창이 앞에 있는 동안 원시 입력을 받느라 키보드 후크가 불리지 않는다.
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .invoke_handler(tauri::generate_handler![
-            ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon,
+            ready, save_settings, set_hits, set_glass, app_action, window_action, tray_click, typing, installed_apps, app_icon, programs,
             open_result, timer_action, link_claude, status, panel, set_volume, set_brightness, act, devices, device_action, start_pins, recent_files, notice_action, find_files, open_windows, call_details, track_queue, app_windows, window_shot, peek_window, app_menu, app_menu_act, toggle_pin, locate
         ])
         .setup(|app| {
@@ -447,6 +455,7 @@ fn main() {
             switcher::start(app.handle().clone());
             tray::start(app.handle().clone());
             buds::watch(app.handle().clone());
+            usage::watch(app.handle().clone());
             widgets::watch(app.handle().clone());
             notify::watch(app.handle().clone());
             call::watch(app.handle().clone());
