@@ -22,13 +22,22 @@ svg { width: 18px; height: 18px; flex: none; display: block; }
 b { font-weight: 600; }
 
 /* 바: 높이 36px, 위아래 여백 6px. 확보 높이 48px은 overlay.rs와 맞춘다. */
-#bar { position: absolute; left: 0; right: 0; bottom: 6px; height: 36px; display: flex; justify-content: center; gap: 7px; }
+/* 알약의 자리와 너비를 화면 픽셀에 맞춘다. 소수점 자리에 놓이면 테두리가 두 픽셀에 번져 군데군데 두꺼워 보인다. --px는 화면 픽셀 하나(main.js). */
+:root { --px: 1px; }
+#bar { position: absolute; left: round(down, 50%, var(--px)); transform: translateX(-50%); width: max-content; bottom: 6px; height: 36px; display: flex; gap: round(7px, var(--px)); }
 .top #bar { bottom: auto; top: 6px; }
 .pill {
   height: 36px; padding: 0 14px; border-radius: 18px; display: flex; align-items: center; gap: 8px; white-space: nowrap;
   font-size: 14px; background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) calc(22% * var(--wash)), var(--pill));
   box-shadow: 0 2px 8px rgb(0 0 0 / .28); transition: background .6s, scale .18s;
 }
+@supports (width: calc-size(max-content, size)) {
+  #bar { width: calc-size(max-content, round(up, size, var(--px) * 2)); }
+  .pill { width: calc-size(max-content, round(up, size, var(--px))); }
+}
+/* 커질 때만 따로 그리면 돌아온 뒤 글자와 아이콘이 한 픽셀 튄다. 늘 같은 방식으로 그리고, 줄 높이도 정수로 둔다. */
+.pill, .app > :is(img, svg) { will-change: scale; }
+.widget, #weather, #status, #clock { line-height: 18px; }
 button.pill:active { scale: .96; }
 button.pill:hover { background: color-mix(in srgb, rgb(var(--tint, 30 30 30)) calc(34% * var(--wash)), var(--pill-hi)); }
 .num { font-variant-numeric: tabular-nums; font-weight: 600; }

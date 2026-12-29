@@ -40,6 +40,10 @@ const panelPill = () => $(shown('status') ? '#status' : '#island');
 let settings, autostart, apps = [], tint = [], status = {}, tray = [], buds = null, claudeLinked = false, update = { step: 'off' }, defaults, version, resetting = false, glassReady = false, info = null, view = 'main', open = false, notice = '';
 
 /* ---------- 클릭 영역과 배경 색 ---------- */
+/** 배율이 다른 모니터로 옮겨도 자리를 화면 픽셀에 맞춘다. */
+const setPx = () => document.documentElement.style.setProperty('--px', `${1 / devicePixelRatio}px`);
+setPx();
+addEventListener('resize', setPx);
 let lastHits = '';
 function syncHits() {
   const k = devicePixelRatio;
