@@ -16,8 +16,8 @@ use windows::Win32::System::Threading::GetSystemTimes;
 use windows::Win32::System::IO::DeviceIoControl;
 
 const EVERY: Duration = Duration::from_secs(2);
-/// 순위에 보일 프로그램 수
-const SHOW: usize = 8;
+/// 항목마다 보일 프로그램 수
+const SHOW: usize = 5;
 
 /* ---------- 전체 사용률 ---------- */
 

@@ -688,7 +688,7 @@ function enterBar() {
 }
 
 /** 위젯을 누르면 뜨는 카드: 알약 → [카드 요소, 여닫기]. */
-const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close], 'w-chzzk': ['chzzk', chzzk.toggle, chzzk.close], ...Object.fromEntries([['system', 'cpu'], ['memory', 'memory'], ['cpu', 'cpu']].map(([id, kind]) => [`w-${id}`, ['usage', (t) => usage.toggle(kind, t), usage.close]])) };
+const POPS = { 'weather': ['sky', (t) => sky.toggle('weather', t), sky.sky.close], 'w-world': ['zone', (t) => sky.toggle('world', t), sky.zone.close], 'call': ['call-card', null, call.close], 'w-media': ['media', media.open, media.close], 'w-ai': ['ai', ai.toggle, ai.close], 'w-github': ['gh-activity', (t) => github.toggle(github.activity, t), github.activity.close], 'w-pulls': ['gh-pulls', (t) => github.toggle(github.pulls, t), github.pulls.close], 'w-chzzk': ['chzzk', chzzk.toggle, chzzk.close], ...Object.fromEntries(['w-system', 'w-memory', 'w-cpu'].map((id) => [id, ['usage', usage.toggle, usage.close]])) };
 /** 카드와, 그 카드를 여는 알약 모두 */
 const around = (card) => [`#${card}`, ...Object.keys(POPS).filter((pill) => POPS[pill][0] === card).map((pill) => `#${pill}`)].join();
 const closeCards = () => { preview.close(); editor.close(); for (const [, , close] of Object.values(POPS)) close(); picker.close(); start.close(); };
