@@ -168,6 +168,11 @@ fn watch_win(vk: VIRTUAL_KEY, down: bool, alone: bool) {
     }
 }
 
+/// 시작 화면을 열려고 누르고 있는 Windows 키의 되풀이된 입력인지
+fn repeated_win(vk: VIRTUAL_KEY, down: bool, alone: bool) -> bool {
+    matches!(vk, VK_LWIN | VK_RWIN) && down && !alone && TAP.load(SeqCst)
+}
+
 unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let k = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
@@ -178,6 +183,10 @@ unsafe extern "system" fn hook(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRE
         // 후크 안에서는 지금 누른 키가 아직 상태에 반영되지 않아, 이미 눌려 있으면 되풀이된 입력이다.
         let win = matches!(vk, VK_LWIN | VK_RWIN);
         let alone = win && down && !alt && ![VK_CONTROL, VK_SHIFT, VK_LWIN, VK_RWIN].into_iter().any(held) && !apps::windows_start_open();
+        // 누르고 있으면 되풀이되는 입력이 앞서 보낸 빈 키를 덮어, 뗄 때 Windows 시작 메뉴까지 열린다.
+        if repeated_win(vk, down, alone) {
+            return LRESULT(1);
+        }
         watch_win(vk, down, alone);
         if handle(vk, down, alt, held(VK_CONTROL), held(VK_SHIFT)) {
             return LRESULT(1);
@@ -320,8 +329,9 @@ mod tests {
         while rx.try_recv().is_ok() {}
         watch_win(VK_LWIN, true, true);
         watch_win(DUMMY, true, false);
-        watch_win(VK_LWIN, true, false);
+        assert!(repeated_win(VK_LWIN, true, false) && !repeated_win(VK_LWIN, false, false) && !repeated_win(VK_E, true, false));
         watch_win(VK_LWIN, false, false);
+        assert!(!repeated_win(VK_LWIN, true, false), "누른 것을 보지 못한 입력은 막지 않는다");
         assert_eq!((rx.try_recv().unwrap(), rx.try_recv().unwrap()), (Input::Mask, Input::Start));
         watch_win(VK_LWIN, true, true);
         watch_win(VK_E, true, false);
