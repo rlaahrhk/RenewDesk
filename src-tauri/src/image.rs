@@ -5,6 +5,7 @@ use windows::Win32::Foundation::{E_FAIL, HWND, RECT, SIZE};
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -52,8 +53,15 @@ fn read(bitmap: HBITMAP) -> Pixels {
     }
 }
 
+/// 인터넷 바로가기(Steam 게임 등)의 아이콘은 단일 스레드 아파트에서만 나오고, 다른 스레드에서는 빈 문서 그림이 온다.
 pub fn icon(path: &str) -> Option<String> {
-    Some(data_url(&to_png(load(path, 64, SIIGBF_ICONONLY).ok()?)?))
+    let read = || unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().ok()?;
+        let pixels = load(path, 64, SIIGBF_ICONONLY);
+        CoUninitialize();
+        Some(data_url(&to_png(pixels.ok()?)?))
+    };
+    std::thread::scope(|s| s.spawn(read).join().ok().flatten())
 }
 
 pub fn thumbnail_png(path: &str, size: i32) -> Option<Vec<u8>> {
@@ -207,6 +215,20 @@ pub fn edge_colors(p: &Pixels, count: usize, top: bool) -> Vec<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// 인터넷 바로가기가 정한 아이콘이 나오는지 본다. 빈 문서 그림이면 다른 주소의 것과 똑같다.
+    #[test]
+    fn internet_shortcut_shows_its_own_icon() {
+        crate::system::com();
+        let make = |name: &str, index: i32| {
+            let path = std::env::temp_dir().join(format!("renewdesk-{}-{name}.url", std::process::id()));
+            let shell = std::path::Path::new(&std::env::var("SystemRoot").unwrap()).join(r"System32\shell32.dll");
+            std::fs::write(&path, format!("[InternetShortcut]\r\nURL=steam://rungameid/{index}\r\nIconFile={}\r\nIconIndex={index}\r\n", shell.display())).unwrap();
+            let found = icon(&path.to_string_lossy());
+            let _ = std::fs::remove_file(&path);
+            found.unwrap()
+        };
+        assert_ne!(make("a", 3), make("b", 15));
+    }
     #[test]
     fn alpha_comes_from_background_difference() {
         // 불투명 회색, 완전 투명
