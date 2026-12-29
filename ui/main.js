@@ -494,7 +494,7 @@ const calmNow = () => calm.matches || !!settings?.calm;
 const stiff = () => calmNow() || !settings.slider_spring;
 $('#panel').addEventListener('pointerdown', (e) => {
   const track = e.target.closest('.track');
-  if (!track || e.target.closest('[data-act], [data-dev]')) return;
+  if (!track || e.target.closest('[data-act], [data-dev], .tall button')) return;
   const kind = track.dataset.slider, fill = $('i', track), rect = track.getBoundingClientRect(), tall = !!track.closest('.tall'), length = tall ? 'height' : 'width';
   let x = parseFloat(fill.style[length]), v = 0, target = x, held = true, last = performance.now();
   dragging = kind;

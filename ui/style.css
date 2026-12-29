@@ -1119,12 +1119,12 @@ body:not(.flip) .news .s-news, .flip .news .s-marks { opacity: 0; transition-del
 .controls .tall { width: 66px; margin: 0; flex-direction: column-reverse; justify-content: space-between; padding: 10px 0 38px; border-radius: 22px; background: var(--tile); }
 .controls .tall .num { z-index: 1; width: 36px; height: 20px; margin: 0; font-size: 12px; }
 .controls .tall .track { width: 6px; flex: 1; margin-top: 8px; border-radius: 3px; overflow: visible; background: rgb(var(--tone) / .22); }
-.tall .track::before { content: ""; position: absolute; inset: -30px -30px -8px; }
+.tall .track::before { content: ""; position: absolute; inset: -4px; }
 .tall .track i { inset: auto 0 0; border-radius: 3px; transition: height .5s var(--spring); }
 .tall .track.live i { transition: none; }
-/* 커서를 올리면 손잡이가 나온다. */
+/* 커서가 막대에 닿으면 손잡이가 나온다. 막대 바깥은 눌러도 조절되지 않는다. */
 .tall .track i::after { content: ""; position: absolute; left: 50%; top: -8px; width: 23px; height: 16px; border-radius: 8px; translate: -50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .35); scale: 0; transition: scale .25s var(--spring); }
-.tall:hover .track i::after, .tall .track.grab i::after { scale: 1; }
+.tall .track:hover:not(:has(button:hover)) i::after, .tall .track.grab i::after { scale: 1; }
 .tall .track button { left: 50%; top: calc(100% + 10px); translate: -50%; color: var(--ink); }
 /* 배치와 모양은 Flipside(MIT)의 제어 센터를 따랐다. */
 #panel .controls .tile { height: 64px; border-radius: 22px; background: var(--tile); color: inherit; }
