@@ -10,7 +10,10 @@ const { invoke } = window.__TAURI__.core;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const box = $('#island'), input = $('#query'), results = $('#results');
-const WIDTH = 480, ROW = 46;
+const WIDTH = 480, ROW = 46, FOOT = 34;
+// 검색 창 모양이 팝업이면 검색 칸을 알약 대신 화면 가운데 카드(#spot)로 옮겨 쓴다.
+const spot = $('#spot'), HEAD = 58;
+const popup = () => hooks.option?.('search_style') === 'popup';
 
 let searching = false, voice = false, apps = [], items = [], at = 0, timer = null, buds = null, stopSpin = null, hooks = {}, round = 0;
 export const appIcons = new Map();
@@ -38,18 +41,39 @@ export function loadIcon(id) {
 let lastTyping = Promise.resolve();
 export const typing = (on, restore = false) => (lastTyping = lastTyping.then(() => invoke('typing', { on, restore })).catch(console.error));
 
-const view = () => (searching ? 'search' : buds ? 'buds' : timer ? 'timer' : 'clock');
+const view = () => (searching && !popup() ? 'search' : buds ? 'buds' : timer ? 'timer' : 'clock');
 /** 시계가 가운데에 보이는지. 아니면 왼쪽 알약이 대신 보여준다. */
 export const clockVisible = () => view() === 'clock';
 
+/** 팝업의 자리. 입력 칸은 화면 위에서 28%쯤에 두고, 결과가 늘어도 움직이지 않게 아래로만 늘린다. */
+function drawSpot() {
+  const home = popup() ? spot : box, on = searching && popup();
+  if ($('#search').parentElement !== home) home.append($('#search'));
+  if (on) {
+    const top = hooks.top(), full = HEAD + hooks.option('search_rows') * ROW + FOOT;
+    const low = top ? 56 : 8, high = innerHeight - (top ? 10 : 60) - full, want = screen.height * .28 - (top ? 0 : screen.height - innerHeight);
+    clearTimeout(drawSpot.timer);
+    const first = spot.hidden;
+    spot.hidden = false;
+    spot.style.top = `${Math.round(Math.max(low, Math.min(high, want)))}px`;
+    spot.style.height = `${HEAD + (items.length ? items.length * ROW + FOOT : 0)}px`;
+    if (first) spot.offsetWidth;
+  } else if (!spot.hidden && spot.classList.contains('open')) {
+    drawSpot.timer = setTimeout(() => { spot.hidden = true; hooks.changed?.(); }, 200);
+  }
+  spot.classList.toggle('open', on);
+}
+
 export function layout() {
   const now = view();
-  for (const v of ['clock', 'timer', 'buds', 'search']) $(`#${v}`).classList.toggle('on', v === now);
+  drawSpot();
+  $('#search').classList.toggle('on', searching);
+  for (const v of ['clock', 'timer', 'buds']) $(`#${v}`).classList.toggle('on', v === now);
   box.dataset.view = now;
   let width, height = 36;
   if (now === 'search') {
     width = WIDTH;
-    height = 48 + (items.length ? items.length * ROW + 34 : 0);
+    height = 48 + (items.length ? items.length * ROW + FOOT : 0);
   } else if (now === 'buds') { width = 400; height = 146; }
   else width = now === 'timer' ? 210 : $('#clock').offsetWidth;
   box.style.width = `${width}px`;
@@ -116,6 +140,7 @@ export async function openSearch() {
   hooks.opened();
   searching = true; voice = false;
   input.value = '';
+  drawSpot();
   pop($('#search-icon'), 90);
   rise($('#query'), 60, 0, -14);
   update();
@@ -157,6 +182,7 @@ results.addEventListener('pointermove', (e) => {
 export const moreOf = (target) => items[target.closest('#results [data-result]')?.dataset.result]?.more ?? null;
 $('#voice').addEventListener('click', () => { voice = true; input.focus(); invoke('act', { name: 'voice' }); });
 $('#search-close').addEventListener('click', () => close(true));
+addEventListener('resize', () => { if (searching) layout(); });
 addEventListener('blur', () => setTimeout(() => { if (searching && !voice && !document.hasFocus()) close(false); }, 150));
 
 /* ---------- 시계의 안내 글씨 ---------- 시계와 "클릭하여 검색"을 3초씩 번갈아 보여 준다. AI 사용률 알약의 글자도 함께 바뀐다. */

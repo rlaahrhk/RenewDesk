@@ -206,13 +206,22 @@ fn still_covered(screen: RECT, before: Option<isize>) -> Option<isize> {
     }
 }
 
+/// 창이 있어야 할 자리. 검색을 팝업으로 띄우면 화면 위쪽까지 닿도록 키운다.
+fn frame(screen: Screen, edge: RECT, top: bool, popup: bool) -> RECT {
+    let Screen { area, dpi } = screen;
+    let mut h = WINDOW_HEIGHT * dpi / 96;
+    if popup {
+        h = h.max((area.bottom - area.top) * 3 / 4);
+    }
+    let y = if top { edge.top } else { edge.bottom - h };
+    RECT { left: area.left, top: y, right: area.right, bottom: y + h }
+}
+
 /// 모니터 하나를 맡은 바 창
 struct Bar {
     window: WebviewWindow,
     me: HWND,
     screen: Screen,
-    /// 창이 있어야 할 자리
-    want: RECT,
     /// 화면 가장자리에 확보한 자리
     edge: RECT,
     through: Option<bool>,
@@ -231,7 +240,7 @@ impl Bar {
         }
         preview::stay(me);
         BARS.lock().unwrap().push(me.0 as isize);
-        Some(Self { window, me, screen, want: RECT::default(), edge: RECT::default(), through: None, shown: false, full: None })
+        Some(Self { window, me, screen, edge: RECT::default(), through: None, shown: false, full: None })
     }
 
     fn place(&mut self) {
@@ -240,9 +249,6 @@ impl Bar {
         // 가상 화면의 자리를 잡으면 진짜 화면의 창들이 밀려난다.
         let rc = if fake_screen() == Some(self.screen) { area } else { taskbar::reserve(self.me, area, BAR_HEIGHT * dpi / 96, top) };
         self.edge = rc;
-        let h = WINDOW_HEIGHT * dpi / 96;
-        let y = if top { rc.top } else { rc.bottom - h };
-        self.want = RECT { left: area.left, top: y, right: area.right, bottom: y + h };
         self.settle();
     }
 
@@ -265,7 +271,13 @@ impl Bar {
 
     /// 배율이 다른 모니터로 옮기면 창 크기가 저절로 바뀌므로, 어긋나 있으면 다시 맞춘다.
     fn settle(&self) {
-        let (mut r, w) = (RECT::default(), self.want);
+        // 아직 자리를 확보하지 않았다.
+        if self.edge == RECT::default() {
+            return;
+        }
+        let s = settings::get();
+        let popup = s.ui.get("search_style").is_some_and(|v| v == "popup");
+        let (mut r, w) = (RECT::default(), frame(self.screen, self.edge, s.position == "top", popup));
         unsafe {
             let _ = GetWindowRect(self.me, &mut r);
             if r != w {
@@ -490,6 +502,16 @@ mod tests {
     fn main_screen_comes_first() {
         let s = screens();
         assert!(s.is_empty() || (s[0].area.left, s[0].area.top) == (0, 0));
+    }
+    #[test]
+    fn window_grows_only_for_the_popup_search() {
+        let r = |top, bottom| RECT { left: 0, top, right: 1920, bottom };
+        let fhd = Screen { area: r(0, 1080), dpi: 96 };
+        assert_eq!(frame(fhd, r(1032, 1080), false, false), r(360, 1080));
+        assert_eq!(frame(fhd, r(1032, 1080), false, true), r(270, 1080));
+        assert_eq!(frame(fhd, r(0, 48), true, true), r(0, 810));
+        // 배율이 높으면 원래 높이가 더 크다.
+        assert_eq!(frame(Screen { dpi: 144, ..fhd }, r(1008, 1080), false, true), r(0, 1080));
     }
     #[test]
     fn hit_test_excludes_far_edges() {

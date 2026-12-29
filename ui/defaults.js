@@ -20,7 +20,7 @@ export const DEFAULTS = {
   show_weather: true, temp_unit: 'C', weather_minutes: 15,
   lyrics: 'all', lyrics_from: 'all', lyrics_order: ['lrclib', 'bini', 'plus', 'unison', 'amll'], lyrics_off: [], next_track: true, memory_gb: true, memory_bar: true, cpu_graph: true, github_days: true, chzzk_alert: true,
   widget_layout: LAYOUT, media_added: true, panel_hidden: [], slider_spring: true,
-  search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
+  search_style: 'bar', search_rows: 7, switch_minimized: true, switch_rows: 2, switch_cols: 6,
   sub_weather: false, sub_widgets: false, sub_status: false,
   show_call: true, buds_card: true, buds_ms: 4500,
 };

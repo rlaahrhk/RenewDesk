@@ -210,6 +210,14 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 #voice { color: var(--dim); width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
 #voice:hover { color: var(--ink); background: var(--tile-hi); }
 .results { padding: 0 8px; }
+/* 검색 팝업: 화면 가운데에 크게 뜬다. 자리와 높이는 island.js가 정한다. */
+#spot { left: 50%; width: 620px; height: 58px; border-radius: 28px; opacity: 0; translate: -50% 0; scale: .94; transition: opacity .16s, scale .3s var(--spring), height .34s var(--spring), border-radius .3s; }
+#spot.open { opacity: 1; scale: 1; }
+#spot #search { position: static; width: 100%; translate: none; }
+#spot #search-head { height: 58px; padding: 0 16px 0 20px; gap: 13px; }
+#spot #search-icon svg { width: 22px; height: 22px; }
+#spot #query { font-size: 19px; }
+
 .result { display: flex; align-items: center; gap: 11px; width: 100%; height: 46px; padding: 0 10px; border-radius: 14px; text-align: left; }
 .result.on { background: var(--pick); }
 .result > i { width: 30px; height: 30px; border-radius: 9px; background: var(--chip); display: grid; place-items: center; flex: none; }

@@ -72,8 +72,8 @@ export const PAGES = {
     ['', [sw('own_toast', 'RenewDesk로 알림 띄우기', '켜 두는 동안 앱별 Windows 배너를 끄고, 끄거나 종료하면 되돌립니다.'), go('open-notifications', '앱별 알림 설정', 'Windows 설정에서 바꿉니다.')]],
     ['카드', [seg('toast_ms', '표시 시간', [[4000, '짧게'], [6000, '보통'], [12000, '길게']]), seg('toast_side', '위치', [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']]), sw('toast_text', '내용 표시', '끄면 앱 이름만 보입니다.')]],
   ] },
-  search: { icon: 'search', title: '검색', sub: '단축키, 검색 엔진', groups: [
-    ['', [sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[5, '5개'], [7, '7개'], [9, '9개']])]],
+  search: { icon: 'search', title: '검색', sub: '모양, 단축키, 검색 엔진', groups: [
+    ['', [seg('search_style', '검색 창 모양', [['bar', '바에서'], ['popup', '팝업']], '팝업은 화면 가운데에 크게 뜹니다.'), sw('alt_space', 'Alt+Space로 열기'), pick('search_engine', '검색 엔진', [['google', 'Google'], ['naver', '네이버'], ['daum', '다음'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']]), seg('search_rows', '결과 개수', [[5, '5개'], [7, '7개'], [9, '9개']])]],
   ] },
   switcher: { icon: 'layers', title: '창 전환기', sub: 'Alt+Tab, 창 배치', groups: [
     ['', [sw('replace_alt_tab', 'Alt+Tab 창 미리보기', '끄면 Windows 기본 화면을 씁니다.'), sw('switch_minimized', '최소화한 창도 표시')]],
