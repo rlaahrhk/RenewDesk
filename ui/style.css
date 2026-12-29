@@ -110,7 +110,9 @@ img.face { border-radius: 50%; object-fit: cover; }
 .track i { position: absolute; inset: 0 auto 0 0; background: var(--slider); }
 .track button { position: absolute; left: 10px; top: 9px; color: var(--on-slider); }
 .track.low button { color: var(--slider); }
-.slider .num { width: 34px; text-align: right; color: var(--dim); font-size: 13px; }
+.slider .num { position: relative; width: 34px; height: 24px; margin-left: 6px; padding: 0; border: 0; border-radius: 8px; background: none; text-align: center; color: var(--dim); font-size: 13px; transition: background .2s, color .2s; }
+.slider button.num:hover { background: var(--tile-hi); color: var(--ink); }
+.slider input.num { outline: 2px solid var(--accent-light); outline-offset: -2px; background: var(--tile-hi); color: var(--ink); user-select: text; }
 
 .power { display: flex; align-items: center; gap: 14px; height: 54px; margin-top: 8px; padding: 0 14px; border-radius: 18px; background: var(--tile); }
 .power .text { flex: 1; }
@@ -1077,7 +1079,7 @@ body:not(.flip) .news .s-news, .flip .news .s-marks { opacity: 0; transition-del
 .controls { display: flex; gap: 8px; }
 .controls .tiles { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .controls .tall { width: 66px; margin: 0; flex-direction: column-reverse; justify-content: space-between; padding: 10px 0 38px; border-radius: 22px; background: var(--tile); }
-.controls .tall .num { width: auto; font-size: 12px; text-align: center; }
+.controls .tall .num { z-index: 1; width: 36px; height: 20px; margin: 0; font-size: 12px; }
 .controls .tall .track { width: 6px; flex: 1; margin-top: 8px; border-radius: 3px; overflow: visible; background: rgb(var(--tone) / .22); }
 .tall .track::before { content: ""; position: absolute; inset: -30px -30px -8px; }
 .tall .track i { inset: auto 0 0; border-radius: 3px; transition: height .5s var(--spring); }

@@ -283,7 +283,13 @@ const tile = (act, go, icon, title, sub, on) => `<div class="tile ${on ? 'on' : 
 const slider = (id, icon, value, label) => `<div class="slider tall">
   <div class="track" data-slider="${id}"><i style="height:${value}%"></i>
   <button ${id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`}>${icon}</button></div>
-  <span class="num">${value}</span></div>`;
+  <button class="num" data-level="${id}" title="눌러서 값 입력">${value}</button></div>`;
+
+/** 소리 화면의 가로 막대. press는 아이콘을 누르면 할 일. */
+const wide = (id, icon, value, label, press) => `<div class="slider">
+  <div class="track ${value < 12 ? 'low' : ''}" data-slider="${id}"><i style="width:${value}%"></i>
+  <button ${press ?? (id === 'volume' ? 'data-act="mute" title="음소거"' : `tabindex="-1" title="${label}"`)}>${icon}</button></div>
+  <button class="num" data-level="${id}" title="눌러서 값 입력">${value}</button></div>`;
 
 const quick = (act, icon, label, on) => `<button ${devices.has(act) ? 'data-view' : 'data-act'}="${act}" class="${on ? 'on' : ''}">${icon}<span>${label}</span></button>`;
 
@@ -322,7 +328,7 @@ function mainView() {
     ${notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : ''}`;
 }
 
-const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider }) : config.render(view, { settings, autostart, claudeLinked, links: widgets.links(), chzzk: chzzk.current(), update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
+const setView = () => (view === 'main' ? mainView() : view === 'alerts' ? notices.render(config.head('main', '알림'), notice ? `<div class="notice" role="alert">${esc(notice)}</div>` : '') : devices.has(view) ? devices.render(view, { status, info, buds, levels: budsLevels(), notice, slider: wide }) : config.render(view, { settings, autostart, claudeLinked, links: widgets.links(), chzzk: chzzk.current(), update, info, buds, levels: budsLevels(), notice, resetting, version, avatar: avatar(), rgb: colorRgb }));
 
 const isTop = () => settings.position === 'top';
 
@@ -365,7 +371,7 @@ function drawUpdate(at) {
 
 const scrolls = new Map();
 function drawPanel() {
-  if (!info || config.dragging()) return;
+  if (!info || config.dragging() || typed) return;
   if (open) devices.enter(view);
   const body = $('#panel-body'), old = $('.scroll', body), before = drawPanel.view;
   if (old) scrolls.set(before, old.scrollTop);
@@ -416,6 +422,7 @@ async function openPanel(next = 'main') {
 
 function closePanel() {
   if (!open) return;
+  typed?.blur();
   open = false;
   devices.enter(null);
   $('#panel').classList.remove('open');
@@ -441,6 +448,43 @@ async function send(kind, percent) {
   if (next !== undefined) send(kind, next);
 }
 
+/** 막대로 고르거나 숫자로 적은 값을 화면 자료에 적고 장치에 보낸다. */
+function setLevel(kind, v) {
+  if (kind === 'volume') { status.volume = v; status.muted = v === 0; }
+  else if (kind === 'brightness') info.brightness = v;
+  else devices.setLevel(kind, v);
+  send(kind, v);
+}
+
+/* 막대 옆 숫자를 누르면 그 자리에 값을 적는다. Enter나 다른 곳을 누르면 적용하고, Esc는 되돌린다. */
+let typed = null;
+async function typeLevel(button) {
+  const kind = button.dataset.level, input = document.createElement('input');
+  Object.assign(input, { type: 'text', inputMode: 'numeric', maxLength: 3, className: 'num', value: button.textContent, ariaLabel: '값 입력 (0~100)' });
+  const done = (apply, restore) => {
+    if (typed !== input) return;
+    typed = null;
+    const v = Math.min(100, parseInt(input.value, 10));
+    input.replaceWith(button);
+    if (apply && v >= 0 && input.value !== button.textContent) { button.textContent = v; setLevel(kind, v); }
+    island.typing(false, restore);
+    if (open) drawPanel();
+  };
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, ''); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== 'Escape') return;
+    e.stopPropagation();
+    done(e.key === 'Enter', true);
+  });
+  input.addEventListener('blur', () => done(true, false));
+  typed = input;
+  button.replaceWith(input);
+  await island.typing(true);
+  input.focus();
+  input.select();
+}
+$('#panel').addEventListener('click', (e) => { const b = e.target.closest('[data-level]'); if (b) typeLevel(b); });
+
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const calmNow = () => calm.matches || !!settings?.calm;
 const stiff = () => calmNow() || !settings.slider_spring;
@@ -464,10 +508,7 @@ $('#panel').addEventListener('pointerdown', (e) => {
     const long = 1 + stretch, thin = 1 - stretch * 2.5;
     track.style.transform = tall ? `scale(${thin}, ${long})` : `scale(${long}, ${thin})`;
     track.nextElementSibling.textContent = target;
-    if (kind === 'volume') { status.volume = target; status.muted = target === 0; }
-    else if (kind === 'brightness') info.brightness = target;
-    else devices.setLevel(kind, target);
-    send(kind, target);
+    setLevel(kind, target);
   };
   // 감쇠가 약한 스프링: 목표를 살짝 넘었다가 돌아온다. 실제 값은 바로 반영된다.
   const step = (now) => {
