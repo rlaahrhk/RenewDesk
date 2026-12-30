@@ -46,14 +46,14 @@ function graph(values) {
   return `<svg class="spark u-graph" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${h / 2}H${w}"/><polygon points="${points.length ? `${points[0][0].toFixed(1)},${h} ${line} ${w},${h}` : ''}"/><polyline points="${line}"/></svg>`;
 }
 
-function row(id, p, most) {
+function row(id, p, most, key) {
   const { rows } = parts[id];
-  let e = rows.get(p.name);
+  let e = rows.get(key);
   if (!e) {
     e = Object.assign(document.createElement('div'), { className: 'u-row' });
     e.innerHTML = `${p.icon ? `<img src="${p.icon}" alt="" draggable="false">` : `<i>${icons.cpu}</i>`}<span class="u-name"></span><b class="num"></b>`;
     e.children[1].textContent = p.name;
-    rows.set(p.name, e);
+    rows.set(key, e);
   }
   e.title = p.count > 1 ? `${p.name} · 프로세스 ${p.count}개` : p.name;
   e.children[2].textContent = WORTH[id](p.value);
@@ -71,8 +71,9 @@ function drawList(id) {
     return;
   }
   glide(() => list.children, () => {
-    const next = found.map((p) => row(id, p, found[0].value));
-    for (const [name, e] of rows) if (!next.includes(e)) rows.delete(name);
+    // 이름이 같은 다른 프로그램도 있으므로 몇 번째인지로 나눈다.
+    const times = {}, next = found.map((p) => row(id, p, found[0].value, `${p.name}|${times[p.name] = (times[p.name] ?? 0) + 1}`));
+    for (const [key, e] of rows) if (!next.includes(e)) rows.delete(key);
     list.replaceChildren(...next);
   }, list);
 }
