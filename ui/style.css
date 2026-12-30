@@ -699,6 +699,8 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .cz-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cz-top .sub { font-weight: 500; }
 .cz-title, .cz-say { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cz-mid { display: flex; align-items: center; gap: 8px; width: 100%; }
+.cz-mid .cz-title { flex: 1; min-width: 0; }
 .cz-title { font-size: 12px; }
 .cz-title:empty { display: none; }
 .cz-say { font-size: 14px; }

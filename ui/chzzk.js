@@ -26,11 +26,12 @@ const byName = new Intl.Collator('ko-KR', { numeric: true }).compare;
 
 /** 방송 중임을 알리는 빨간 점. 고리가 퍼져 나간다. */
 const DOT = '<i class="cz-dot" aria-hidden="true"></i>';
-const about = (l) => `<span class="cz-about"><span class="cz-tag">${esc(l.category || '주제 없음')}</span>${l.viewers ? `<span class="cz-viewers" title="시청자 수">${icons.viewer}<b class="num">${l.viewers.toLocaleString('ko-KR')}</b>명</span>` : ''}</span>`;
+const viewers = (l) => (l.viewers ? `<span class="cz-viewers" title="시청자 수">${icons.viewer}<b class="num">${l.viewers.toLocaleString('ko-KR')}</b>명</span>` : '');
+const tag = (l) => `<span class="cz-tag">${esc(l.category || '주제 없음')}</span>`;
 
 /* ---------- 목록 카드 ---------- */
 const liveRow = (l) => `<button class="cz-row live" data-id="${esc(l.id)}" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-top"><b>${esc(l.name)}</b><span class="sub num">${DOT}${lasted(l.since)}</span></span>
-  <span class="cz-title">${esc(l.title || '제목 없음')}</span>${about(l)}</span></button>`;
+  <span class="cz-mid"><span class="cz-title">${esc(l.title || '제목 없음')}</span>${viewers(l)}</span><span class="cz-about">${tag(l)}</span></span></button>`;
 const offRow = (c) => `<button class="cz-row off" data-id="${esc(c.id)}" data-href="https://chzzk.naver.com/${esc(c.id)}">${face(c)}<b>${esc(c.name)}</b></button>`;
 
 /** 브라우저에서 팔로우 목록을 가져오는 동안 할 일. 설정 화면에도 쓴다. */
@@ -119,7 +120,7 @@ function next() {
   const now = waiting.splice(0, 3), own = $('#w-chzzk');
   clearTimeout(closing);
   const html = now.map((l) => l.done ? `<p class="cz-done"><b>팔로우한 스트리머 <span class="num">${l.done}</span>명을 가져왔습니다</b><span class="sub">인터넷 창에 열린 치지직 화면은 닫아도 됩니다.</span></p>` : `<div class="cz-row live" role="button" data-href="https://chzzk.naver.com/live/${esc(l.id)}">${face(l)}<span class="cz-text"><span class="cz-say">${DOT}<b>${esc(l.name)}</b> 님이 방송을 켰습니다</span>
-    <span class="cz-title">${esc(l.title)}</span>${about(l)}</span></div>`).join('');
+    <span class="cz-title">${esc(l.title)}</span><span class="cz-about">${tag(l)}${viewers(l)}</span></span></div>`).join('');
   over = false;
   if (!own?.offsetWidth || !grow(own, html)) {
     pop.innerHTML = html;
