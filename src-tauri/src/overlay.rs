@@ -397,7 +397,11 @@ pub fn start(app: AppHandle, window: WebviewWindow) {
                     }
                     while let Some(screen) = now.get(bars.len()) {
                         number += 1;
-                        let Some(bar) = open_bar(&app, *screen, number) else { break };
+                        let Some(bar) = open_bar(&app, *screen, number) else {
+                            // 만들지 못하면 1초 뒤에 다시 해 본다.
+                            seen.1 = Instant::now();
+                            break;
+                        };
                         bars.push(bar);
                     }
                     relayout();
