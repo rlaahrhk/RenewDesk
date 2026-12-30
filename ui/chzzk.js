@@ -58,7 +58,7 @@ function body() {
   if (state.step === 'off') return `<p class="sub">이미 로그인한 인터넷 창에서 팔로우 목록만 가져옵니다. 앱에서 따로 로그인하지 않습니다.</p>${link('치지직 연결')}`;
   if (state.step === 'failed') return '<p class="sub">치지직에서 답을 받지 못했습니다. 잠시 뒤 다시 확인합니다.</p>';
   if (state.step !== 'ok') return '<p class="sub">팔로우한 스트리머를 불러오는 중…</p>';
-  const on = new Set(state.live.map((l) => l.id)), live = [...state.live].sort((a, b) => b.since - a.since), off = state.all.filter((c) => !on.has(c.id)).sort((a, b) => byName(a.name, b.name));
+  const on = new Set(state.live.map((l) => l.id)), live = [...state.live].sort((a, b) => (b.viewers || 0) - (a.viewers || 0) || b.since - a.since), off = state.all.filter((c) => !on.has(c.id)).sort((a, b) => byName(a.name, b.name));
   return `<section><h2>방송 중 <b class="num">${live.length}</b></h2>${live.map(liveRow).join('') || '<p class="sub">지금 방송 중인 스트리머가 없습니다.</p>'}</section>
     ${off.length ? `<section><h2>오프라인 <b class="num">${off.length}</b></h2>${off.map(offRow).join('')}</section>` : ''}`;
 }
