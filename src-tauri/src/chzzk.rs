@@ -301,7 +301,7 @@ pub fn watch(app: AppHandle) {
             let ask = rx.recv_timeout(wait).ok();
             match ask {
                 Some(Ask::Linked(all)) => {
-                    let _ = serde_json::to_string(&all).map(|t| std::fs::write(file(), t));
+                    let _ = serde_json::to_string(&all).map(|t| settings::write(&file(), &t));
                     (linked, seen) = (true, Seen::default());
                     put(&app, Vec::new(), |s| {
                         s.live.retain(|l| all.contains(&l.channel));
