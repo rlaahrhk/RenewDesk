@@ -1,5 +1,5 @@
 //! 시스템 트레이와 앱 아이콘의 배지: 앱이 작업 표시줄로 보내는 메시지를 함께 받고 원래 작업 표시줄에도 전달한다.
-use crate::{apps, image, settings, sound, system, taskbar};
+use crate::{apps, image, settings, sound, system, taskbar, usage};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -8,6 +8,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use windows::core::{w, GUID, PCWSTR};
 use windows::Win32::Foundation::*;
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::*;
@@ -77,6 +78,8 @@ struct Missed {
     uid: u32,
     guid: Option<[u32; 4]>,
     exe: String,
+    /// 시스템 계정의 프로그램이라 대신 열어 줄 수 없는 것
+    system: bool,
 }
 
 /// 끝까지 다시 등록하지 않는 앱. 아이콘 대신 프로그램을 보이고, 누르면 그 프로그램을 연다.
@@ -205,12 +208,25 @@ fn ways() -> BTreeMap<String, Way> {
     std::fs::read_to_string(ways_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// 프로세스 번호를 실행 파일로 바꾼다. NVIDIA처럼 시스템 계정으로 도는 것은 경로를 읽을 수 없어 파일 이름만 안다.
+struct Names(std::cell::OnceCell<HashMap<u32, String>>);
+impl Names {
+    fn new() -> Self {
+        Self(Default::default())
+    }
+    /// 실행 파일과, 경로까지 읽었는지
+    fn exe(&self, pid: u32) -> Option<(String, bool)> {
+        sound::exe_of(pid).map(|exe| (exe, true)).or_else(|| Some((self.0.get_or_init(usage::file_names).get(&pid)?.clone(), false)))
+    }
+}
+
 fn learn(icons: &[Icon]) {
+    let names = Names::new();
     let before = ways();
     let mut all = before.clone();
     // 0xC000부터는 Windows를 켤 때마다 달라지는 번호라 기억해도 쓸 수 없다.
     for icon in icons.iter().filter(|i| (1..0xC000).contains(&i.callback)) {
-        if let Some(exe) = sound::exe_of(icon.pid) {
+        if let Some((exe, _)) = names.exe(icon.pid) {
             all.insert(way_key(&exe, icon.uid, icon.guid.as_ref()), Way { callback: icon.callback, version: icon.version, uid: icon.uid, class: class_of(icon.hwnd) });
         }
     }
@@ -297,14 +313,27 @@ fn nudge(pids: &HashSet<u32>, message: u32) {
 
 /// 실행 파일 이름별 창. 트레이 아이콘은 메시지 전용 창에 달려 있기도 하다.
 fn windows_by_exe() -> HashMap<String, Vec<isize>> {
+    let programs = Names::new();
     let (mut names, mut found) = (HashMap::<u32, String>::new(), HashMap::<String, Vec<isize>>::new());
     for parent in [None, Some(HWND_MESSAGE)] {
         for (hwnd, pid) in each_window(parent) {
-            let name = names.entry(pid).or_insert_with(|| file_name(&sound::exe_of(pid).unwrap_or_default()));
+            let name = names.entry(pid).or_insert_with(|| programs.exe(pid).map(|(exe, _)| file_name(&exe)).unwrap_or_default());
             found.entry(name.clone()).or_default().push(hwnd);
         }
     }
     found
+}
+
+/// Windows가 적어 둔 "{폴더 번호}\Sunshine\sunshine.exe" 같은 경로를 실제 경로로 바꾼다.
+fn full_path(path: &str) -> String {
+    let real = || {
+        let (id, rest) = path.strip_prefix('{')?.split_once('}')?;
+        let raw = unsafe { SHGetKnownFolderPath(&GUID::try_from(id).ok()?, KF_FLAG_DEFAULT, None) }.ok()?;
+        let folder = unsafe { raw.to_string() }.ok();
+        unsafe { CoTaskMemFree(Some(raw.0 as *const _)) };
+        Some(folder? + rest)
+    };
+    real().unwrap_or_else(|| path.into())
 }
 
 /// Windows가 기억하는 트레이 앱 가운데 탐색기에는 있는데 이 앱이 놓친 아이콘.
@@ -313,10 +342,11 @@ fn missed() -> Vec<Missed> {
     let Ok(root) = CURRENT_USER.open(r"Control Panel\NotifyIconSettings") else { return Vec::new() };
     let Ok(keys) = root.keys() else { return Vec::new() };
     let (windows, mut found) = (windows_by_exe(), Vec::new());
-    let mut add = |id: String, hwnd: isize, uid: u32, guid: Option<[u32; 4]>| {
+    let mut add = |id: String, hwnd: isize, uid: u32, guid: Option<[u32; 4]>, path: &str| {
         // 탐색기의 아이콘은 대신 열 프로그램이 없다.
-        if let Some(exe) = sound::exe_of(owner(hwnd)).filter(|exe| file_name(exe) != "explorer.exe") {
-            found.push(Missed { id, hwnd, uid, guid, exe });
+        if file_name(path) != "explorer.exe" {
+            let exe = sound::exe_of(owner(hwnd));
+            found.push(Missed { id, hwnd, uid, guid, system: exe.is_none(), exe: exe.unwrap_or_else(|| full_path(path)) });
         }
     };
     for key in keys.filter_map(|k| root.open(k).ok()) {
@@ -327,14 +357,14 @@ fn missed() -> Vec<Missed> {
             if !BUILT_IN.contains(&guid[0]) && !known.contains(&id) && registered(0, 0, Some(guid)) {
                 let path = key.get_string("ExecutablePath").unwrap_or_default();
                 if let Some(hwnd) = windows.get(&file_name(&path)).and_then(|list| list.first()) {
-                    add(id, *hwnd, 0, Some(guid));
+                    add(id, *hwnd, 0, Some(guid), &path);
                 }
             }
         } else if let (Ok(path), Ok(uid)) = (key.get_string("ExecutablePath"), key.get_u32("UID")) {
             for hwnd in windows.get(&file_name(&path)).into_iter().flatten() {
                 let id = format!("{}:{uid}", *hwnd as u32);
                 if !known.contains(&id) && registered(*hwnd, uid, None) {
-                    add(id, *hwnd, uid, None);
+                    add(id, *hwnd, uid, None, &path);
                 }
             }
         }
@@ -364,7 +394,9 @@ fn watch() {
         for m in now {
             let known = way_of(&ways, &m.exe, m.uid, m.guid.as_ref()).and_then(|way| Some((locate(m.clone(), &way)?, way)));
             let Some((m, way)) = known else {
-                unknown.push(m);
+                if !m.system {
+                    unknown.push(m);
+                }
                 continue;
             };
             let (name, image) = apps::describe_exe(&m.exe);
@@ -669,7 +701,7 @@ mod tests {
     }
     #[test]
     fn unanswered_icons_are_shown_as_programs() {
-        let missed = |id: &str| (Missed { id: id.into(), hwnd: 1, uid: 0, guid: None, exe: "a.exe".into() }, ("앱".to_string(), Some("exe".to_string())));
+        let missed = |id: &str| (Missed { id: id.into(), hwnd: 1, uid: 0, guid: None, exe: "a.exe".into(), system: false }, ("앱".to_string(), Some("exe".to_string())));
         let icon = |id: &str, callback, hidden| Icon { id: id.into(), callback, hidden, image: Some("own".into()), ..Default::default() };
         let icons = [icon("real", 5, false), icon("part", 0, false), icon("hidden", 0, true)];
         let all = arrange(&icons, ["real", "part", "hidden", "new"].map(missed).to_vec());
@@ -686,7 +718,7 @@ mod tests {
         assert_eq!(way_of(&ways, "b.exe", 9, None), None, "어느 것인지 알 수 없으면 쓰지 않는다");
         assert_eq!(way_of(&ways, "aa.exe", 1, None), None);
 
-        let missed = Missed { id: "7:3".into(), hwnd: 7, uid: 3, guid: None, exe: "a.exe".into() };
+        let missed = Missed { id: "7:3".into(), hwnd: 7, uid: 3, guid: None, exe: "a.exe".into(), system: false };
         let mut icons = Vec::new();
         adopt(&mut icons, &missed, &way(0x401, 0), 9, "앱".into(), Some("exe".into()));
         assert!(!arrange(&icons, vec![(missed.clone(), Default::default())])[0].stand_in);
@@ -699,14 +731,14 @@ mod tests {
     #[test]
     #[ignore = "이 PC의 트레이를 읽는다"]
     fn real_missed_icons_find_their_way() {
-        let saved = restore();
-        let ways: BTreeMap<String, Way> = saved.iter().filter_map(|i| Some((way_key(&sound::exe_of(i.pid)?, i.uid, i.guid.as_ref()), Way { callback: i.callback, version: i.version, uid: i.uid, class: class_of(i.hwnd) }))).collect();
+        let (saved, names) = (restore(), Names::new());
+        let ways: BTreeMap<String, Way> = saved.iter().filter_map(|i| Some((way_key(&names.exe(i.pid)?.0, i.uid, i.guid.as_ref()), Way { callback: i.callback, version: i.version, uid: i.uid, class: class_of(i.hwnd) }))).collect();
         // 목록이 비어 있어 탐색기의 아이콘이 모두 놓친 것으로 나온다.
         for m in missed() {
             let real = saved.iter().find(|i| i.id == m.id).map(|i| (i.hwnd, i.uid, i.callback, i.version));
             let guess = m.hwnd;
             let way = way_of(&ways, &m.exe, m.uid, m.guid.as_ref()).and_then(|w| Some((locate(m.clone(), &w)?, w))).map(|(m, w)| (m.hwnd, m.uid, w.callback, w.version));
-            println!("{} guid {} 맞음 {} 첫 창이 맞음 {}", file_name(&m.exe), m.guid.is_some(), real == way, real.is_some_and(|r| r.0 == guess));
+            println!("{} 시스템 {} 그림 {} guid {} 맞음 {} 첫 창이 맞음 {}", file_name(&m.exe), m.system, apps::describe_exe(&m.exe).1.is_some(), m.guid.is_some(), real == way, real.is_some_and(|r| r.0 == guess));
             assert!(real.is_none() || real == way);
         }
     }
@@ -729,6 +761,13 @@ mod tests {
             assert!(GOT.load(SeqCst));
             let _ = DestroyWindow(window);
         }
+    }
+    #[test]
+    fn known_folder_paths_become_real() {
+        let system = std::env::var("SystemRoot").unwrap() + r"\System32\a\b.exe";
+        assert_eq!(full_path(r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\a\b.exe").to_lowercase(), system.to_lowercase());
+        assert_eq!(full_path(r"C:\a.exe"), r"C:\a.exe");
+        assert_eq!(full_path(r"{x}\a.exe"), r"{x}\a.exe");
     }
     #[test]
     fn guid_from_windows_matches_message() {

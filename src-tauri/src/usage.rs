@@ -189,6 +189,11 @@ fn processes() -> Vec<Process> {
     found
 }
 
+/// 시스템 계정의 프로세스처럼 경로를 읽을 수 없는 것까지 담은 번호별 파일 이름
+pub fn file_names() -> HashMap<u32, String> {
+    processes().into_iter().map(|p| (p.pid, p.name)).collect()
+}
+
 struct Taken {
     at: Instant,
     list: Vec<Process>,
