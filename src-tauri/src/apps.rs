@@ -100,6 +100,25 @@ fn read_pin(path: &Path) -> Option<Pin> {
     }
 }
 
+/// 목록은 0.4초마다 만들지만 바로 가기는 거의 바뀌지 않으므로, 파일이 그대로면 앞서 읽은 것을 쓴다.
+/// 읽지 못한 것과 파일이 아닌 앱은 `AGAIN`마다 다시 읽는다.
+fn known_pin(source: &str, read: impl Fn() -> Option<Pin>) -> Option<Pin> {
+    type Known = (Option<std::time::SystemTime>, Instant, Option<Pin>);
+    static KNOWN: Mutex<Option<HashMap<String, Known>>> = Mutex::new(None);
+    let modified = std::fs::metadata(source).and_then(|m| m.modified()).ok();
+    if let Some((at, when, pin)) = KNOWN.lock().unwrap().get_or_insert_with(HashMap::new).get(source) {
+        if *at == modified && ((modified.is_some() && pin.is_some()) || when.elapsed() < AGAIN) {
+            return pin.clone();
+        }
+    }
+    let pin = read();
+    KNOWN.lock().unwrap().get_or_insert_with(HashMap::new).insert(source.into(), (modified, Instant::now(), pin.clone()));
+    pin
+}
+fn link_pin(path: &Path) -> Option<Pin> {
+    known_pin(&path.to_string_lossy(), || read_pin(path))
+}
+
 /// 바로 가기의 이름과 앱 ID.
 pub fn link_app(link: &Path) -> Option<(String, String)> {
     read_pin(link).map(|p| (p.name, p.aumid))
@@ -123,6 +142,9 @@ fn pins() -> Vec<Pin> {
 const APPS_FOLDER: &str = r"shell:AppsFolder\";
 
 fn own_pin(source: &str) -> Option<Pin> {
+    known_pin(source, || read_own(source))
+}
+fn read_own(source: &str) -> Option<Pin> {
     let mut pin = Pin { id: source.into(), lnk: source.into(), ..Default::default() };
     match source.strip_prefix(APPS_FOLDER) {
         Some(id) => {
@@ -292,7 +314,7 @@ fn windows_pins() -> Vec<Pin> {
                 order.windows(file.len()).position(|w| w == file).map(|at| fixed.len() + at)
             };
             let at = place(&name(&e.path())).or_else(raw).unwrap_or(usize::MAX);
-            Some((at, read_pin(&e.path())?))
+            Some((at, link_pin(&e.path())?))
         })
         .collect();
     let here: Vec<String> = list.iter().map(|(_, p)| name(Path::new(&p.lnk))).collect();
@@ -300,7 +322,7 @@ fn windows_pins() -> Vec<Pin> {
         Fixed::App(pin) => Some((at, pin.clone())),
         Fixed::Link(path) if here.contains(&name(path)) => None,
         // 시작 메뉴처럼 다른 폴더에 있는 바로 가기를 가리키는 고정도 있다.
-        Fixed::Link(path) if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) => path.is_file().then(|| read_pin(path)).flatten().map(|p| (at, p)),
+        Fixed::Link(path) if path.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) => path.is_file().then(|| link_pin(path)).flatten().map(|p| (at, p)),
         Fixed::Link(path) => own_pin(&path.to_string_lossy()).map(|p| (at, p)),
     }));
     list.sort_by_key(|(at, _)| *at);
@@ -937,6 +959,31 @@ mod tests {
         let now = Instant::now();
         windows_pins();
         println!("다시 읽기 {:?}", now.elapsed());
+    }
+    #[test]
+    fn unchanged_links_are_read_once() {
+        let file = std::env::temp_dir().join(format!("renewdesk-pin-{}.lnk", std::process::id()));
+        let source = file.to_string_lossy().to_string();
+        let reads = std::cell::Cell::new(0);
+        let read = || known_pin(&source, || { reads.set(reads.get() + 1); Some(Pin { name: reads.get().to_string(), ..Default::default() }) }).unwrap().name;
+        std::fs::write(&file, "1").unwrap();
+        assert_eq!((read(), read()), ("1".into(), "1".into()));
+        let later = std::time::SystemTime::now() + Duration::from_secs(5);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(later).unwrap();
+        assert_eq!(read(), "2", "파일이 바뀌면 다시 읽는다");
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(read(), "3");
+    }
+    #[test]
+    #[ignore = "이 PC의 창과 고정을 읽는다"]
+    fn real_refresh_is_cheap() {
+        crate::system::com();
+        let before = refresh();
+        let now = Instant::now();
+        for _ in 0..20 {
+            assert_eq!(refresh().iter().map(|a| &a.id).collect::<Vec<_>>(), before.iter().map(|a| &a.id).collect::<Vec<_>>());
+        }
+        println!("한 번에 {:?}", now.elapsed() / 20);
     }
     #[test]
     fn empty_pin_matches_nothing() {
