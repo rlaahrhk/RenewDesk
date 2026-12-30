@@ -35,9 +35,9 @@ const NOTE = {
   disk: (t) => `${t.drive} ${gb(t.disk_free)} 남음`,
 };
 
-const root = $('#usage'), parts = {};
-root.innerHTML = Object.keys(past).map((id) => `<section data-usage="${id}"><div class="u-top"></div><div class="u-list"></div></section>`).join('');
-for (const e of root.children) parts[e.dataset.usage] = { head: e.children[0], list: e.children[1], rows: new Map() };
+const root = $('#usage'), box = $('#usage > .card-body'), parts = {};
+box.innerHTML = Object.keys(past).map((id) => `<section data-usage="${id}"><div class="u-top"></div><div class="u-list"></div></section>`).join('');
+for (const e of box.children) parts[e.dataset.usage] = { head: e.children[0], list: e.children[1], rows: new Map() };
 
 /** 0~100%를 그대로 높이로 쓴다. 값이 비는 동안에는 선을 긋지 않는다. */
 function graph(values) {

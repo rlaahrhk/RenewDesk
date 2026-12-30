@@ -48,7 +48,7 @@ function drawPulls() {
   if (!data) return;
   const { review, mine, repos } = data, failed = repos.filter((r) => r.state === 'fail').map((r) => short(r.name));
   const big = [[review.count, '리뷰 대기'], [mine.count, '열린 내 PR'], [data.stars, '받은 별']];
-  morph(pulls.root, `<header>GitHub</header><div class="gh-big">${big.map(([v, name]) => `<div><b class="num">${n(v)}</b><span class="sub">${name}</span></div>`).join('')}</div>
+  morph(pulls.body, `<header>GitHub</header><div class="gh-big">${big.map(([v, name]) => `<div><b class="num">${n(v)}</b><span class="sub">${name}</span></div>`).join('')}</div>
     ${failed.length ? `<p class="gh-fail">${esc(failed.join(', '))} 검사 실패</p>` : ''}
     ${group('최근 저장소', repos.map(repoRow), '저장소가 없습니다.')}${group('내 리뷰를 기다리는 PR', review.items.map(pullRow), '기다리는 리뷰가 없습니다.')}${group('내가 연 PR', mine.items.map(pullRow), '열린 PR이 없습니다.')}
     ${foot('https://github.com', 'GitHub 열기')}`);

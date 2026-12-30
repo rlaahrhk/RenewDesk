@@ -4,7 +4,7 @@ import { fade, rise, stagger, swap } from './motion.js';
 const { invoke } = window.__TAURI__.core;
 const CARD = { w: 212, h: 158, gap: 4 }, PAD = 8, EDGE = 10;
 const OPEN_MS = 400, MOVE_MS = 80, CLOSE_MS = 300, PEEK_MS = 500, SHOT_MS = 1000;
-const root = document.querySelector('#preview'), bar = document.querySelector('#apps');
+const root = document.querySelector('#preview'), box = document.querySelector('#preview > .card-body'), bar = document.querySelector('#apps');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const cards = new Map(), thumbs = new Map(), order = new Map();
 
@@ -45,7 +45,7 @@ function draw(list) {
   for (const [hwnd, e] of cards) if (!list.some((w) => w.hwnd === hwnd)) { e.remove(); cards.delete(hwnd); }
   for (const w of list) {
     let e = cards.get(w.hwnd);
-    if (!e) { e = card(w); cards.set(w.hwnd, e); root.append(e); paint(w.hwnd); }
+    if (!e) { e = card(w); cards.set(w.hwnd, e); box.append(e); paint(w.hwnd); }
     const name = e.querySelector('b'), title = w.title || w.app, old = name.textContent;
     if (old !== title) { name.textContent = title; if (old) swap(name); }
     e.querySelector('.shot').setAttribute('aria-label', `${title}${w.minimized ? ' (최소화됨)' : ''}`);
@@ -92,7 +92,7 @@ async function show(button) {
   clearTimeout(hiding);
   id = app; anchor = button;
   cards.clear();
-  root.replaceChildren();
+  box.replaceChildren();
   // 처음 뜰 때는 옆에서 미끄러지지 않고 제자리에서 올라온다.
   if (fresh) root.style.transition = 'none';
   root.hidden = false;
@@ -100,7 +100,7 @@ async function show(button) {
   root.offsetWidth;
   root.style.transition = '';
   root.classList.add('open');
-  stagger(root.children, (e, delay) => rise(e, delay, fresh ? 10 : 0), 18);
+  stagger(box.children, (e, delay) => rise(e, delay, fresh ? 10 : 0), 18);
   hooks.changed();
   follow(mine, list);
 }
@@ -113,7 +113,7 @@ export function close() {
   id = null; anchor = null;
   root.classList.remove('open');
   hooks.changed();
-  hiding = setTimeout(() => { root.hidden = true; root.replaceChildren(); cards.clear(); hooks.changed(); }, hooks.calm() ? 0 : 180);
+  hiding = setTimeout(() => { root.hidden = true; box.replaceChildren(); cards.clear(); hooks.changed(); }, hooks.calm() ? 0 : 180);
 }
 
 const leaveSoon = () => { clearTimeout(closing); closing = setTimeout(close, CLOSE_MS); };

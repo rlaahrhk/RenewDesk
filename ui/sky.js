@@ -83,7 +83,7 @@ function forecast({ current, hourly, daily, timezone: zone }) {
 const heading = (p, here) => `<div class="sky-place"><b>${esc(p.name)}</b>${here ? `<i class="sky-here" title="현재 위치 자동 인식">${icons.pin}</i>` : ''}<span class="sub">${esc(p.region)}</span></div>`;
 function drawSky() {
   const data = weather();
-  morph(sky.root, `<header>날씨</header>${heading(place('weather'), hooks.settings().auto_city)}${hooks.settings().auto_city && hooks.lost() ? `<p class="sub sky-lost" role="status">${hooks.lost()}</p>` : ''}${data ? forecast(data) : missing('weather')}${foot('weather', '지역 바꾸기')}`);
+  morph(sky.body, `<header>날씨</header>${heading(place('weather'), hooks.settings().auto_city)}${hooks.settings().auto_city && hooks.lost() ? `<p class="sub sky-lost" role="status">${hooks.lost()}</p>` : ''}${data ? forecast(data) : missing('weather')}${foot('weather', '지역 바꾸기')}`);
 }
 
 /* ---------- 세계 시각 ---------- */

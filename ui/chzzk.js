@@ -49,7 +49,7 @@ function body() {
   return `<section><h2>방송 중 <b class="num">${live.length}</b></h2>${live.map(liveRow).join('') || '<p class="sub">지금 방송 중인 스트리머가 없습니다.</p>'}</section>
     ${off.length ? `<section><h2>오프라인 <b class="num">${off.length}</b></h2>${off.map(offRow).join('')}</section>` : ''}`;
 }
-const draw = () => morph(card.root, `<header>치지직</header>${body()}`);
+const draw = () => morph(card.body, `<header>치지직</header>${body()}`);
 export const card = popover($('#chzzk'), draw, 'header, h2, .cz-row.live, section > p', () => hooks);
 setInterval(() => { if (card.opened()) draw(); }, 30000);
 
