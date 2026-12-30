@@ -707,10 +707,9 @@ kbd { font: 600 11px Pretendard; color: var(--key-ink); background: var(--key); 
 .cz-done { display: grid; gap: 4px; margin: 0; padding: 8px 10px; font-size: 14px; }
 .cz-done .sub { font-size: 12px; }
 .cz-dot { position: relative; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #ff3b3b; vertical-align: 1px; }
-.cz-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #ff3b3b; animation: cz-on 1.8s ease-out infinite; }
-@keyframes cz-on { from { scale: 1; opacity: .7; } 75%, to { scale: 2.8; opacity: 0; } }
-.calm .cz-dot::after { animation: none; opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .cz-dot::after { animation: none; opacity: 0; } }
+.cz-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #ff3b3b; scale: var(--ring, 1); opacity: var(--fade, 0); }
+.calm .cz-dot::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .cz-dot::after { opacity: 0; } }
 .cz-logo .cz-dot { position: absolute; right: -5px; top: -3px; width: 6px; height: 6px; margin: 0; }
 .cz-about { display: flex; align-items: center; gap: 8px; max-width: 100%; margin-top: 2px; }
 .cz-viewers { display: flex; align-items: center; flex: none; color: #ff6b6b; font-size: 11px; font-weight: 600; }

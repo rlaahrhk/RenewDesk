@@ -1,6 +1,6 @@
 // 치지직 위젯: 바에는 로고만 두고, 팔로우한 스트리머가 방송을 켜면 알약이 커져 알리고 돌아간다. 로고를 누르면 방송 중과 오프라인 목록이 뜬다.
 import { icons } from './icons.js';
-import { morph } from './motion.js';
+import { morph, still } from './motion.js';
 import { popover } from './popover.js';
 
 const { invoke } = window.__TAURI__.core;
@@ -26,6 +26,18 @@ const byName = new Intl.Collator('ko-KR', { numeric: true }).compare;
 
 /** 방송 중임을 알리는 빨간 점. 고리가 퍼져 나간다. */
 const DOT = '<i class="cz-dot" aria-hidden="true"></i>';
+// CSS 애니메이션으로 두면 이 작은 점 때문에 화면 전체를 주사율대로 계속 다시 그린다. 1.8초마다 퍼지는 모양을 열두 번에 나눠 그린다.
+let beat = 0;
+setInterval(() => {
+  beat = (beat + 1) % 16;
+  if (beat > 12 || still()) return;
+  const p = 1 - (1 - beat / 12) ** 2;
+  for (const e of document.querySelectorAll('.cz-dot')) {
+    if (!e.offsetParent) continue;
+    e.style.setProperty('--ring', (1 + 1.8 * p).toFixed(2));
+    e.style.setProperty('--fade', (.7 * (1 - p)).toFixed(2));
+  }
+}, 112);
 const viewers = (l) => (l.viewers ? `<span class="cz-viewers" title="시청자 수">${icons.viewer}<b class="num">${l.viewers.toLocaleString('ko-KR')}</b>명</span>` : '');
 const tag = (l) => `<span class="cz-tag">${esc(l.category || '주제 없음')}</span>`;
 
