@@ -561,8 +561,12 @@ function placeMenu(anchor, html, click, keep, again) {
   m.hidden = false;
   const a = anchor.getBoundingClientRect(), r = { w: m.offsetWidth, h: m.offsetHeight };
   m.style.left = `${Math.max(10, Math.min(innerWidth - r.w - 10, a.x + a.width / 2 - r.w / 2))}px`;
-  m.style.top = `${isTop() ? a.bottom + 8 : a.y - 8 - r.h}px`;
-  if (!again) motion.stagger(m.children, (e, delay) => motion.rise(e, delay, isTop() ? -8 : 8), 16);
+  // 바에서 먼 쪽으로 펴되, 자리가 모자라면 반대쪽으로 펴서 창 밖으로 잘리지 않게 한다.
+  const under = a.bottom + 8, over = a.y - 8 - r.h, fits = { under: under + r.h <= innerHeight - 10, over: over >= 10 };
+  const down = isTop() ? fits.under || !fits.over : !fits.over && fits.under;
+  m.style.top = `${Math.max(10, Math.min(innerHeight - r.h - 10, down ? under : over))}px`;
+  m.style.transformOrigin = down ? 'top' : 'bottom';
+  if (!again) motion.stagger(m.children, (e, delay) => motion.rise(e, delay, down ? -8 : 8), 16);
   moved();
 }
 function hideMenu() {
